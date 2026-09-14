@@ -29,9 +29,15 @@ export interface FlipbookSource {
  * identifiers.
  */
 export function parseFlipbookUrl(input: string): FlipbookSource | null {
+  const raw = input.trim()
+  if (!raw) return null
   let url: URL
   try {
-    url = new URL(input.trim())
+    // An address copied from the address bar often arrives without its scheme,
+    // and "online.fliphtml5.com/x/y" is not a URL as far as the parser is
+    // concerned. Refusing it as "not a flipbook" would be a lie about which
+    // part was wrong.
+    url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : `https://${raw}`)
   } catch {
     return null
   }
@@ -47,11 +53,19 @@ export function parseFlipbookUrl(input: string): FlipbookSource | null {
   return { uid, bookId, base: `https://online.fliphtml5.com/${uid}/${bookId}/` }
 }
 
-/** Thrown when the browser refused the request rather than the server. */
+/**
+ * The browser refused the request, rather than the server answering it.
+ *
+ * The address is kept because it is the one thing that settles the question:
+ * open it in a tab, and if the image appears then the file is plainly there
+ * and only the cross-origin rule stands between it and this page.
+ */
 export class BlockedByBrowser extends Error {
-  constructor() {
+  url: string
+  constructor(url: string) {
     super('blocked-by-browser')
     this.name = 'BlockedByBrowser'
+    this.url = url
   }
 }
 
@@ -63,7 +77,7 @@ const fetchBytes = async (url: string, signal?: AbortSignal): Promise<Uint8Array
     if ((e as any)?.name === 'AbortError') throw e
     // fetch rejects without a status when the same-origin policy stops it;
     // a genuine 404 resolves normally and is handled below
-    throw new BlockedByBrowser()
+    throw new BlockedByBrowser(url)
   }
   if (!res.ok) return null
   const buf = await res.arrayBuffer()
@@ -98,7 +112,27 @@ async function pageCountFromConfig(base: string, signal?: AbortSignal): Promise<
 }
 
 /** The image folders FlipHTML5 publishes, best quality first. */
-const QUALITIES = ['files/large', 'files/mobile', 'files/thumb']
+const QUALITIES = ['files/large', 'files/mobile', 'files/page', 'files/thumb']
+
+/**
+ * Page image formats, best first.
+ *
+ * Newer publications ship WebP, which a PDF cannot hold — those are converted
+ * before they are bound. Trying only JPEG and PNG made such a book look like
+ * it had no pages at all.
+ */
+const EXTENSIONS = ['jpg', 'jpeg', 'webp', 'png'] as const
+type Extension = typeof EXTENSIONS[number]
+
+/** No page answered at any address that was tried. */
+export class NoPagesFound extends Error {
+  tried: string[]
+  constructor(tried: string[]) {
+    super('no-pages')
+    this.name = 'NoPagesFound'
+    this.tried = tried
+  }
+}
 
 export interface FetchProgress {
   (done: number, total: number | null): void
@@ -106,8 +140,60 @@ export interface FetchProgress {
 
 export interface FlipbookPage {
   bytes: Uint8Array
-  /** Lower-case extension, for choosing how to embed it. */
+  /** What pdf-lib can embed directly; WebP is converted on the way in. */
   kind: 'jpg' | 'png'
+}
+
+/**
+ * A WebP (or anything else a PDF cannot hold) re-encoded as a JPEG.
+ *
+ * The bytes go through an image decode and a canvas, which is the only
+ * converter a browser offers. A page that will not decode is skipped rather
+ * than failing the whole book.
+ */
+async function toEmbeddable(bytes: Uint8Array, ext: Extension): Promise<FlipbookPage | null> {
+  if (ext === 'jpg' || ext === 'jpeg') return { bytes, kind: 'jpg' }
+  if (ext === 'png') return { bytes, kind: 'png' }
+
+  try {
+    const blob = new Blob([bytes as unknown as BlobPart])
+    const bitmap = await createImageBitmap(blob)
+    const canvas = document.createElement('canvas')
+    canvas.width = bitmap.width
+    canvas.height = bitmap.height
+    canvas.getContext('2d')!.drawImage(bitmap, 0, 0)
+    bitmap.close?.()
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.92)
+    canvas.width = 0
+    const b64 = dataUrl.split(',')[1]
+    const raw = atob(b64)
+    const out = new Uint8Array(raw.length)
+    for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i)
+    return { bytes: out, kind: 'jpg' }
+  } catch {
+    return null
+  }
+}
+
+/** Where page one lives, if it lives anywhere this knows to look. */
+async function findPageOne(src: FlipbookSource, signal?: AbortSignal): Promise<{
+  folder: string
+  ext: Extension
+  page: FlipbookPage
+  tried: string[]
+}> {
+  const tried: string[] = []
+  for (const quality of QUALITIES) {
+    for (const ext of EXTENSIONS) {
+      const url = `${src.base}${quality}/1.${ext}`
+      tried.push(url)
+      const bytes = await fetchBytes(url, signal)
+      if (!bytes) continue
+      const page = await toEmbeddable(bytes, ext)
+      if (page) return { folder: quality, ext, page, tried }
+    }
+  }
+  throw new NoPagesFound(tried)
 }
 
 /**
@@ -124,28 +210,19 @@ export async function fetchFlipbookPages(
   limit = 400,
 ): Promise<FlipbookPage[]> {
   const declared = await pageCountFromConfig(src.base, signal)
+  const { folder, ext, page: first } = await findPageOne(src, signal)
 
-  // Settle on the best folder that actually answers, using page one as the probe
-  let folder: string | null = null
-  let firstPage: FlipbookPage | null = null
-  for (const quality of QUALITIES) {
-    for (const ext of ['jpg', 'png'] as const) {
-      const bytes = await fetchBytes(`${src.base}${quality}/1.${ext}`, signal)
-      if (bytes) { folder = `${quality}`; firstPage = { bytes, kind: ext }; break }
-    }
-    if (folder) break
-  }
-  if (!folder || !firstPage) return []
-
-  const pages: FlipbookPage[] = [firstPage]
+  const pages: FlipbookPage[] = [first]
   onProgress(1, declared)
 
   const total = declared ?? limit
   for (let n = 2; n <= total; n++) {
-    const bytes = await fetchBytes(`${src.base}${folder}/${n}.${firstPage.kind}`, signal)
+    const bytes = await fetchBytes(`${src.base}${folder}/${n}.${ext}`, signal)
     // Without a declared count, the first gap is the end of the book
     if (!bytes) { if (!declared) break; else continue }
-    pages.push({ bytes, kind: firstPage.kind })
+    const page = await toEmbeddable(bytes, ext)
+    if (!page) { if (!declared) break; else continue }
+    pages.push(page)
     onProgress(pages.length, declared)
   }
   return pages

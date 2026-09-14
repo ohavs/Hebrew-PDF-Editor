@@ -5,7 +5,7 @@ import { usePDF } from '../../../hooks/usePDF'
 import { downloadBlob } from '../../../utils/pdfExport'
 import { askFileName } from '../../ui/PromptDialog'
 import {
-  parseFlipbookUrl, fetchFlipbookPages, BlockedByBrowser, type FlipbookPage,
+  parseFlipbookUrl, fetchFlipbookPages, BlockedByBrowser, NoPagesFound, type FlipbookPage,
 } from '../../../utils/flipbookFetch'
 import { InfoBar, PrimaryButton, GhostButton, Spinner, FileRow } from '../toolsShared'
 
@@ -30,7 +30,12 @@ export const FlipbookPanel: React.FC = () => {
   const [url, setUrl] = useState('')
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState('')
-  const [blocked, setBlocked] = useState(false)
+  /** Why the last attempt did not produce pages, in enough detail to act on. */
+  const [failure, setFailure] = useState<
+    | { kind: 'blocked'; url: string }
+    | { kind: 'not-found'; tried: string[] }
+    | null
+  >(null)
   const filesRef = useRef<HTMLInputElement>(null)
   const folderRef = useRef<HTMLInputElement>(null)
 
@@ -49,20 +54,22 @@ export const FlipbookPanel: React.FC = () => {
       return
     }
     setBusy(true)
-    setBlocked(false)
+    setFailure(null)
     setFetched([])
     try {
       const pages = await fetchFlipbookPages(src, (done, total) =>
         setProgress(total ? `מוריד עמוד ${done} מתוך ${total}` : `מוריד עמוד ${done}`))
       if (!pages.length) {
-        addToast('לא נמצאו עמודים בכתובת הזו', 'warning')
+        setFailure({ kind: 'not-found', tried: [] })
         return
       }
       setFetched(pages)
       addToast(`התקבלו ${pages.length} עמודים`, 'success')
     } catch (e) {
       if (e instanceof BlockedByBrowser) {
-        setBlocked(true)
+        setFailure({ kind: 'blocked', url: e.url })
+      } else if (e instanceof NoPagesFound) {
+        setFailure({ kind: 'not-found', tried: e.tried })
       } else {
         console.error(e)
         addToast('שגיאה בהבאת העמודים', 'error')
@@ -150,15 +157,62 @@ export const FlipbookPanel: React.FC = () => {
         </div>
       </div>
 
-      {blocked && (
-        <div style={{
+      {failure?.kind === 'blocked' && (
+        <div data-flipbook-error style={{
           fontSize: 12, lineHeight: 1.6, padding: '10px 12px', borderRadius: 10,
           background: 'var(--color-mint)', color: 'var(--color-ink-black)',
         }}>
-          האתר של הפליפבוק לא מרשה לדפדפן למשוך ממנו את התמונות (מדיניות אבטחה של
-          הדפדפן, לא תקלה כאן). האפליקציה פועלת כולה במכשיר שלך ואין לה שרת שיביא
-          את הקבצים במקומך. הדרך שעובדת: לשמור את עמודי הפליפבוק כתמונות ולבחור
-          אותם כאן למטה.
+          <div style={{ fontWeight: 700, marginBottom: 4 }}>הדפדפן נחסם על ידי אתר הפליפבוק</div>
+          האתר לא מתיר לדף אחר למשוך ממנו קבצים. זו מדיניות של הדפדפן, לא תקלה כאן,
+          ואין לאפליקציה שרת שיביא את הקבצים במקומך — היא רצה כולה במכשיר שלך.
+          <div style={{ marginTop: 8 }}>
+            כדי לוודא:{' '}
+            <a
+              href={failure.url}
+              target="_blank"
+              rel="noreferrer"
+              style={{ color: 'inherit', wordBreak: 'break-all' }}
+            >
+              {failure.url}
+            </a>
+            {' '}— אם התמונה נפתחת בלשונית אבל לא נטענת כאן, זו בדיוק החסימה הזו.
+          </div>
+          <div style={{ marginTop: 8 }}>
+            מה שכן עובד: לשמור את עמודי הפליפבוק כתמונות ולבחור אותם למטה.
+          </div>
+        </div>
+      )}
+
+      {failure?.kind === 'not-found' && (
+        <div data-flipbook-error style={{
+          fontSize: 12, lineHeight: 1.6, padding: '10px 12px', borderRadius: 10,
+          background: 'var(--color-mint)', color: 'var(--color-ink-black)',
+        }}>
+          <div style={{ fontWeight: 700, marginBottom: 4 }}>לא נמצאו עמודים בכתובת הזו</div>
+          הכתובת נקראה, אך אף קובץ תמונה לא נמצא במקומות שבהם FlipHTML5 בדרך כלל
+          שומר אותם. ייתכן שהפרסום פרטי, שהוסר, או שהוא בנוי אחרת.
+          {failure.tried.length > 0 && (
+            <details style={{ marginTop: 8 }}>
+              <summary style={{ cursor: 'pointer' }}>מה נוסה ({failure.tried.length})</summary>
+              <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                {failure.tried.map(t => (
+                  <a
+                    key={t}
+                    href={t}
+                    target="_blank"
+                    rel="noreferrer"
+                    style={{ color: 'inherit', wordBreak: 'break-all', fontSize: 11 }}
+                  >
+                    {t}
+                  </a>
+                ))}
+              </div>
+              <div style={{ marginTop: 6, fontSize: 11 }}>
+                אם אחת מהכתובות האלה כן פותחת תמונה אצלך — שלח לי אותה, זו בדיוק
+                המידה החסרה.
+              </div>
+            </details>
+          )}
         </div>
       )}
 
