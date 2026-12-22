@@ -186,7 +186,6 @@ jobs:
   # Installed apps read latest.json from there to find updates.
   release:
     needs: [engine, interface, shell, windows, android, android-launch]
-    if: false # until the first build has been looked over
     runs-on: ubuntu-latest
     permissions:
       contents: write
