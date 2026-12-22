@@ -31,7 +31,7 @@ How to release: see CLAUDE.md.
 
 ### Waiting for the user
 
-- Install 0.2.0 on the PC and the phone. **On the phone, v0.1.0 must be uninstalled first**: it was signed with a test key.
+- 0.2.0 is published (2026-12-22), both signatures checked against the public files. Install it on the PC and the phone. **On the phone, v0.1.0 must be uninstalled first**: it was signed with a test key.
 - Paper output of printing, and how it feels on a real phone. Neither can be checked in CI.
 - Phase 0's speed numbers and the Acrobat check were never sent. They need v0.1.0's test bench (release v0.1.0, code at commit 21a6fd1), and are only worth asking for when the engine returns to the app.
 
@@ -64,6 +64,8 @@ Phase 2, clickable design prototypes, runs alongside it.
 ## Redesign: what the user asked for (2026-12-22)
 
 Nothing of this goes into the app before the user approves the prototype.
+
+**Now:** the clickable prototype is with the user: https://claude.ai/artifact/RS8phpGVo8WaPui9yENhbM, source in `docs/prototype/` (plain files, serve the folder). It has the phone app, the Windows app and a tab where the user ticks proposed features and copies the choice. Waiting for: approval or changes, and that list. Then build it into the app on the existing tools, with the `motion` package.
 
 - From three reference pictures take **layout and general look**, not their styling. One design line for both apps; the present colours stay.
 - Phone: like "PDFlex". Tools in the bottom bar, dashed drop area, large option cards, one wide action button.

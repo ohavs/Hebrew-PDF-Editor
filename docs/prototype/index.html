@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>אב-טיפוס PDF Pro</title>
+<meta name="claude:search" content="Clickable Hebrew prototype of a PDF reader and editor, in a phone version and a Windows version. Try merging, removing protection, organizing pages, reading, signing, marking and a custom print page, all animated. A third tab is a checklist of proposed features to tick and copy. White, grey, black and mint.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav id="bar" aria-label="תצוגות"><a href="#phone">טלפון</a><a href="#desktop">מחשב</a><a href="#features">פיצ׳רים</a><small>המסמכים והמספרים לדוגמה</small></nav>
+<main id="stage"><div id="fit"><div class="dev phone" id="phone-app" hidden></div><div class="dev desk" id="desktop-app" hidden></div></div></main>
+<main id="feat" hidden><div>
+<h1>מה עוד להכניס?</h1>
+<p>מה שמסומן הוא ההמלצה שלי. סמן או בטל, ואז העתק את הבחירה ושלח לי אותה. 17 הכלים שכבר קיימים נשארים כולם ולא מופיעים כאן.</p>
+<div id="lists"></div>
+<textarea id="manual" hidden readonly rows="8" style="width:100%;margin-top:20px;font:inherit" aria-label="הבחירה כטקסט"></textarea>
+</div><footer><button id="copy">העתקת הבחירה</button><span id="count" role="status"></span></footer></main>
+<script src="data.js"></script><script src="motion.js"></script><script src="app.js"></script><script src="features.js"></script><script src="main.js"></script>
+</body>
+</html>
