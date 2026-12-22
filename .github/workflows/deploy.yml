@@ -2,7 +2,9 @@ name: Deploy to GitHub Pages
 
 on:
   push:
-    branches: '**'
+    # The native apps are developed on their own branch; pushing there must not
+    # replace the live site.
+    branches: ['**', '!claude/native-apps']
   workflow_dispatch:
 
 permissions:

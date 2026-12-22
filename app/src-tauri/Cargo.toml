@@ -1,0 +1,20 @@
+[package]
+name = "hebrew-pdf"
+description = "עורך PDF עברי"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "hebrew_pdf_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = "2"
+
+[dependencies]
+engine = { path = "../../crates/engine" }
+serde = { version = "1", features = ["derive"] }
+tauri = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-fs = "2"

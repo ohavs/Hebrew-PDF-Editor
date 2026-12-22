@@ -1,0 +1,95 @@
+name: Native apps
+
+on:
+  push:
+    branches: [claude/native-apps]
+    paths: ['app/**', 'crates/**', 'scripts/**', 'Cargo.*', '.github/workflows/native.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: native-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  engine:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, pdfium: linux-x64 }
+          - { os: windows-latest, pdfium: windows-x64 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - run: python3 scripts/fetch_pdfium.py ${{ matrix.pdfium }}
+      - run: cargo test -p engine --release
+      - run: cargo test -p engine --release performance -- --ignored --nocapture
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: app/package-lock.json }
+      - uses: Swatinem/rust-cache@v2
+      - run: python3 scripts/fetch_pdfium.py windows-x64
+      - run: npm ci
+        working-directory: app
+      - run: npx tauri build --bundles nsis
+        working-directory: app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer
+          path: target/release/bundle/nsis/*.exe
+          if-no-files-found: error
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: app/package-lock.json }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - run: rustup target add aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+      - run: python3 scripts/fetch_pdfium.py android-arm64
+      - name: Point at the newest installed NDK
+        run: echo "NDK_HOME=$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -1)" >> "$GITHUB_ENV"
+      - run: npm ci
+        working-directory: app
+      - name: Create the Android project
+        working-directory: app
+        run: |
+          npx tauri android init --ci --skip-targets-install
+          npx tauri icon src-tauri/icons/icon.png
+          libs=src-tauri/gen/android/app/src/main/jniLibs/arm64-v8a
+          mkdir -p "$libs"
+          cp ../vendor/pdfium/android-arm64/libpdfium.so "$libs/"
+      - run: npx tauri android build --apk --target aarch64 --ci
+        working-directory: app
+      # One key across builds, so a new version installs over the previous one.
+      # It only identifies test builds; the store release will have its own.
+      - uses: actions/cache@v4
+        with:
+          path: ~/test-key.jks
+          key: android-test-key-v1
+      - name: Sign for testing
+        run: |
+          [ -f ~/test-key.jks ] || keytool -genkeypair -keystore ~/test-key.jks -storepass android -alias test \
+            -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Test build"
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          apk=$(find app/src-tauri/gen/android -name '*release-unsigned.apk' | head -1)
+          "$tools/zipalign" -P 16 -f 4 "$apk" aligned.apk
+          "$tools/apksigner" sign --ks ~/test-key.jks --ks-pass pass:android --out hebrew-pdf.apk aligned.apk
+          "$tools/apksigner" verify hebrew-pdf.apk
+          unzip -l hebrew-pdf.apk | grep '\.so'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: hebrew-pdf.apk
+          if-no-files-found: error
