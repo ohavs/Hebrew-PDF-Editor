@@ -102,6 +102,9 @@ interface UIState {
   setSettingsOpen: (v: boolean) => void
   setSearchOpen: (v: boolean) => void
   setMergeItems: (items: UIState['mergeItems']) => void
+  /** Files for one action on all, and how many more are on their way from another app */
+  batch: { files: File[]; coming: number }
+  setBatch: (batch: Partial<UIState['batch']>) => void
   setMergePageOrder: (keys: string[]) => void
   confirm: (opts: { title: string; message?: string; confirmLabel?: string; cancelLabel?: string; danger?: boolean; other?: string }) => Promise<boolean | 'other'>
   resolveConfirm: (v: boolean | 'other') => void
@@ -140,6 +143,7 @@ export const useUIStore = create<UIState>()((set, get) => ({
   settingsOpen: false,
   searchOpen: false,
   mergeItems: [],
+  batch: { files: [], coming: 0 },
   mergePageOrder: [],
   confirmDialog: {
     open: false, title: '', message: '', confirmLabel: 'אישור', cancelLabel: 'ביטול',
@@ -197,6 +201,7 @@ export const useUIStore = create<UIState>()((set, get) => ({
   setSettingsOpen: (v) => set({ settingsOpen: v }),
   setSearchOpen: (v) => set(v ? { searchOpen: true, toolboxOpen: false } : { searchOpen: false }),
   setMergeItems: (items) => set({ mergeItems: items }),
+  setBatch: batch => set(s => ({ batch: { ...s.batch, ...batch } })),
   setMergePageOrder: (keys) => set({ mergePageOrder: keys }),
   confirm: (opts) => new Promise<boolean | 'other'>((resolve) => {
     // A question that replaces another answers it with no

@@ -63,17 +63,17 @@ export const DocGrid: React.FC<{ docs: SessionMeta[]; cards: boolean; choice: Ch
 export const DocBar: React.FC<{ docs: SessionMeta[]; choice: Choice }> = ({ docs, choice }) => {
   const navigate = useNavigate()
   const act = useDocActions()
-  const { addToast, setMergeItems, setMergePageOrder } = usePick(useUIStore, 'addToast', 'setMergeItems', 'setMergePageOrder')
+  const { addToast, setMergeItems, setMergePageOrder, setBatch } = usePick(useUIStore, 'addToast', 'setMergeItems', 'setMergePageOrder', 'setBatch')
   const picked = choice.chosen.flatMap(id => docs.find(d => d.id === id) ?? [])
   const one = picked.length === 1
-  const merge = async () => {
+  const together = async (to: 'merge' | 'batch') => {
     try {
       // One after the other: some may ask for their passwords
       const files: File[] = []
-      for (const d of picked) { const file = await asFile(d.id); if (!file) return; files.push(file) }
-      setMergePageOrder([])
-      setMergeItems(files.map(fileItem))
-      navigate('/tools/merge')
+      for (const d of picked) { const file = await asFile(d.id, to === 'batch'); if (!file) return; files.push(file) }
+      if (to === 'batch') setBatch({ files })
+      else { setMergePageOrder([]); setMergeItems(files.map(fileItem)) }
+      navigate(`/tools/${to}`)
     } catch (e) { console.error(e); addToast('אחד הקבצים לא נטען', 'error') }
   }
   return (
@@ -81,7 +81,8 @@ export const DocBar: React.FC<{ docs: SessionMeta[]; choice: Choice }> = ({ docs
       {picked.length > 0 && (
         <m.div className="selbar" role="toolbar" aria-label="פעולות על הנבחרים"
           initial={{ y: 90, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 90, opacity: 0, transition: { duration: 0.18 } }} transition={glide}>
-          {!one && <button type="button" className="pill mint" onClick={merge}><Icon name="merge" />מיזוג</button>}
+          {!one && <button type="button" className="pill mint" onClick={() => together('merge')}><Icon name="merge" />מיזוג</button>}
+          {!one && <button type="button" className="pill" onClick={() => together('batch')}><Icon name="tools" />פעולה על כולם</button>}
           {one && <button type="button" className="pill" onClick={() => act.share(picked[0])}><Icon name="share" />שיתוף</button>}
           {one && <button type="button" className="pill" onClick={() => act.print(picked[0])}><Icon name="print" />הדפסה</button>}
           {one && <button type="button" className="pill" onClick={() => act.rename(picked[0]).then(choice.clear)}><Icon name="pen" />שינוי שם</button>}

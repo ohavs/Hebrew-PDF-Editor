@@ -44,6 +44,19 @@ export async function loadEditedForRender(getEdited: (o?: { withDecorations?: bo
 }
 
 
+/** A new file made of what the pages look like, each in the size it had. */
+export async function pagesAsPictures(doc: any, quality: number): Promise<Uint8Array> {
+  const { PDFDocument } = await import('pdf-lib'), out = await PDFDocument.create(), scale = quality < 0.5 ? 1 : 1.3
+  for (let i = 1; i <= doc.numPages; i++) {
+    const canvas = await renderPageCanvas(doc, i, scale), jpeg = canvas.toDataURL('image/jpeg', quality)
+    const { width, height } = (await doc.getPage(i)).getViewport({ scale: 1 })
+    canvas.width = 0
+    out.addPage([width, height]).drawImage(await out.embedJpg(jpeg), { x: 0, y: 0, width, height })
+  }
+  doc.destroy()
+  return out.save()
+}
+
 export function parseRanges(input: string, max: number): number[] {
   const result = new Set<number>()
   input.split(',').forEach(part => {
@@ -116,11 +129,11 @@ export const FilePicker: React.FC<{ accept: string; multiple?: boolean; label: s
     )
   }
 
-export const FileRow: React.FC<{ name: string; size: number; onRemove: () => void }> = ({ name, size, onRemove }) => (
+export const FileRow: React.FC<{ name: string; size: number; onRemove: () => void; note?: string; disabled?: boolean }> = ({ name, size, onRemove, note, disabled }) => (
   <div className="f">
     <Icon name="file" size={24} />
-    <span className="grow"><b className="el">{name}</b><span className="m">{size < 1024 * 1024 ? `${Math.ceil(size / 1024)} KB` : `${(size / 1024 / 1024).toFixed(1)} MB`}</span></span>
-    <button type="button" className="ib" aria-label={`הסר את ${name}`} onClick={onRemove}><Icon name="x" /></button>
+    <span className="grow"><b className="el">{name}</b><span className="m">{size < 1024 * 1024 ? `${Math.ceil(size / 1024)} KB` : `${(size / 1024 / 1024).toFixed(1)} MB`}{note && <b> · {note}</b>}</span></span>
+    <button type="button" className="ib" aria-label={`הסר את ${name}`} disabled={disabled} onClick={onRemove}><Icon name="x" /></button>
   </div>
 )
 

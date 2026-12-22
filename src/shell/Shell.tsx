@@ -37,7 +37,10 @@ function useIncoming(path: string) {
     const pdfs = files.filter(f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name))
     if (!pdfs.length) return
     const tool = toolById(toolIn(path) ?? '')
-    if (pdfs.length > 1 || tool?.id === 'merge') {
+    if (tool?.id === 'batch') {
+      const { batch, setBatch } = useUIStore.getState()
+      setBatch({ files: [...batch.files, ...pdfs] })
+    } else if (pdfs.length > 1 || tool?.id === 'merge') {
       const { mergeItems, setMergeItems } = useUIStore.getState()
       setMergeItems([...mergeItems, ...pdfs.map(fileItem)])
       if (tool?.id !== 'merge') navigate('/tools/merge')

@@ -63,16 +63,18 @@ export async function printImages(pictures: Blob[], job: { printer: string; titl
   await invoke('print_images', { ids, job })
 }
 
+/** `shared` is how many files another app shared together; 0 for a file that was opened and not shared. */
+export interface OpenedFile { name: string; shared: number; data: Promise<ArrayBuffer> }
 /** The document the app was asked to open from outside, if any. Once only. */
-export async function takeOpenedFile(): Promise<{ name: string; data: Promise<ArrayBuffer> } | null> {
-  const opened = await invoke<{ id: string; name: string } | null>('take_opened_file')
+export async function takeOpenedFile(): Promise<OpenedFile | null> {
+  const opened = await invoke<{ id: string; name: string; shared: number } | null>('take_opened_file')
   if (!opened) return null
   const data = fetch(convertFileSrc(opened.id, 'opened')).then(res => {
     if (!res.ok) throw new Error(`opened file: ${res.status}`)
     return res.arrayBuffer()
   })
   data.catch(() => {}) // whoever waits for it hears of it
-  return { name: opened.name, data }
+  return { name: opened.name, shared: opened.shared, data }
 }
 
 /** Colour the system bars to match the app. */

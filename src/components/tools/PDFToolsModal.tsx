@@ -26,6 +26,7 @@ import { MarksPanel } from './panels/MarksPanel'
 import { UnlockPanel } from './panels/UnlockPanel'
 import { ProtectPanel } from './panels/ProtectPanel'
 import { CropPanel } from './panels/CropPanel'
+import { BatchPanel } from './panels/BatchPanel'
 import { DetailsPanel } from './panels/DetailsPanel'
 
 // In the editor, signing has a button of its own
@@ -111,6 +112,7 @@ export const ToolPanel: React.FC<{ tool: ToolId }> = ({ tool }) => {
     case 'extract': return <ExtractPanel />
     case 'compress': return <CompressPanel />
     case 'watermark': return <WatermarkPanel />
+    case 'batch': return <BatchPanel />
     case 'crop': return <CropPanel />
     case 'reverse': return <ReversePanel />
     case 'to-image': return <ToImagePanel />

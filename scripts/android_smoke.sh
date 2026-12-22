@@ -125,6 +125,16 @@ why_it_ended
 shot 5-opened
 echo "opened a file from outside"
 
+adb shell am force-stop "$app"
+adb shell am start -a android.intent.action.SEND -t application/pdf \
+  --eu android.intent.extra.STREAM "content://media/external/downloads/$id" -n "$app/.MainActivity"
+see 'מה עושים עם הקובץ' 40
+sleep 1
+shot 5a-shared
+tap 'קריאה'
+see '1 מתוך 1'
+echo "a shared file asks what to do with it"
+
 tap 'עוד'
 tap 'דף הבית'
 tap 'הגדרות'

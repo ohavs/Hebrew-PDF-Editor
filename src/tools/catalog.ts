@@ -24,6 +24,7 @@ const TOOLS_BY_ID = {
   'to-excel': ['PDF ל-Excel', 'טבלאות לגיליון', 'excel', 'convert', 'הגיליון מוכן'],
   flipbook: ['פליפבוק ל-PDF', 'מקישור או מתמונות', 'book', 'convert', 'הקובץ מוכן'],
   unlock: ['הסרת הגנה', 'הסרת סיסמה והגבלות', 'unlock', 'document', 'ההגנה הוסרה'],
+  batch: ['כמה קבצים יחד', 'אותה פעולה על כולם', 'pages', 'document', 'הקבצים מוכנים'],
   protect: ['הוספת סיסמה', 'הקובץ ייפתח רק איתה', 'lock', 'document', 'הקובץ ננעל'],
   sign: ['חתימה', 'חתימה על מסמך ושליחה', 'sign', 'document', ''],
   compress: ['דחיסה', 'הקטנת הקובץ', 'squeeze', 'document', 'הקובץ נדחס'],
@@ -47,4 +48,4 @@ export const TOOL_GROUPS = (Object.keys(GROUP_LABELS) as ToolGroup[])
   .map(group => ({ group, label: GROUP_LABELS[group], tools: TOOLS.filter(t => t.group === group) }))
 
 /** These bring their own files; all the others work on the open document. */
-export const OWN_FILES: ToolId[] = ['merge', 'unlock', 'from-image', 'from-word', 'flipbook']
+export const OWN_FILES: ToolId[] = ['merge', 'batch', 'unlock', 'from-image', 'from-word', 'flipbook']

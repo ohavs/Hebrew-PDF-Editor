@@ -75,9 +75,9 @@ export async function askFileName(defaultFullName: string, ext: string): Promise
  * from the home page — so the asking cannot live inside one tool's panel. What
  * it must not be is the browser's own grey box, which is what it was.
  */
-export async function askPassword(wrongSoFar = false): Promise<string | null> {
+export async function askPassword(wrongSoFar = false, name = ''): Promise<string | null> {
   return useUIStore.getState().promptText({
-    title: 'הקובץ מוגן בסיסמה',
+    title: name ? `הסיסמה של ${name}` : 'הקובץ מוגן בסיסמה',
     value: '',
     password: true,
     confirmLabel: 'פתח',
@@ -85,15 +85,22 @@ export async function askPassword(wrongSoFar = false): Promise<string | null> {
   })
 }
 
-/** A file without its password, asked for if there is one. Null for whoever would rather not say. */
-export async function askToUnlock(bytes: Uint8Array): Promise<Uint8Array | null> {
+/**
+ * A file without its password, asked for if there is one. Null for whoever would
+ * rather not say. Among several files, `name` says which, and `known` opened another.
+ */
+export async function askToUnlock(bytes: Uint8Array, { name = '', known = '' } = {}): Promise<Uint8Array | null> {
+  if (known && !passwordOf(bytes) && await unlock(bytes).then(() => false, e => e instanceof PasswordError)) {
+    const plain = await unlock(bytes, known).catch(e => { if (e instanceof PasswordError) return null; throw e })
+    if (plain) { keepPassword(bytes, known); return plain }
+  }
   for (let password = passwordOf(bytes), first = true; ; first = false) {
     try {
       const plain = await unlock(bytes, password)
       if (password) keepPassword(bytes, password)
       return plain
     } catch (e) { if (!(e instanceof PasswordError)) throw e }
-    const said = await askPassword(!first)
+    const said = await askPassword(!first, name)
     if (!said) return null
     password = said
   }

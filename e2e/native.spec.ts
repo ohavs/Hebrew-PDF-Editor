@@ -7,7 +7,7 @@ const open = async (page: Page, pages: number) => {
 }
 
 declare global {
-  interface Window { __tell: (event: string) => void; __update?: { version: string; notes: string }; __nativeCalls: string[]; __printed: unknown; __printers?: unknown[]; __isDefault?: boolean; __catchesBack?: boolean; __opened?: { id: string; name: string } | null }
+  interface Window { __tell: (event: string) => void; __update?: { version: string; notes: string }; __nativeCalls: string[]; __printed: unknown; __printers?: unknown[]; __isDefault?: boolean; __catchesBack?: boolean; __opened?: { id: string; name: string; shared?: number } | null }
 }
 
 // Runs only with NATIVE=1: what the installed app adds to the website
@@ -95,6 +95,34 @@ test.describe('inside the app', () => {
       await expect.poll(() => page.locator('.tab [role=tab]').allInnerTexts()).toEqual(['מכתב.pdf', 'שני.pdf', 'שלישי.pdf'])
       await expect(page.getByRole('tab', { name: 'שלישי.pdf' })).toHaveAttribute('aria-selected', 'true')
       await expect(page.locator('#page-0 canvas[data-drawn]')).toBeVisible()
+    })
+    test('a file that was shared, and not opened, asks what to do with it', async ({ page }) => {
+      const body = await makePdf(2)
+      await page.route('**/__opened/**', route => route.fulfill({ contentType: 'application/pdf', body }))
+      await page.addInitScript(() => { window.__opened = { id: 'f1', name: 'חשבונית.pdf', shared: 1 } })
+      await page.goto('/')
+      const ask = page.getByRole('dialog', { name: 'מה עושים עם הקובץ?' })
+      await expect(ask).toContainText('חשבונית.pdf')
+      await expect(page).toHaveURL(/#\/editor$/)
+      await ask.getByRole('button', { name: 'דחיסה' }).click()
+      await expect(page).toHaveURL(/tools\/compress/)
+      await expect(page.locator('[data-open-file]')).toContainText('חשבונית.pdf')
+      await expect(ask).toHaveCount(0)
+    })
+    test('several files shared together go to the tool for many', async ({ page }) => {
+      const body = await makePdf(1)
+      await page.route('**/__opened/**', route => route.request().url().includes('f2') ? route.fulfill({ status: 404 }) : route.fulfill({ contentType: 'application/pdf', body }))
+      await page.addInitScript(() => {
+        const waiting = ['f1', 'f2', 'f3'].map(id => ({ id, name: `${id}.pdf`, shared: 3 }))
+        Object.defineProperty(window, '__opened', { get: () => waiting[0] ?? null, set: () => { waiting.shift() } })
+      })
+      await page.goto('/')
+      await expect(page).toHaveURL(/tools\/batch/)
+      // One could not be read, which is said, and the others are there
+      await expect(page.locator('.panel .f')).toHaveCount(2)
+      await expect(page.locator('.toast')).toBeVisible()
+      await expect(page.getByText(/בדרך…/)).toHaveCount(0)
+      await expect(page.getByRole('button', { name: 'המשך לסידור הדפים' })).toBeEnabled()
     })
     test('a file that cannot be read says so, at home', async ({ page }) => {
       (await start(page, 'nothing'))()

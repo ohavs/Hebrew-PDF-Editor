@@ -76,26 +76,34 @@ private const val EMPTY_PDF = "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>end
 /** The Android half of `files.rs` and `updates.rs`. */
 @TauriPlugin(permissions = [Permission(strings = [Manifest.permission.WRITE_EXTERNAL_STORAGE], alias = STORAGE)])
 class HostPlugin(private val activity: Activity) : Plugin(activity) {
-  /** A file another app sent, until the interface asks for it. */
-  private var waiting: Uri? = null
+  /** `shared` is how many came together from a share, and 0 for a file that was opened. */
+  private class Sent(val uri: Uri, val shared: Int)
+
+  /** Files other apps sent, until the interface asks for them. */
+  private val waiting = ArrayDeque<Sent>()
+  private var copies = 0
 
   init {
     // Opening the app from the recents screen repeats the intent that first
     // started it; that file was already opened.
     val intent = activity.intent
-    if (intent != null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) waiting = fileIn(intent)
+    if (intent != null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) waiting += filesIn(intent)
   }
 
   override fun onNewIntent(intent: Intent) {
-    fileIn(intent)?.let { waiting = it }
+    waiting += filesIn(intent)
   }
 
-  private fun fileIn(intent: Intent): Uri? = when (intent.action) {
-    Intent.ACTION_VIEW -> intent.data
-    @Suppress("DEPRECATION")
-    Intent.ACTION_SEND -> intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
-    else -> null
-  }?.takeIf { it.scheme == "content" && it.lastPathSegment != "$SAMPLE.pdf" }
+  @Suppress("DEPRECATION")
+  private fun filesIn(intent: Intent): List<Sent> {
+    val uris = when (intent.action) {
+      Intent.ACTION_VIEW -> listOf(intent.data)
+      Intent.ACTION_SEND -> listOf(intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))
+      Intent.ACTION_SEND_MULTIPLE -> intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
+      else -> emptyList()
+    }.filterNotNull().filter { it.scheme == "content" && it.lastPathSegment != "$SAMPLE.pdf" }
+    return uris.map { Sent(it, if (intent.action == Intent.ACTION_VIEW) 0 else uris.size) }
+  }
 
   /** Run off the main thread, reporting any failure. */
   private fun background(invoke: Invoke, work: () -> JSObject) {
@@ -110,19 +118,21 @@ class HostPlugin(private val activity: Activity) : Plugin(activity) {
 
   @Command
   fun takeOpened(invoke: Invoke) {
-    val uri = waiting
-    waiting = null
+    val sent = waiting.removeFirstOrNull()
+    // One may still be read while the next is copied
+    val copy = File(activity.cacheDir, "opened-${copies++}.pdf")
     background(invoke) {
       val result = JSObject()
-      if (uri != null) {
+      if (sent != null) {
+        val uri = sent.uri
         val resolver = activity.contentResolver
         val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
           if (it.moveToFirst()) it.getString(0) else null
         }
-        val copy = File(activity.cacheDir, "opened.pdf")
         val input = resolver.openInputStream(uri) ?: throw IOException("cannot read $uri")
         input.use { from -> copy.outputStream().use { from.copyTo(it) } }
         result.put("path", copy.path)
+        result.put("shared", sent.shared)
         if (name != null) result.put("name", name)
       }
       result

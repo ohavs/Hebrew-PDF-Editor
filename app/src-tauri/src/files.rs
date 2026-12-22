@@ -144,6 +144,8 @@ fn copy_to_free_name(from: &Path, dir: &Path) -> Outcome<String> {
 pub struct Opened {
     id: String,
     name: String,
+    /// How many files another app shared together. None were, if this one was opened.
+    shared: u32,
 }
 
 #[cfg(desktop)]
@@ -151,7 +153,7 @@ pub struct Opened {
 pub fn take_opened_file(files: State<'_, Files>) -> Option<Opened> {
     let path = files.waiting.lock().unwrap().pop_front()?;
     let name = path.file_name()?.to_string_lossy().into_owned();
-    Some(Opened { id: files.add(|_| path).0, name })
+    Some(Opened { id: files.add(|_| path).0, name, shared: 0 })
 }
 
 /// Another file was double clicked while the app is open: it opens in this same
@@ -174,7 +176,13 @@ pub fn serve_opened(ctx: UriSchemeContext<'_, Wry>, request: Request<Vec<u8>>, r
     let app = ctx.app_handle().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let id = request.uri().path().trim_matches('/');
-        let bytes = app.state::<Files>().remove(id).and_then(|path| Ok(fs::read(path)?));
+        let bytes = app.state::<Files>().remove(id).and_then(|path| {
+            let bytes = fs::read(&path)?;
+            // A copy made for us, unlike the file itself that a desktop opens
+            #[cfg(target_os = "android")]
+            let _ = fs::remove_file(&path);
+            Ok(bytes)
+        });
         let (status, body) = match bytes {
             Ok(bytes) => (StatusCode::OK, bytes),
             Err(e) => (StatusCode::NOT_FOUND, e.0.into_bytes()),
@@ -258,11 +266,13 @@ mod android_only {
         struct Waiting {
             path: Option<PathBuf>,
             name: Option<String>,
+            shared: Option<u32>,
         }
         let waiting: Waiting = android.0.run_mobile_plugin_async("takeOpened", json!({})).await?;
         Ok(waiting.path.map(|path| Opened {
             id: files.add(|_| path).0,
             name: waiting.name.unwrap_or_else(|| "מסמך.pdf".into()),
+            shared: waiting.shared.unwrap_or(0),
         }))
     }
 

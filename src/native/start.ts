@@ -10,6 +10,8 @@ let waiting: Awaited<ReturnType<typeof takeOpenedFile>> = null
 export async function start() {
   waiting = await takeOpenedFile()
   if (!waiting) return
+  // Several together are for a tool, not for reading
+  if (waiting.shared > 1) { history.replaceState(null, '', '#/tools/batch'); return }
   history.replaceState(null, '', '#/editor')
   usePDFStore.getState().setIsLoading(true, 0)
 }

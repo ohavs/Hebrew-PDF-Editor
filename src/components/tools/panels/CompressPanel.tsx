@@ -1,11 +1,10 @@
 import React, { useState } from 'react'
-import { PDFDocument } from 'pdf-lib'
 import { usePDFStore, useUIStore, usePick } from '../../../store'
 import { downloadBlob } from '../../../utils/pdfExport'
 import { closedAgain, useEditedBytes } from '../../../hooks/usePageOps'
 import { Options } from '../../../ui/controls'
 import { askFileName } from '../../ui/PromptDialog'
-import { EmptyHint, InfoBar, PrimaryButton, ToolSide, renderPageCanvas, loadEditedForRender } from '../toolsShared'
+import { EmptyHint, InfoBar, PrimaryButton, ToolSide, pagesAsPictures, loadEditedForRender } from '../toolsShared'
 
 export const CompressPanel: React.FC = () => {
   const { pdfDoc, fileName } = usePick(usePDFStore, 'pdfDoc', 'fileName')
@@ -22,19 +21,7 @@ export const CompressPanel: React.FC = () => {
     setBusy(true)
     try {
       // Render the EDITED document so annotations/signatures are included
-      const edited = await loadEditedForRender(getEdited)
-      const out = await PDFDocument.create()
-      const scale = quality < 0.5 ? 1.0 : 1.3
-      for (let i = 1; i <= edited.numPages; i++) {
-        const canvas = await renderPageCanvas(edited, i, scale)
-        const jpeg = canvas.toDataURL('image/jpeg', quality)
-        const bytes = Uint8Array.from(atob(jpeg.split(',')[1]), c => c.charCodeAt(0))
-        const img = await out.embedJpg(bytes)
-        const page = out.addPage([canvas.width, canvas.height])
-        page.drawImage(img, { x: 0, y: 0, width: canvas.width, height: canvas.height })
-      }
-      edited.destroy()
-      const saved = await out.save()
+      const saved = await pagesAsPictures(await loadEditedForRender(getEdited), quality)
       await downloadBlob(await closedAgain(saved), outName)
       addToast(`הקובץ נדחס (${(saved.length / 1024 / 1024).toFixed(1)}MB)`, 'success')
     } catch (e) { console.error(e); addToast('שגיאה בדחיסה', 'error') } finally { setBusy(false) }

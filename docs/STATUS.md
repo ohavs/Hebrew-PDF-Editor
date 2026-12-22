@@ -1,6 +1,6 @@
 # Status
 
-Updated 2026-12-22. Work happens on `claude/native-apps`. 0.3.1 (the user's comments on 0.3.0, the new editing engine in `src/edit/`, most of the reader, several open documents) was approved by the user on 2026-12-22 and is published by the CI once everything passes. The approval was for 0.3.1 only: ask before raising the version again. **0.4.0, the reader, is built and tested but not released: the version is still 0.3.1, and releasing waits for the user's word** (see "Folders and tags").
+Updated 2026-12-22. Work happens on `claude/native-apps`. 0.3.1 (the user's comments on 0.3.0, the new editing engine in `src/edit/`, most of the reader, several open documents) was approved by the user on 2026-12-22 and is published by the CI once everything passes. The approval was for 0.3.1 only: ask before raising the version again. **0.4.0, the reader, is built and tested but not released: the version is still 0.3.1, and releasing waits for the user's word.** What was described to them as 0.4.0 ends at commit 3c7676b. The 0.5.0 tools were built on top of it the night after, while they slept, so a release from this branch now has both: say so when asking, and suggest calling it 0.5.0.
 
 ## Where we are: the whole product as an app, redesigned in 0.3.0
 
@@ -27,7 +27,7 @@ How to release: see CLAUDE.md.
 
 - The website's whole browser suite passes on the app's bundle, under the app's security policy.
 - Windows: installs, opens a PDF it was launched with, saves to Downloads, then updates itself from a locally served signed copy and reopens.
-- Android emulator: creates a document, saves, shares, prints, opens a PDF from outside, then installs a signed update over itself.
+- Android emulator: creates a document, saves, shares, prints, opens a PDF from outside, gets one shared from outside, then installs a signed update over itself.
 
 ### Waiting for the user
 
@@ -109,6 +109,13 @@ The user approved the design on 2026-12-22: https://claude.ai/artifact/RS8phpGVo
 - `unlock` reads every kind (RC4 40 and 128, AES 128 and 256; either password), `lock` writes AES-256. Checked against `qpdf` in all of them, with and without object streams, 102 combinations. `instanceof EncryptedPDFError` is always false, as pdf-lib is compiled for old browsers.
 - A document opened with a password stays closed with it: what is kept on the device, what a page operation makes of it, and what is saved, split, extracted or compressed (`closedAgain`). A merge, and a conversion to another format, do not.
 
+### Tools of 0.5.0
+
+- **Name and details** (`utils/details.ts`, `DetailsPanel.tsx`). A document is known by its name, so another name is another id: `renameDocument` (`useDocuments.ts`) carries the star, folder, tags, bookmarks and last page along, and the tab. Anything new that is kept by document id must be added to `follow` in `store/library.ts`. Whatever copies pages to a new document calls `carryDetails` next to `carryForm`. The details are written without reloading the document, so undo and page order stay; `readDetails` remembers what was written, as the pdf.js document is still the old one.
+- **Crop and size** (`utils/pageSize.ts`, `CropPanel.tsx`). Cropping sets the crop box: hidden, not deleted, and the tool says so. Resizing wraps the content in a scale and moves annotations with it (`moveNotes`). Sides are by the page as it is seen, whatever its `/Rotate`.
+- **Several files together** (`BatchPanel.tsx`, tool id `batch`). Everything is made first and saved at the end, so stopping leaves nothing behind. The last password that worked is tried on the next file. Compressing keeps no copy that is not smaller; the single tool still may, until 0.6.0 compresses properly.
+- **Shared to the app** (Android, `native/Arrived.tsx`). `Opened.shared` is how many files came together: 0 opened, 1 shared (opens in the document and asks what to do), more go to the `batch` tool. `serve_opened` deletes the file after reading **on Android only**, where it is a copy; on Windows it is the user's own file.
+
 ### The brief
 
 - One design line for both apps, in the existing colours (white, `#e5e7eb`, black, mint `#d1ffca`, yellow for marks). Heebo. Line icons, no emoji.
@@ -128,7 +135,7 @@ Each version is complete and keeps all 17 tools. Every "engine" item needs phase
 | **0.3.0** | The whole new design on the existing tools; print page; follow-use blocks; favourites; default PDF app; resume at the last page |
 | **0.3.1** | The user's comments on 0.3.0: new editing engine, heavy files, forms in place, opening straight into the document; most of the reader; several open documents; Ctrl+K; and the fix for unsaved work that was replaced |
 | 0.4.0, reader | Done, out with 0.3.1: select and copy, search with a result list, contents, bookmarks, links, reading modes (night, warm, page by page, two pages, continuous), text only, zoom to the width of the words, several open documents, one search for everything (Ctrl+K). Built since, not released: folders and tags, and from 0.5.0 and 0.6.0: a password tool, removing protection with the text kept, pages from another file in the organizer, another tool on a finished file |
-| 0.5.0, tools | Left: crop and resize pages; share straight into a tool; one action on many files; rename and document details. (Merging chosen pages was there already) |
+| 0.5.0, tools | Built, not released: crop and resize pages; sharing into a tool; one action on many files; rename and document details. (Merging chosen pages was there already) |
 | 0.6.0, engine | Edit existing text in the file itself; true redaction; links; save over the original; earlier versions; compress without turning pages into pictures |
 | 0.7.0, camera | Scan with straightening and cropping; OCR in Hebrew and English on the device |
 | 0.8.0 | Android widget; stylus with palm rejection; signing with a certificate. Dropping the widget, the certificate, and scanning with the camera (0.7.0) was suggested to the user on 2026-12-22 and is not decided: ask before starting any of them, and before OCR |

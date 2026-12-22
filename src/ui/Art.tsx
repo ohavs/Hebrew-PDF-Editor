@@ -54,6 +54,12 @@ const ART = {
     <Page x={56} y={27} w={30} h={42} r={9}><Big x={15} y={29} size={20} c={RULE}>3</Big></Page>
     <Go to="translate(0px, 11px)"><Page x={32} y={10} w={32} h={45} fill={GREEN}><Big x={16} y={31} size={22} c="#fff">2</Big></Page></Go>
   </>,
+  batch: <>
+    <Page x={6} y={12} w={36} h={48} r={-4}><Text x={30} y={10} w={[24, 18, 24]} /></Page>
+    <Page x={29} y={20} w={36} h={48} r={-4}><Text x={30} y={10} w={[24, 20, 24]} /></Page>
+    <Page x={52} y={28} w={36} h={48} r={-4}><Text x={30} y={10} w={[22, 24, 16]} /></Page>
+    <Go to="translate(-6px, 3px)"><path d="M8 74h52l-7-8M60 74l-7 8" fill="none" stroke={GREEN} strokeWidth="5.5" strokeLinecap="round" strokeLinejoin="round" /></Go>
+  </>,
   crop: <>
     <Page x={18} y={14} w={60} h={70}><Picture x={13} y={19} w={34} h={32} /></Page>
     <Go to="translate(4px, 4px)"><path d="M24 9v14M10 26h43" fill="none" stroke={INK} strokeWidth="5" strokeLinecap="round" /><path d="M24 23v41" stroke={INK} strokeWidth="5" strokeLinecap="round" /></Go>
