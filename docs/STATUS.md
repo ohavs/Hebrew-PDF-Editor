@@ -1,6 +1,6 @@
 # Status
 
-Updated 2026-12-22. Work happens on `claude/native-apps`. The user approved publishing 0.3.0 (the redesign) once CI passed; check the releases page for whether it is out. **0.4.0, the reader, is next, see the last section**.
+Updated 2026-12-22. Work happens on `claude/native-apps`. 0.3.0 (the redesign) is published. What was done since (the user's comments on 0.3.0, the new editing engine in `src/edit/`, most of the reader) is on the branch and **not** published: the user's approval was for 0.3.0 only, so ask before raising the version. **0.4.0, the reader, is in progress, see the last section**.
 
 ## Where we are: the whole product as an app, redesigned in 0.3.0
 
@@ -84,6 +84,8 @@ The user approved the design on 2026-12-22: https://claude.ai/artifact/RS8phpGVo
 - There is no text layer in the page. What is marked is computed and drawn by us, so a heavy page costs nothing, and phone and PC behave the same. On the phone the system's own text handles are never involved.
 - `find.ts` is the search: across lines, without points, one kind of quotation marks and hyphens, and also in what was written here. The list is in the side panel on a PC and under the field on the phone.
 - `places.ts`: contents of the file, or headings by their size when it has none; the reader's bookmarks (on the device, by the document's name, not in the file); links.
+- `view.ts`: how the document is shown (paper colour, continuous / page by page / two pages, a cover by itself, zoom to the width of the words), kept on the device. It never touches the file, and printing and saving ignore it. In the page-by-page view the other pages are in the DOM with `display: none`, so they measure 0: anything that goes through all pages by their place on the screen has to allow for that.
+- `paragraphs.ts` joins lines into paragraphs for the text-only view (`Display.tsx`).
 - Class names in `ui.css` are global and short ones are taken (`.tl`, `.ln`, `.grip`, `.left`). Look before adding one. Two files whose names differ only in case break the Windows build.
 
 ### The brief
@@ -103,7 +105,7 @@ Each version is complete and keeps all 17 tools. Every "engine" item needs phase
 | Version | Content |
 |---|---|
 | **0.3.0** | The whole new design on the existing tools; print page; follow-use blocks; favourites; default PDF app; resume at the last page |
-| 0.4.0, reader | Done, not published: select and copy, search with a result list, contents, bookmarks, links. Left: several open documents; reading modes (night, warm, single, two pages, continuous); text only; automatic margin crop; one search for everything (Ctrl+K); all PDFs on the device; folders and tags |
+| 0.4.0, reader | Done, not published: select and copy, search with a result list, contents, bookmarks, links, reading modes (night, warm, page by page, two pages, continuous), text only, zoom to the width of the words. Left: several open documents; one search for everything (Ctrl+K); all PDFs on the device; folders and tags |
 | 0.5.0, tools | Merge chosen pages; insert pages from another file; crop and resize pages; add a password; share straight into a tool; several actions in a row; one action on many files; rename and document details |
 | 0.6.0, engine | Edit existing text in the file itself; true redaction; links; save over the original; earlier versions; remove protection and compress without turning pages into pictures |
 | 0.7.0, camera | Scan with straightening and cropping; OCR in Hebrew and English on the device |
