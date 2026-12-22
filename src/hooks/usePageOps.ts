@@ -1,4 +1,4 @@
-import { PDFDocument, degrees } from 'pdf-lib'
+import { EncryptedPDFError, PDFDocument, degrees } from 'pdf-lib'
 import { usePDFStore, useAnnotationsStore, useUIStore, usePick } from '../store'
 import { usePDF } from './usePDF'
 import { persistCurrentSession } from '../store/keep'
@@ -6,6 +6,7 @@ import { changed } from '../forms/read'
 import { carryForm } from '../forms/write'
 import { embedAnnotationsIntoPdf, shareOrDownload, downloadBlob } from '../utils/pdfExport'
 import { askFileName } from '../components/ui/PromptDialog'
+import { parseRanges } from '../components/tools/toolsShared'
 
 /**
  * Bake annotations + display order + rotation into fresh bytes.
@@ -85,7 +86,7 @@ export function useDownloadDocument() {
  */
 export function usePageOps() {
   const { fileName, pageCount } = usePick(usePDFStore, 'fileName', 'pageCount')
-  const { addToast, confirm } = usePick(useUIStore, 'addToast', 'confirm')
+  const { addToast, confirm, promptText } = usePick(useUIStore, 'addToast', 'confirm', 'promptText')
   const { loadPDF } = usePDF()
   const getEdited = useEditedBytes()
 
@@ -156,6 +157,31 @@ export function usePageOps() {
     } catch (e) { console.error(e); addToast('שגיאה בהוספה', 'error'); return false }
   }
 
+  /** Pages of another file, all or some, after the one at `pos`. */
+  const addFromFile = async (file: File, pos: number): Promise<boolean> => {
+    try {
+      const other = await PDFDocument.load(await file.arrayBuffer()), n = other.getPageCount()
+      const asked = n === 1 ? '1' : await promptText({ title: `אילו דפים להוסיף, מתוך ${n}?`, value: `1-${n}`, hint: 'אפשר גם חלק מהם, למשל: 1-3, 8', confirmLabel: 'הוספה' })
+      if (asked === null) return false
+      const wanted = parseRanges(asked, n)
+      if (!wanted.length) { addToast('אין בקובץ דפים כאלה', 'error'); return false }
+      const labels = bakedLabels()
+      labels.splice(pos + 1, 0, ...wanted.map(p => `${file.name.replace(/\.pdf$/i, '')} · ${p}`))
+      const doc = await PDFDocument.load(await getEdited())
+      const pages = await doc.copyPages(other, wanted.map(p => p - 1))
+      pages.forEach((p, i) => doc.insertPage(pos + 1 + i, p))
+      carryForm(other, doc)
+      await loadPDF((await doc.save()).buffer as ArrayBuffer, { name: fileName })
+      usePDFStore.getState().setPageLabels(labels)
+      addToast(wanted.length === 1 ? 'דף אחד נוסף' : `${wanted.length} דפים נוספו`, 'success')
+      return true
+    } catch (e) {
+      console.error(e)
+      addToast(e instanceof EncryptedPDFError ? 'הקובץ מוגן. צריך קודם להסיר את ההגנה בכלי "הסרת הגנה"' : 'לא ניתן להוסיף את הקובץ הזה', 'error')
+      return false
+    }
+  }
+
   const rotateAllPages = async (): Promise<boolean> => {
     try {
       const labels = bakedLabels()
@@ -168,5 +194,5 @@ export function usePageOps() {
     } catch (e) { console.error(e); addToast('שגיאה בסיבוב', 'error'); return false }
   }
 
-  return { deletePage, duplicatePage, addBlankAfter, rotateAllPages, getEdited }
+  return { deletePage, duplicatePage, addBlankAfter, addFromFile, rotateAllPages, getEdited }
 }

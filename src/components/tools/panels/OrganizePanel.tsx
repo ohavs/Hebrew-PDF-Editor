@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
 import { usePDFStore, usePick } from '../../../store'
 import { usePageOps } from '../../../hooks/usePageOps'
 import { PageListPanel } from '../../panels/PageListPanel'
@@ -7,8 +7,9 @@ import { Spinner, EmptyHint, InfoBar } from '../toolsShared'
 
 export const OrganizePanel: React.FC = () => {
   const { pdfDoc, currentPage, pageCount, pageOrder, pageInfos } = usePick(usePDFStore, 'pdfDoc', 'currentPage', 'pageCount', 'pageOrder', 'pageInfos')
-  const { addBlankAfter, rotateAllPages } = usePageOps()
+  const { addBlankAfter, addFromFile, rotateAllPages } = usePageOps()
   const [busy, setBusy] = useState(false)
+  const other = useRef<HTMLInputElement>(null)
 
   if (!pdfDoc) return <EmptyHint />
 
@@ -29,6 +30,10 @@ export const OrganizePanel: React.FC = () => {
           onClick={run(rotateAllPages)}><Icon name="rotate" />סובב הכל</button>
         <button className="pill grow" disabled={busy}
           onClick={run(() => addBlankAfter(displayPos, info ? [info.width, info.height] : undefined))}><Icon name="plus" />דף ריק</button>
+        <button className="pill grow" disabled={busy} title="אחרי הדף הנוכחי"
+          onClick={() => other.current?.click()}><Icon name="open" />מקובץ אחר</button>
+        <input ref={other} type="file" accept=".pdf,application/pdf" hidden aria-label="קובץ להוספה"
+          onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) run(() => addFromFile(file, displayPos))() }} />
       </div>
       <PageListPanel />
       {busy && <div style={{ textAlign: 'center', fontSize: 12, color: 'var(--color-text-muted)' }}><Spinner /> מעבד…</div>}

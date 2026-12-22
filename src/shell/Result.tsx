@@ -46,6 +46,7 @@ export const ResultSheet: React.FC = () => {
             <button type="button" className="pill grow" style={{ minHeight: 50 }} onClick={share}><Icon name="share" />שיתוף</button>
             <button type="button" className="pill grow" style={{ minHeight: 50 }} onClick={() => go('/print')}><Icon name="print" />הדפסה</button>
           </div>
+          <button type="button" className="pill" style={{ minHeight: 50, width: '100%' }} onClick={() => go('/tools')}><Icon name="tools" />כלי נוסף על הקובץ הזה</button>
         </> : <Cta onClick={closeResult}>סיום</Cta>}
       </>}
     </Sheet>

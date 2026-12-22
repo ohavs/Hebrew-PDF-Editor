@@ -70,6 +70,53 @@ test.describe('PDF tools', () => {
   })
 
 
+  test('organize: pages of another file are added after the current one, all or some', async ({ page }) => {
+    const errors = trackErrors(page)
+    await openToolWithPdf(page, 'organize', 2)
+    // A page is known by its width
+    const add = async (name: string, widths: number[]) => {
+      const doc = await PDFDocument.create()
+      for (const w of widths) doc.addPage([w, 400]).drawText('x', { x: 20, y: 20 })
+      await page.getByLabel('קובץ להוספה').setInputFiles({ name, mimeType: 'application/pdf', buffer: Buffer.from(await doc.save()) })
+    }
+    await add('other.pdf', [301, 302, 303])
+    const ask = page.getByRole('dialog', { name: 'אילו דפים להוסיף, מתוך 3?' })
+    await ask.getByRole('textbox').fill('9')
+    await ask.getByRole('button', { name: 'הוספה' }).click()
+    await expect(page.getByText('אין בקובץ דפים כאלה')).toBeVisible()
+    await expect(page.locator('[data-page-cell]')).toHaveCount(2)
+
+    await add('other.pdf', [301, 302, 303])
+    await ask.getByRole('textbox').fill('1, 3')
+    await ask.getByRole('button', { name: 'הוספה' }).click()
+    await expect(page.locator('[data-page-cell]')).toHaveCount(4)
+    // One page is not a question
+    await add('single.pdf', [500])
+    await expect(page.locator('[data-page-cell]')).toHaveCount(5)
+
+    await page.getByRole('button', { name: /הורד PDF/ }).click()
+    const doc = await loadDownloaded(await confirmDownload(page))
+    const own = Math.round(doc.getPage(0).getWidth())
+    expect(doc.getPages().map(p => Math.round(p.getWidth()))).toEqual([own, 500, 301, 303, own])
+    expect(errors).toEqual([])
+  })
+
+  test('one tool after another, on what the first one made', async ({ page }) => {
+    const errors = trackErrors(page)
+    await openToolWithPdf(page, 'reverse', 3)
+    await page.getByRole('button', { name: /הפוך סדר/ }).click()
+    await page.waitForTimeout(1500)
+    await page.getByRole('button', { name: /הורד PDF/ }).click()
+    await confirmDownload(page)
+    await page.getByRole('button', { name: 'כלי נוסף על הקובץ הזה' }).click()
+    await expect(page).toHaveURL(/#\/tools$/)
+    await expect(page.getByText('על הקובץ test-ערוך.pdf')).toBeVisible()
+    await page.locator('.view').last().getByRole('button', { name: /^ארגון דפים/ }).click()
+    await expect(page.locator('[data-open-file]')).toContainText('test-ערוך.pdf')
+    await expect(page.locator('[data-page-cell]')).toHaveCount(3)
+    expect(errors).toEqual([])
+  })
+
   test('organize: deleting a page refreshes the previews', async ({ page }) => {
     const errors = trackErrors(page)
     await page.goto('/#/tools/organize', { waitUntil: 'networkidle' })
