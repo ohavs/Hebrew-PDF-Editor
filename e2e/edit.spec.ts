@@ -381,3 +381,22 @@ test.describe('with a finger', () => {
     expect((await objects(page, 'shape').count())).toBe(1)
   })
 })
+
+test('a tap right after a quick stroke of the pen is not lost', async ({ page, context, isMobile }) => {
+  test.skip(!isMobile, 'for fingers')
+  await open(page, await makeTextPdf([['One line']]))
+  await tool(page, 'ציור', true)
+  const cdp = await context.newCDPSession(page)
+  for (let round = 0; round < 3; round++) {
+    const from = { x: 330, y: 320 + round * 50 }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from] })
+    for (let i = 1; i <= 8; i++) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: from.x - i * 30, y: from.y + i }] })
+      await page.waitForTimeout(16)
+    }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await expect(objects(page, 'draw')).toHaveCount(1)
+    await undo(page).tap()
+    await expect(objects(page, 'draw')).toHaveCount(0)
+  }
+})
