@@ -88,6 +88,14 @@ The user approved the design on 2026-12-22: https://claude.ai/artifact/RS8phpGVo
 - `paragraphs.ts` joins lines into paragraphs for the text-only view (`Display.tsx`).
 - Class names in `ui.css` are global and short ones are taken (`.tl`, `.ln`, `.grip`, `.left`). Look before adding one. Two files whose names differ only in case break the Windows build.
 
+### Open documents (`src/store/tabs.ts`)
+
+- The stores hold the document on the screen. The others are parked whole (state, undo, place, pdf.js document), and when they weigh more than 160 MB (40 on a phone) the oldest are let go and opened again from IndexedDB. `park()` before anything that brings another document; `goToTab` to go to one. pdf.js documents are destroyed by `renderer.ts` when they leave the screen, unless they are in `held`.
+- The drawing worker holds one document at a time, so going to a tab opens it there again (a third of a second; half for 94 MB).
+- **A document is known by its name** (`sessionIdForName`). Until this was written, opening a file again, another file of the same name, or a second "new document" silently replaced unsaved work in the list, in 0.3.0 too. Now `loadPDF` gives a newcomer a number when the name belongs to an open document or to unsaved work, and `fromOutside` recognises the same file by its hash (`origin`) and brings the work back. Never write a session under a name without going through these.
+- Windows: `tauri-plugin-single-instance`. A second double click hands its file to the running window (`files::open_another`, event `file-waiting`), and the smoke test checks it.
+- `src/shell/Finder.tsx`: Ctrl+K, and the magnifying glass on the phone. Other words for tools are in `ALSO`.
+
 ### The brief
 
 - One design line for both apps, in the existing colours (white, `#e5e7eb`, black, mint `#d1ffca`, yellow for marks). Heebo. Line icons, no emoji.
@@ -105,7 +113,7 @@ Each version is complete and keeps all 17 tools. Every "engine" item needs phase
 | Version | Content |
 |---|---|
 | **0.3.0** | The whole new design on the existing tools; print page; follow-use blocks; favourites; default PDF app; resume at the last page |
-| 0.4.0, reader | Done, not published: select and copy, search with a result list, contents, bookmarks, links, reading modes (night, warm, page by page, two pages, continuous), text only, zoom to the width of the words. Left: several open documents; one search for everything (Ctrl+K); all PDFs on the device; folders and tags |
+| 0.4.0, reader | Done, not published: select and copy, search with a result list, contents, bookmarks, links, reading modes (night, warm, page by page, two pages, continuous), text only, zoom to the width of the words, several open documents, one search for everything (Ctrl+K). Left: all PDFs on the device; folders and tags |
 | 0.5.0, tools | Merge chosen pages; insert pages from another file; crop and resize pages; add a password; share straight into a tool; several actions in a row; one action on many files; rename and document details |
 | 0.6.0, engine | Edit existing text in the file itself; true redaction; links; save over the original; earlier versions; remove protection and compress without turning pages into pictures |
 | 0.7.0, camera | Scan with straightening and cropping; OCR in Hebrew and English on the device |

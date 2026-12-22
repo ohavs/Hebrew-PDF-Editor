@@ -1,5 +1,6 @@
 import React, { lazy, Suspense, useEffect, useRef } from 'react'
 import { useLocation, type Location } from 'react-router-dom'
+import { Finder } from './Finder'
 import { AnimatePresence, useIsPresent, type Variants } from 'motion/react'
 import * as m from 'motion/react-m'
 import { useUIStore } from '../store'
@@ -66,6 +67,7 @@ export const Screens: React.FC = () => {
       </div>
       <Hero />
       <ResultSheet />
+      <Finder />
       <SettingsModal />
       <ConfirmDialog />
       <PromptDialog />

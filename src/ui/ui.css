@@ -653,3 +653,14 @@ input[type=color].sw::-webkit-color-swatch { border: 0; border-radius: 50%; }
 .text-only section > small::before, .text-only section > small::after { content: ""; flex: 1; height: 1px; background: color-mix(in srgb, currentColor 30%, transparent); }
 .text-only p { margin: 0 0 .85em; } .text-only h3 { margin: 1.1em 0 .5em; line-height: 1.35; font-weight: 700; }
 .cells-row { display: flex; gap: 1em; padding: .35em 0; border-bottom: 1px solid color-mix(in srgb, currentColor 14%, transparent); } .cells-row span { flex: 1; min-width: 0; }
+
+/* One search for everything */
+.finder { display: flex; flex-direction: column; gap: 10px; height: min(62vh, 560px); }
+.finder .srch { width: 100%; height: 52px; flex: none; background: var(--card); }
+.finder .all { flex: 1; overflow-y: auto; overscroll-behavior: contain; margin-inline: -6px; padding-inline: 6px; }
+.finder small { display: block; padding: 12px 10px 5px; font-size: 13px; font-weight: 600; color: var(--mute); }
+.finder [role=option] { display: flex; align-items: center; gap: 13px; width: 100%; min-height: 58px; padding: 6px 10px; border-radius: 16px; text-align: start; cursor: pointer; }
+.finder [aria-selected=true] { background: var(--card); }
+.finder .th, .finder .ico, .finder [role=option] > svg { width: 46px; flex: none; } .finder .th { padding-inline: 6px; }
+.finder .ico { display: grid; place-items: center; }
+.finder .m { display: block; }

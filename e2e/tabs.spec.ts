@@ -159,3 +159,46 @@ test.describe('work that is in no file', () => {
     await expect.poll(() => kept(page)).toEqual({ 'מסמך חדש.pdf': 1, 'מסמך חדש (2).pdf': 0 })
   })
 })
+
+test.describe('one search for everything', () => {
+  const field = (page: Page) => page.getByRole('combobox', { name: 'חיפוש בכל מקום' })
+  const found = (page: Page) => page.getByRole('dialog', { name: 'חיפוש בכל מקום' }).getByRole('option')
+
+  test('finds a document, a tool by another name, and a word in the document', async ({ page, isMobile }) => {
+    test.skip(!!isMobile, 'by the keyboard')
+    await open(page, 'lease.pdf', await makeTextPdf([['The needle is here']]))
+    await page.waitForTimeout(1800)
+    await page.keyboard.press('Control+k')
+    await field(page).fill('needle')
+    await expect(found(page)).toHaveCount(1)
+    await page.keyboard.press('Enter')
+    await expect(page.locator('#page-0 .found [data-chosen]')).toBeVisible()
+    await expect(page.getByLabel('חיפוש במסמך', { exact: true })).toBeFocused()
+
+    // A tool comes to the document that is open
+    await page.keyboard.press('Control+k')
+    await field(page).fill('לכווץ')
+    await expect(found(page)).toHaveText([/דחיסה/, /חיפוש ״לכווץ״ בטקסט/])
+    await page.keyboard.press('Enter')
+    await expect(page.locator('.pdf-page-wrapper')).toBeVisible()
+    await expect(page.getByText('דחיסה').first()).toBeVisible()
+    expect(page.url()).toContain('/editor')
+
+    await page.goto('/#/settings')
+    await page.keyboard.press('Control+k')
+    await field(page).fill('lea')
+    await expect(found(page).first()).toContainText('lease.pdf')
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(/editor/)
+    await drawn(page)
+  })
+
+  test('is at hand on the phone too', async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'the PC has the keyboard')
+    await page.goto('/#/', { waitUntil: 'networkidle' })
+    await page.getByRole('button', { name: 'חיפוש', exact: true }).click()
+    await field(page).fill('סיסמה')
+    await found(page).filter({ hasText: 'הסרת הגנה' }).click()
+    await expect(page).toHaveURL(/tools\/unlock/)
+  })
+})

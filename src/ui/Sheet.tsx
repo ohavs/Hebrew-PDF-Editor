@@ -29,7 +29,9 @@ const Body: React.FC<Omit<Props, 'open'>> = ({ onClose, label, role = 'dialog', 
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null
     if (!ref.current?.contains(before)) ref.current?.focus({ preventScroll: true })
-    return () => before?.focus?.({ preventScroll: true })
+    const sheet = ref.current
+    // Unless what was chosen here has taken the focus somewhere already
+    return () => { const now = document.activeElement; if (!now || now === document.body || sheet?.contains(now)) before?.focus?.({ preventScroll: true }) }
   }, [])
 
   useEffect(() => { if (here) return onSystemBack(onClose) }, [here, onClose])

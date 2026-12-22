@@ -1,3 +1,4 @@
+import { openFinder } from './Finder'
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useNavigate, type Location } from 'react-router-dom'
 import { AnimatePresence, useIsPresent } from 'motion/react'
@@ -163,6 +164,7 @@ export const Frame: React.FC<{ path: string; back?: boolean; children: React.Rea
           <Logo />
           <span className="grow" />
           <InstallButton quiet className="pill" />
+          <button type="button" className="ib" aria-label="חיפוש" onClick={openFinder}><Icon name="search" /></button>
         </header>
       )}
       <div className="scr" ref={ref} onScroll={e => scrolled.set(path, e.currentTarget.scrollTop)}>
