@@ -111,12 +111,11 @@ test('a finger that rests takes the word, and its ends can be pulled', async ({ 
   expect(await copied(page)).toBe('שלום')
 
   const pin = (await page.locator('[data-grip=to]').boundingBox())!, from = [pin.x + pin.width / 2, pin.y + 10] as const
+  // At the pace of a hand: the browser ignores the tap that follows a finger faster than any
   await touch('touchStart', from)
-  for (let i = 1; i <= 8; i++) await touch('touchMove', [from[0] - i * 30, from[1]])
+  for (let i = 1; i <= 8; i++) { await touch('touchMove', [from[0] - i * 30, from[1]]); await page.waitForTimeout(16) }
   await touch('touchEnd')
   await expect.poll(() => copied(page)).toBe('שלום לכולם וברוכים הבאים')
-  // A tap right after a flick is taken by the browser for the end of it
-  await page.waitForTimeout(400)
   await page.getByRole('button', { name: 'ביטול הסימון' }).tap()
   await expect(marked(page)).toHaveCount(0)
   expect(errors).toEqual([])
