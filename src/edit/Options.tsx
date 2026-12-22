@@ -6,6 +6,8 @@ import { IconButton, Seg } from '../ui/controls'
 import { Sheet } from '../ui/Sheet'
 import { ACTIONS, type Action } from './actions'
 import { ColorDot, FontPick, keepCaret, percent, Pictures, Press, SizePick, Slider, Swatches } from './fields'
+import { writeDate } from '../utils/hebrewDate'
+import { useEdit } from './state'
 import { stampSize, STAMP_OPACITY } from './stamp'
 import { INKS, MARKERS, PAPERS, STAMPS } from './styles'
 import { lineUp, useTarget, type Kind, type Target } from './target'
@@ -56,10 +58,10 @@ export const OptionsRow: React.FC<{ narrow?: boolean }> = ({ narrow }) => {
         <SizePick value={v.fontSize} onChange={fontSize => set({ fontSize })} />
         {narrow ? !objects.length && <Press on={v.fontWeight === 'bold'} label="מודגש" onClick={() => set({ fontWeight: v.fontWeight === 'bold' ? 'normal' : 'bold' })}><b style={{ fontWeight: 900 }}>B</b></Press> : <BIU t={t} />}
         <ColorDot label="צבע הטקסט" colors={INKS} value={v.color} onChange={color => set({ color })} />
-        {!narrow && <Align t={t} />}
+        {!narrow && <><Align t={t} /><Today /></>}
       </>}
       {isMark(kind) && <>{(!narrow || !objects.length) && <Pictures label="סוג הסימון" value={mark} options={MARK_KINDS} onChange={setMark} />}{colors('צבע הסימון', mark === 'highlight' ? MARKERS : INKS)}</>}
-      {kind === 'draw' && <>{narrow && !objects.length ? <Swatches label="צבע העט" colors={INKS.filter(([c]) => ['#111111', '#1d4ed8', '#d92020'].includes(c))} value={v.color} onChange={color => set({ color })} /> : colors('צבע העט', INKS)}<Widths value={v.strokeWidth} color={v.color} onChange={strokeWidth => set({ strokeWidth })} /></>}
+      {kind === 'draw' && <>{narrow && !objects.length ? <Swatches label="צבע העט" colors={INKS.filter(([c]) => ['#111111', '#1d4ed8', '#d92020'].includes(c))} value={v.color} onChange={color => set({ color })} /> : colors('צבע העט', INKS)}<Widths value={v.strokeWidth} onChange={strokeWidth => set({ strokeWidth })} /></>}
       {kind === 'eraser' && <EraserKind t={t} />}
       {kind === 'shape' && <>{!objects.length && <Pictures label="צורה" value={v.shape} options={SHAPES} onChange={shape => set({ shape })} />}{colors('צבע הקו', INKS, 'strokeColor')}{!narrow && v.shape !== 'line' && v.shape !== 'arrow' && colors('מילוי', PAPERS, 'fillColor', 'בלי מילוי')}</>}
       {kind === 'redact' && <Swatches label="צבע הכיסוי" colors={[['#000000', 'שחור'], ['#ffffff', 'לבן']]} value={v.fillColor} onChange={fillColor => set({ fillColor })} />}
@@ -70,7 +72,7 @@ export const OptionsRow: React.FC<{ narrow?: boolean }> = ({ narrow }) => {
 }
 
 /** Three widths to choose from by eye; the exact one is in the panel. */
-const Widths: React.FC<{ value: number; color: string; onChange: (n: number) => void }> = ({ value, color, onChange }) => (
+const Widths: React.FC<{ value: number; onChange: (n: number) => void }> = ({ value, onChange }) => (
   <span className="pics" role="group" aria-label="עובי">
     {([[1.2, 'דק'], [2.5, 'בינוני'], [6, 'עבה']] as const).map(([w, name]) => <Press key={w} on={Math.abs(value - w) < 0.01} label={name} onClick={() => onChange(w)}><i className="nib" style={{ width: 4 + w * 2.2, height: 4 + w * 2.2 }} /></Press>)}
   </span>
@@ -210,8 +212,14 @@ const Arrange: React.FC = () => {
 
 /** On a phone, what can be done with the chosen object stays by the thumb. */
 export const ObjectRow: React.FC = () => {
-  const ids = useAnnotationsStore(s => s.selectedIds)
-  return <span className="pics"><Do id="duplicate" ids={ids} /><Do id="remove" ids={ids} /></span>
+  const ids = useAnnotationsStore(s => s.selectedIds), typing = useEdit(s => !!s.typing)
+  return <span className="pics" {...(typing ? keepCaret : {})}>{typing ? <Today /> : <Do id="duplicate" ids={ids} />}<Do id="remove" ids={ids} /></span>
+}
+
+/** While writing: the date of today where the caret is, in the calendar chosen in the settings. */
+const Today: React.FC = () => {
+  const typing = useEdit(s => !!s.typing), calendar = useUIStore(s => s.dateFormat)
+  return typing ? <IconButton icon="calendar" label="התאריך של היום" size={20} onClick={() => document.execCommand('insertText', false, writeDate(new Date(), calendar))} /> : null
 }
 
 /** On a phone they come up in a sheet. */

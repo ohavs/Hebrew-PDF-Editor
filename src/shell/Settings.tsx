@@ -41,7 +41,7 @@ export const SettingsBody: React.FC = () => {
           <input type="range" min="10" max="120" step="5" value={autoSaveInterval} aria-label="מרווח שמירה בשניות" onChange={e => setAutoSaveInterval(+e.target.value)} style={{ width: '100%' }} />
         </span>
       </div>
-      <div className="f"><Icon name="grid" size={24} /><span className="grow"><b>תאריך</b></span>
+      <div className="f"><Icon name="calendar" size={24} /><span className="grow"><b style={{ display: 'block' }}>תאריך</b><span className="m">לכפתור "התאריך של היום" בכתיבת טקסט</span></span>
         <div style={{ width: 170 }}><Seg value={dateFormat} options={[{ value: 'gregorian', label: 'לועזי' }, { value: 'hebrew', label: 'עברי' }]} onChange={setDateFormat} /></div></div>
     </div>
   )

@@ -1,5 +1,5 @@
 import {
-  appendBezierCurve, closePath, degrees, fill, lineTo, moveTo, PDFHexString, PDFName, PDFString, popGraphicsState, pushGraphicsState,
+  appendBezierCurve, closePath, degrees, fill, lineTo, moveTo, PDFHexString, PDFString, popGraphicsState, pushGraphicsState,
   setFillingRgbColor, setGraphicsState, setLineCap, setLineJoin, setLineWidth, setStrokingRgbColor, stroke,
   type PDFDocument, type PDFImage, type PDFOperator, type PDFPage,
 } from 'pdf-lib'

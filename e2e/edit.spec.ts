@@ -165,6 +165,65 @@ test.describe('editing on the page', () => {
     await expect(objects(page, 'textbox')).toHaveCount(0)
   })
 
+  test('the date of today is one press away, in either calendar', async ({ page, isMobile }) => {
+    await page.clock.setFixedTime(new Date(2026, 8, 26, 12)) // the fifteenth of Tishrei
+    const box = page.locator('textarea[data-typing]')
+    for (const [calendar, says] of [['לועזי', 'היום 26.9.2026'], ['עברי', 'היום ט״ו בתשרי תשפ״ז']]) {
+      await page.goto('/#/settings')
+      await page.getByRole('button', { name: calendar, exact: true }).click()
+      await open(page, await makeTextPdf([['One line']]))
+      await tool(page, 'טקסט', isMobile)
+      await page.mouse.click(...(await onPage(page))(400, 300))
+      await expect(box).toBeFocused()
+      await page.keyboard.type('היום ')
+      await page.getByRole('button', { name: 'התאריך של היום' }).click()
+      await expect(box).toHaveValue(says)
+      await expect(box).toBeFocused()
+      await page.keyboard.press('Escape')
+    }
+  })
+
+  test('a signature is made in the settings out of a photo, and waits in the editor', async ({ page, isMobile }) => {
+    await page.goto('/#/settings', { waitUntil: 'networkidle' })
+    // Ink on paper that the light falls on unevenly
+    const photo = await page.evaluate(() => {
+      const c = document.createElement('canvas')
+      c.width = 600; c.height = 300
+      const x = c.getContext('2d')!, light = x.createLinearGradient(0, 0, 600, 0)
+      light.addColorStop(0, '#f0ede4'); light.addColorStop(1, '#8d8b85')
+      x.fillStyle = light; x.fillRect(0, 0, 600, 300)
+      x.strokeStyle = '#1a2a70'; x.lineWidth = 8
+      x.beginPath(); x.moveTo(150, 150); x.bezierCurveTo(250, 50, 350, 250, 450, 150); x.stroke()
+      return c.toDataURL('image/jpeg', 0.9).split(',')[1]
+    })
+    await page.getByRole('button', { name: 'חתימה חדשה' }).click()
+    const sheet = page.getByRole('dialog')
+    await sheet.getByRole('button', { name: 'תמונה', exact: true }).click()
+    await sheet.locator('input[type=file]').setInputFiles({ name: 's.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(photo, 'base64') })
+    await expect(sheet.getByAltText('החתימה מהתמונה')).toBeVisible()
+    await sheet.getByRole('button', { name: 'שמירה', exact: true }).click()
+    const saved = page.getByText('חתימה 1', { exact: true }).locator('xpath=ancestor::*[.//img][1]').locator('img')
+    await expect(saved).toBeVisible()
+    // Only the ink is left, cut close around it
+    const seen = await saved.evaluate(async (img: HTMLImageElement) => {
+      await img.decode()
+      const c = document.createElement('canvas'), w = c.width = img.naturalWidth, h = c.height = img.naturalHeight, x = c.getContext('2d')!
+      x.drawImage(img, 0, 0)
+      const d = x.getImageData(0, 0, w, h).data
+      let inked = 0
+      for (let i = 3; i < d.length; i += 4) if (d[i] > 40) inked++
+      return { w, h, share: inked / (w * h) }
+    })
+    expect(seen.w).toBeLessThan(360)
+    expect(seen.h).toBeLessThan(160)
+    expect(seen.share).toBeGreaterThan(0.02)
+    expect(seen.share).toBeLessThan(0.3)
+
+    await open(page, await makeTextPdf([['One line']]))
+    await tool(page, 'חתימה', isMobile)
+    await expect(page.getByRole('button', { name: 'הוספת החתימה חתימה 1' })).toBeVisible()
+  })
+
   test('a comment is written to the file as a comment, and can be read from it', async ({ page, isMobile }) => {
     await open(page, await makeTextPdf([['One line']]))
     const at = await onPage(page)

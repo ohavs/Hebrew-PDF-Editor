@@ -3,7 +3,7 @@ import { useAnnotationsStore, usePDFStore, useUIStore } from '../store'
 import type { Annotation, HighlightAnnotation, Point, Rect, ShapeAnnotation, SignatureAnnotation, StampAnnotation, StickyAnnotation, TextBoxAnnotation } from '../store/types'
 import { computeSnap, SNAP_TOLERANCE } from '../utils/snapping'
 import { lineAtPoint, type PageRuns } from '../utils/textEdit'
-import { around, bounds, centre, ends, erased, fitted, frame, isLine, moved, overlap, PIN, rectOf, stretch, thin, turn, turnOf, union, type Handle } from './geometry'
+import { around, bounds, centre, ends, erased, fitted, frame, moved, overlap, PIN, rectOf, stretch, thin, turn, turnOf, union, type Handle } from './geometry'
 import { boxFor, dress, explain } from './existing'
 import { known, knownLines, lineAt, readText, textBetween } from './pageText'
 import { edit, useEdit } from './state'
@@ -43,7 +43,7 @@ export function pageUnder(e: Spot): number | null {
 // A tap that did something here is not a tap on the page
 let used = 0
 export const tapWasUsed = () => performance.now() - used < 400
-const use = () => { used = performance.now() }
+const noted = () => { used = performance.now() }
 
 let stopCurrent: (() => void) | null = null
 /** Escape, a second finger, a tool chosen meanwhile. */
@@ -98,11 +98,11 @@ function follow(e: PointerEvent, { slop = 3, scroll = false, start, each, move, 
   }
   const onUp = (ev: PointerEvent) => {
     if (ev.pointerId !== id) return
-    if (going) { cancelAnimationFrame(frame); move?.(ev); use() }
+    if (going) { cancelAnimationFrame(frame); move?.(ev); noted() }
     stop()
     end?.(going, ev)
   }
-  const abort = () => { stop(); if (going) use(); cancel?.() }
+  const abort = () => { stop(); if (going) noted(); cancel?.() }
   const onAway = (ev: PointerEvent) => { if (ev.pointerId === id) abort() }
   const onSecond = (ev: PointerEvent) => { if (ev.pointerType === 'touch' && ev.pointerId !== id) abort() }
   window.addEventListener('pointermove', onMove)
@@ -118,13 +118,13 @@ function follow(e: PointerEvent, { slop = 3, scroll = false, start, each, move, 
  * nothing afterwards takes the focus away again.
  */
 function onTap(e: PointerEvent, run: (at: Spot) => void) {
-  if (e.pointerType === 'mouse') return follow(e, { end: (moved, ev) => { if (!moved) { use(); run(ev) } } })
+  if (e.pointerType === 'mouse') return follow(e, { end: (moved, ev) => { if (!moved) { noted(); run(ev) } } })
   const box = scroller()
   const off = () => { box.removeEventListener('click', go, true); window.removeEventListener('pointercancel', off); window.removeEventListener('pointerdown', off, true); clearTimeout(late) }
   const go = (c: MouseEvent) => {
     off()
     if (Math.hypot(c.clientX - e.clientX, c.clientY - e.clientY) > 12) return
-    use()
+    noted()
     run(c)
   }
   const late = setTimeout(off, 900)
@@ -283,7 +283,7 @@ function moveObjects(e: PointerEvent, page: number, tapped?: (at: Spot) => void)
       } else edit({ guides: null })
       doc().change(Object.fromEntries(picked.map(a => [a.id, { ...moved(a, dx, dy), ...(onePage ? { pageIndex: now } : {}) } as Partial<Annotation>])))
     },
-    end: (moved, ev) => { if (!moved) { use(); tapped?.(ev) } },
+    end: (moved, ev) => { if (!moved) { noted(); tapped?.(ev) } },
     cancel: () => back(before),
   })
 }
@@ -442,7 +442,7 @@ function markDown(e: PointerEvent, page: number, kind: HighlightAnnotation['type
   follow(e, {
     move: ev => edit({ draft: make(toPage(page, ev)) }),
     end: (moved, ev) => {
-      use()
+      noted()
       const to = moved ? toPage(page, ev) : from, done = () => keep(make(to, !moved))
       // Quicker than the page's text could be read
       if (knownLines(pdfDoc, page)) done()
@@ -467,7 +467,7 @@ function penDown(e: PointerEvent, page: number) {
       }
     },
     move: ev => edit({ draft: make(straight ? [points[0], steady(points[0], tip, ev.shiftKey, 15)] : [...points]) }),
-    end: (moved, ev) => { use(); keep(make(straight && moved ? [points[0], steady(points[0], toPage(page, ev), ev.shiftKey, 15)] : thin(points, 0.12 / pdf().zoom))) },
+    end: (moved, ev) => { noted(); keep(make(straight && moved ? [points[0], steady(points[0], toPage(page, ev), ev.shiftKey, 15)] : thin(points, 0.12 / pdf().zoom))) },
     cancel: () => edit({ draft: null }),
   })
 }
@@ -507,7 +507,7 @@ function eraserDown(e: PointerEvent, page: number) {
     slop: 0,
     each: ev => { for (const c of ev.getCoalescedEvents?.() ?? [ev]) rub(c) },
     move: show,
-    end: () => { use(); if (e.pointerType !== 'mouse') edit({ over: null }) },
+    end: () => { noted(); if (e.pointerType !== 'mouse') edit({ over: null }) },
     cancel: () => { edit({ over: null }); if (pushed) back(before) },
   })
 }
@@ -524,7 +524,7 @@ function shapeDown(e: PointerEvent, page: number, redact: boolean) {
   follow(e, {
     move: ev => edit({ draft: make(toPage(page, ev), ev.shiftKey) }),
     end: (moved, ev) => {
-      use()
+      noted()
       if (redact) { const a = make(toPage(page, ev), false); keep(moved && a.rect.width > 2 && a.rect.height > 2 ? a : null); return }
       // Just pressed: a shape of an ordinary size
       const to = moved ? toPage(page, ev) : { x: from.x + 120, y: from.y + (line ? 0 : 80) }
@@ -574,7 +574,7 @@ export function pointerDown(e: PointerEvent) {
   switch (tool) {
     case 'text':
       // Going out of one box is not yet the start of another
-      if (ended && !(id && id !== typing)) { doc().select([]); use(); return }
+      if (ended && !(id && id !== typing)) { doc().select([]); noted(); return }
       if (!id) doc().select([])
       return textDown(e, page, id && find(id)?.type === 'textbox' ? id : null)
     case 'edit-text':
@@ -616,7 +616,7 @@ export function menuAt(e: MouseEvent) {
   const id = t.closest<HTMLElement>('[data-object]')?.dataset.object ?? t.closest<HTMLElement>('[data-body]')?.dataset.body
   if (id && !doc().selectedIds.includes(id)) doc().select([id])
   if (!id) doc().select([])
-  use()
+  noted()
   edit({ menu: { x: e.clientX, y: e.clientY, page, at: toPage(page, e), ids: id ? doc().selectedIds : [] } })
 }
 
