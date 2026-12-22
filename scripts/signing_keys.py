@@ -16,7 +16,9 @@ try:
 except Exception:
     sys.exit("APP_SIGNING_KEYS is missing or unreadable")
 
-for value in keys.values():
+for name, value in keys.items():
+    if name == "android_key_alias":
+        continue  # an ordinary word, not a secret; masking it garbles the logs
     for line in str(value).splitlines():
         if line.strip():
             print(f"::add-mask::{line}")

@@ -1,9 +1,10 @@
 # Hebrew PDF editor
 
-Two products live here:
+One interface, two ways to ship it:
 
-- **Native app (active work)**: `crates/engine` (Rust, PDFium) + `app/` (Tauri 2 shell and React UI), for Windows and Android.
-- **Website**: `src/`, `e2e/`. Bug fixes only.
+- **`src/`**: the React interface and, for now, all PDF work (pdf.js, pdf-lib). Builds the website and, with `--mode native`, the app. `src/native/` is what only the app has; code elsewhere asks `isNative`.
+- **`app/src-tauri`**: the Tauri 2 shell for Windows and Android. Files, sharing, printing and updates; the Kotlin half is in `android/`.
+- **`crates/engine`**: the Rust engine (PDFium) that is to replace the old internals tool by tool. Not used by the app yet.
 
 Start with `docs/STATUS.md` (where we are, what is next) and `docs/PLAN.md` (the full plan, in Hebrew). Update STATUS.md at the end of every phase; the user clears the conversation between phases. Talk to the user in Hebrew.
 
@@ -14,14 +15,29 @@ All native work goes on `claude/native-apps`. **Pushing any other branch deploys
 ## Commands
 
 ```bash
-python3 scripts/fetch_pdfium.py linux-x64        # once, before anything native
+npm ci --legacy-peer-deps && (cd app && npm ci)
+npm run build && npm test                        # the website
+npm run build:native && NATIVE=1 npm test        # the same suite on the app's bundle, plus native.spec.ts
+cargo test -p hebrew-pdf                         # the shell
+cd app && npx tauri build --debug --no-bundle    # then run target/debug/hebrew-pdf
+python3 scripts/fetch_pdfium.py linux-x64        # once, before the engine
 cargo test                                       # engine
-cargo test --release performance -- --ignored --nocapture
 cargo run -p engine --example showcase -- /tmp   # tricky Hebrew, to check by eye
-cd app && npm install && npx tauri build --no-bundle
 ```
 
+In the cloud container set `CHROMIUM_PATH=/opt/pw-browsers/chromium` for the browser tests, and split them with `--shard` and separate `--output` folders.
+
 Linux builds need `libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev`. Installers for Windows and Android come from the "Native apps" workflow; the Android SDK is not available in the cloud container.
+
+## Releasing
+
+Write what is new in `docs/RELEASE_NOTES.md` (Hebrew, shown inside the app), raise `version` in `app/src-tauri/tauri.conf.json`, `Cargo.toml` and `app/package.json`, and push. When every CI job passes, the "Native apps" workflow publishes a public release and every installed app offers it. A broken updater strands users on their version, so never release without the smoke tests' update step.
+
+## Shell rules learned the hard way
+
+- Android's WebView cannot pass request bodies to native code, so files cross as base64 chunks (`src/native/host.ts`). Bytes coming in use a custom scheme (`opened:`).
+- `src/` must keep working on the website: build both.
+- The Android project is generated in CI; `scripts/android_project.sh` adds our Kotlin and permissions.
 
 ## Engine rules learned the hard way
 

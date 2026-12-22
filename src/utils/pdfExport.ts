@@ -2,6 +2,7 @@ import { PDFDocument, StandardFonts, rgb, degrees, PDFName, PDFDict } from 'pdf-
 import type { Annotation, FormField, ImageAnnotation, PageInfo, Rect, Point } from '../store/types'
 import type { PageNumberSettings } from '../store'
 import { stampConfig, stampText, stampApplies, stampPosition, needsHebrewFont } from './pageStamp'
+import { useUIStore } from '../store'
 import { isAndroid, isNative, saveToDownloads, shareFile } from '../native/host'
 import { rasterizeTextBox, rasterizeStamp, rasterizeStickyCard, rasterizePlainText, rasterizeStampText } from './textRaster'
 
@@ -485,7 +486,13 @@ export async function downloadBlob(bytes: Uint8Array, filename: string) {
 /** Settles once the file is saved in the app; in a browser, once it is handed over. */
 export async function triggerDownload(blob: Blob, filename: string) {
   if (isNative) {
-    await saveToDownloads(blob, filename)
+    // A browser shows where a download went; here nothing else would. Several
+    // files in a row (split, pages as images) share one message.
+    const where = 'נשמר בתיקיית ההורדות: '
+    const saved = await saveToDownloads(blob, filename)
+    const { toasts, removeToast, addToast } = useUIStore.getState()
+    toasts.filter(t => t.message.startsWith(where)).forEach(t => removeToast(t.id))
+    addToast(where + saved, 'success')
     return
   }
   const url = URL.createObjectURL(blob)

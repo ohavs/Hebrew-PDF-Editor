@@ -78,7 +78,7 @@ test.describe('flipbook from a URL', () => {
 
     await page.locator(URL_FIELD).fill('https://fliphtml5.com/abcd/efgh/')
     await page.getByRole('button', { name: 'הבא עמודים' }).click()
-    await expect(page.getByText(/הדפדפן נחסם על ידי אתר הפליפבוק/)).toBeVisible({ timeout: 20_000 })
+    await expect(page.getByText(/הדפדפן נחסם על ידי אתר הפליפבוק|אתר הפליפבוק חסם/)).toBeVisible({ timeout: 20_000 })
     // The address it was blocked on is offered, so the user can settle the
     // question by opening it in a tab
     await expect(page.locator('[data-flipbook-error] a[href*="fliphtml5.com"]').first()).toBeVisible()

@@ -43,6 +43,9 @@ jobs:
   # The website's whole suite again, on the bundle that goes into the apps.
   interface:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: { part: [1, 2, 3, 4] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -50,11 +53,19 @@ jobs:
       - run: npm ci --legacy-peer-deps
       - run: npx playwright install --with-deps chromium
       - run: npm run build:native
-      - run: npx playwright test
+      - run: npx playwright test --shard ${{ matrix.part }}/4
         env: { NATIVE: 1 }
       - uses: actions/upload-artifact@v4
         if: failure()
-        with: { name: interface-failures, path: test-results/, retention-days: 7 }
+        with: { name: "interface-failures-${{ matrix.part }}", path: test-results/, retention-days: 7 }
+
+  shell:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - run: mkdir app/dist # the shell embeds the interface, which these tests do not need
+      - run: cargo test -p hebrew-pdf
 
   windows:
     runs-on: windows-latest
@@ -73,7 +84,6 @@ jobs:
       - run: npm ci --legacy-peer-deps
       - run: npm ci
         working-directory: app
-      - run: cargo test -p hebrew-pdf --release
       - run: npx tauri build --bundles nsis
         working-directory: app
       - run: python scripts/signing_keys.py "$RUNNER_TEMP"
@@ -94,6 +104,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: windows-screenshot, path: "windows-*.png" }
+      - run: python scripts/log_images.py windows-*.png
+        if: always()
 
   android:
     runs-on: ubuntu-latest
@@ -161,16 +173,19 @@ jobs:
           api-level: 34
           target: google_apis
           arch: x86_64
+          profile: pixel_6
           script: bash scripts/android_smoke.sh out
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: android-screenshot, path: "android-*.*" }
+      - run: python3 scripts/log_images.py android-*.png
+        if: always()
 
   # A new version number in tauri.conf.json becomes a public release, once.
   # Asset names never change, so /releases/latest/download/<name> always works.
   # Installed apps read latest.json from there to find updates.
   release:
-    needs: [engine, interface, windows, android, android-launch]
+    needs: [engine, interface, shell, windows, android, android-launch]
     if: false # until the first build has been looked over
     runs-on: ubuntu-latest
     permissions:

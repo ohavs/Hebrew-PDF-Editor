@@ -14,7 +14,7 @@ fail() {
   echo "FAILED: $1"
   shot fail
   adb logcat -d > android-log.txt
-  grep -E "FATAL|AndroidRuntime|RustStdoutStderr|panicked|chromium|Tauri" android-log.txt | tail -40
+  grep -E "FATAL|AndroidRuntime|RustStdoutStderr|panicked|chromium *:|Tauri" android-log.txt | grep -v nativeloader | tail -40
   grep -oE '(text|content-desc)="[^"]+"' android-ui.xml | sort -u | head -60
   exit 1
 }
@@ -51,6 +51,9 @@ shot 1-home
 echo "home page, and it knows about an update"
 
 tap '[^"]*צור PDF חדש'
+see 'מספר עמודים'
+adb shell input swipe 500 1600 500 500 # the button may be below the fold
+sleep 1
 tap '[^"]*צור מסמך[^"]*'
 see 'עמ׳ 1/'
 shot 2-editor

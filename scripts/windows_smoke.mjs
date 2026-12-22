@@ -46,6 +46,12 @@ doc.addPage([595, 842]).drawText('PAGE 1', { x: 180, y: 420, size: 56, font: awa
 const sample = join(mkdtempSync(join(tmpdir(), 'pdf-')), 'חוזה.pdf')
 writeFileSync(sample, await doc.save())
 
+// The debugging port, asked for in both ways the web view knows
+for (const hive of ['HKCU', 'HKLM']) {
+  execFileSync('reg', ['add', `${hive}\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments`,
+    '/v', 'hebrew-pdf.exe', '/d', '--remote-debugging-port=9222', '/f'])
+}
+
 // As a double click on a PDF does it
 spawn(app, [sample], {
   detached: true,
@@ -57,11 +63,13 @@ spawn(app, [sample], {
   },
 }).unref()
 
-const browser = await until('the web view', () => chromium.connectOverCDP('http://127.0.0.1:9222').catch(() => null))
-const page = await until('the page', () => browser.contexts()[0]?.pages()[0])
-page.setDefaultTimeout(30_000)
-page.on('console', m => { if (m.type() === 'error') console.log('console:', m.text()) })
+let why
+const connect = () => chromium.connectOverCDP('http://127.0.0.1:9222').catch(e => { why = e; return null })
 try {
+  const browser = await until('the web view', connect)
+  const page = await until('the page', () => browser.contexts()[0]?.pages()[0])
+  page.setDefaultTimeout(30_000)
+  page.on('console', m => { if (m.type() === 'error') console.log('console:', m.text()) })
   await page.getByText('נטען: חוזה.pdf').waitFor()
   await page.locator('canvas').first().waitFor()
   await sleep(1500)
@@ -93,7 +101,9 @@ try {
   console.log('updated itself and reopened')
 } catch (e) {
   screenshot('windows-fail')
-  console.error(e)
+  console.error(e, why)
+  console.log(execFileSync('powershell', ['-Command',
+    "Get-CimInstance Win32_Process -Filter \"Name='hebrew-pdf.exe' or Name='msedgewebview2.exe'\" | ForEach-Object { $_.CommandLine }"]).toString())
   process.exit(1)
 }
 process.exit(0)
