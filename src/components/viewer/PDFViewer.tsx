@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallba
 import { usePDFStore, useUIStore, usePick } from '../../store'
 import { menuAt, pointerDown, pointerOver } from '../../edit/gestures'
 import { useEdit } from '../../edit/state'
+import { pageTurning, slideIn, spreads, useDisplay } from '../../read/view'
 import { watchSelection } from '../../read/selection'
 import { PDFPage } from './PDFPage'
 import { useDocuments } from '../../hooks/useDocuments'
@@ -41,6 +42,7 @@ export const PDFViewer: React.FC<{ emptyState?: React.ReactNode; footer?: React.
   // The options have room of their own beside the pages, whether or not there are any just now:
   // pages that step aside whenever something is selected would never hold still
   const panel = useUIStore(s => s.rightPanelOpen)
+  const cover = useDisplay(s => s.cover), paper = useDisplay(s => s.paper)
   const containerRef = useRef<HTMLDivElement>(null)
   const pagesRef = useRef<HTMLDivElement>(null)
   const [visiblePages, setVisiblePages] = useState<Set<number>>(new Set([0]))
@@ -204,9 +206,10 @@ export const PDFViewer: React.FC<{ emptyState?: React.ReactNode; footer?: React.
     el.addEventListener('pointermove', pointerOver)
     el.addEventListener('pointerleave', away)
     el.addEventListener('contextmenu', menuAt)
-    const unwatch = watchSelection()
+    const unwatch = watchSelection(), unturn = pageTurning(el)
     return () => {
       unwatch()
+      unturn()
       el.removeEventListener('pointerdown', pointerDown)
       el.removeEventListener('pointermove', pointerOver)
       el.removeEventListener('pointerleave', away)
@@ -269,12 +272,19 @@ export const PDFViewer: React.FC<{ emptyState?: React.ReactNode; footer?: React.
 
     container.querySelectorAll('[id^="page-"]').forEach(el => observer.observe(el))
     return () => observer.disconnect()
-  }, [pdfDoc, pageCount, viewMode, pageOrder, setCurrentPage])
+  }, [pdfDoc, pageCount, viewMode, cover, pageOrder, setCurrentPage])
 
+  const shownPage = useRef(currentPage)
   // Scroll to current page on explicit navigation (not scroll-derived sync)
   useEffect(() => {
     if (scrollSetPage.current === currentPage) { scrollSetPage.current = null; return }
     if (!settled.current) return
+    if (usePDFStore.getState().viewMode === 'single') {
+      containerRef.current!.scrollTop = 0
+      const { pageOrder } = usePDFStore.getState(), was = shownPage.current
+      shownPage.current = currentPage
+      return slideIn(document.getElementById(`page-${currentPage}`), pageOrder.indexOf(currentPage) >= pageOrder.indexOf(was))
+    }
     const el = document.getElementById(`page-${currentPage}`)
     el?.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'start' })
   }, [currentPage])
@@ -296,22 +306,14 @@ export const PDFViewer: React.FC<{ emptyState?: React.ReactNode; footer?: React.
 
   const pages = useMemo(() => {
     if (!pdfDoc) return null
-    const groups = viewMode === 'two-page'
-      ? pageOrder.reduce<number[][]>((acc, idx, i) => {
-          if (i % 2 === 0) acc.push([idx])
-          else acc[acc.length - 1].push(idx)
-          return acc
-        }, [])
-      : pageOrder.map(idx => [idx])
-
-    return groups.map((group, gi) => (
-      <div key={gi} className="pdf-page-group" style={{ display: 'flex', justifyContent: 'center', gap: SPREAD_GAP }}>
+    return spreads(pageOrder, viewMode, cover).map((group, gi) => (
+      <div key={gi} className="pdf-page-group" style={{ display: viewMode === 'single' && group[0] !== currentPage ? 'none' : 'flex', justifyContent: 'center', gap: SPREAD_GAP }}>
         {group.map(pageIdx => (
           <PDFPage key={pageIdx} pageIndex={pageIdx} isVisible={visiblePages.has(pageIdx)} isCurrent={pageIdx === currentPage} />
         ))}
       </div>
     ))
-  }, [pdfDoc, viewMode, pageOrder, visiblePages, currentPage])
+  }, [pdfDoc, viewMode, cover, pageOrder, visiblePages, currentPage])
 
   // Sideways only when the page really is wider than the screen: otherwise a
   // finger going down drags everything along with it
@@ -333,6 +335,8 @@ export const PDFViewer: React.FC<{ emptyState?: React.ReactNode; footer?: React.
       className="flex-1 relative pdf-scroll-container"
       data-tool={tool}
       data-panel={panel || undefined}
+      data-paper={paper}
+      data-view={viewMode}
       style={{
         background: 'var(--canvas)',
         overflow: phone && !sideways ? 'hidden auto' : 'auto',

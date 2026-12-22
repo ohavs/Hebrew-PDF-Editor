@@ -79,15 +79,16 @@ test.describe('viewer', () => {
 })
 
 test.describe('two-page view', () => {
-  test('shows a spread that fits the window', async ({ page }) => {
+  test('shows a spread that fits the window', async ({ page, isMobile }) => {
     await page.goto('/#/editor', { waitUntil: 'networkidle' })
     await page.waitForTimeout(500)
     await upload(page, 'spread.pdf', await makePdf(6), 'application/pdf')
     await page.waitForTimeout(3000)
 
-    const toggle = page.getByRole('button', { name: 'שני דפים' })
-    test.skip(await toggle.count() === 0, 'two-page is a desktop-only control')
-    await toggle.click()
+    if (isMobile) await page.getByRole('button', { name: 'עוד', exact: true }).click()
+    await page.getByRole('button', { name: 'תצוגה' }).click()
+    await page.getByRole('button', { name: 'שני דפים' }).click()
+    await page.keyboard.press('Escape')
     await page.waitForTimeout(1500)
 
     // Pages 1 and 2 sit side by side — same row, different columns

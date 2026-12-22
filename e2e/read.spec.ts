@@ -254,3 +254,100 @@ test.describe('contents, bookmarks and links', () => {
     await expect(page.locator('.doc-link').nth(1)).toHaveAttribute('href', 'https://example.com/x')
   })
 })
+
+test.describe('how the document is shown', () => {
+  async function display(page: Page, isMobile: boolean) {
+    if (isMobile) await page.getByRole('button', { name: 'עוד', exact: true }).click()
+    await page.getByRole('button', { name: 'תצוגה' }).click()
+  }
+  const paperAt = (page: Page) => page.locator('.pdf-scroll-container').getAttribute('data-paper')
+  const shown = (page: Page) => page.locator('.pdf-page-wrapper').evaluateAll(all => all.flatMap(el => el.getBoundingClientRect().width ? [+el.id.slice(5) + 1] : []))
+
+  test('one page at a time is turned by hand, and the choice is remembered', async ({ page, isMobile, context }) => {
+    const errors = trackErrors(page), bytes = await makeTextPdf([['One'], ['Two'], ['Three']])
+    await open(page, bytes)
+    await display(page, isMobile)
+    await page.getByRole('button', { name: 'לילה' }).click()
+    await page.getByRole('button', { name: 'דף אחר דף' }).click()
+    await page.keyboard.press('Escape')
+    await expect.poll(() => shown(page)).toEqual([1])
+    if (isMobile) {
+      const cdp = await context.newCDPSession(page)
+      const swipe = async (from: number, to: number) => {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: from, y: 420 }] })
+        for (let i = 1; i <= 6; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: from + (to - from) * i / 6, y: 420 }] }); await page.waitForTimeout(16) }
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      }
+      await page.waitForTimeout(600)
+      // English is turned to the left
+      await swipe(320, 90)
+      await expect.poll(() => shown(page)).toEqual([2])
+      await swipe(90, 320)
+      await expect.poll(() => shown(page)).toEqual([1])
+    } else {
+      await page.mouse.move(700, 600)
+      await page.mouse.wheel(0, 120)
+      await expect.poll(() => shown(page)).toEqual([2])
+      await page.waitForTimeout(500)
+      await page.keyboard.press('PageDown')
+      await expect.poll(() => shown(page)).toEqual([3])
+      await page.keyboard.press('Home')
+      await expect.poll(() => shown(page)).toEqual([1])
+    }
+    await page.reload()
+    await open(page, bytes)
+    expect(await paperAt(page)).toBe('night')
+    await expect.poll(async () => (await shown(page)).length).toBe(1)
+    expect(errors).toEqual([])
+  })
+
+  test('a search and the contents reach pages that are not on the screen', async ({ page, isMobile }) => {
+    test.skip(!!isMobile, 'the same code')
+    await open(page, await makeTextPdf([['One'], ['Two'], ['Needle']]))
+    await display(page, false)
+    await page.getByRole('button', { name: 'דף אחר דף' }).click()
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('Control+f')
+    await page.getByLabel('חיפוש במסמך', { exact: true }).fill('needle')
+    await expect.poll(() => shown(page)).toEqual([3])
+    await expect(page.locator('#page-2 .found [data-chosen]')).toBeInViewport()
+  })
+
+  test('the cover stands alone when asked', async ({ page, isMobile }) => {
+    await open(page, await makeTextPdf([['1'], ['2'], ['3'], ['4']]))
+    await display(page, isMobile)
+    await page.getByRole('button', { name: 'שני דפים' }).click()
+    await page.getByRole('switch', { name: 'הדף הראשון לבד, כמו כריכה' }).click()
+    const y = (n: number) => page.locator(`#page-${n}`).evaluate(el => Math.round(el.getBoundingClientRect().top))
+    await expect.poll(async () => await y(1) === await y(2) && await y(0) < await y(1) && await y(3) > await y(2)).toBe(true)
+  })
+
+  test('the words alone: lines become paragraphs, and closing returns to the page that was read', async ({ page, browser, isMobile }) => {
+    const errors = trackErrors(page), long = 'מילים של פסקה ארוכה שנשברת לכמה שורות בדף ונקראת כאן ברצף אחד. '.repeat(4).trim()
+    await open(page, await hebrewPdf(browser, `<h1>כותרת</h1><p>${long}</p><p>פסקה קצרה.</p><div style="break-before:page"><h2>המשך</h2><p>${long}</p></div>`))
+    await display(page, isMobile)
+    await page.getByRole('button', { name: /רק הטקסט/ }).click()
+    const view = page.getByRole('dialog', { name: 'רק הטקסט' }), first = view.getByRole('region', { name: 'דף 1' })
+    await expect(first.getByRole('heading')).toHaveText('כותרת')
+    await expect(first.locator('p')).toHaveText([long, 'פסקה קצרה.'])
+    const size = () => first.locator('p').first().evaluate(el => parseFloat(getComputedStyle(el).fontSize)), was = await size()
+    await view.getByRole('button', { name: 'עוד אחד' }).click()
+    expect(await size()).toBe(was + 1)
+    // Nothing is wider than the screen
+    expect(await view.locator('.scr').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+    await view.getByRole('region', { name: 'דף 2' }).evaluate(el => el.scrollIntoView({ block: 'start' }))
+    await page.waitForTimeout(200)
+    await view.getByRole('button', { name: 'חזרה לדף' }).click()
+    await expect(view).toHaveCount(0)
+    await expect(page.locator('#page-1')).toBeInViewport({ ratio: 0.7 })
+    expect(errors).toEqual([])
+  })
+
+  test('as large as the words allow', async ({ page, isMobile }) => {
+    await open(page, await makeTextPdf([['A line that is long enough to be measured here, with room at its sides', 'and another']]))
+    await display(page, isMobile)
+    const width = () => page.locator('#page-0').evaluate(el => el.getBoundingClientRect().width), was = await width()
+    await page.getByRole('button', { name: /הגדלה לרוחב הטקסט/ }).click()
+    await expect.poll(width).toBeGreaterThan(was * 1.1)
+  })
+})

@@ -5,23 +5,30 @@ import { usePDFStore, useUIStore } from '../store'
 import { Icon } from '../ui/Icon'
 import { IconButton } from '../ui/controls'
 import { glide } from '../ui/motion'
+import { eyeLine } from './reveal'
 import { contentsOf, follow, goBack, goTo, headingsOf, linksOn, setBookmarks, toggleBookmark, useMine, useTrail, type Bookmark, type Entry, type Link } from './places'
 
 /** The last heading that is not below the upper part of the screen. */
 function useReading(entries: Entry[] | undefined): number {
   const [at, setAt] = useState(-1)
   const zoom = usePDFStore(s => s.zoom), pageOrder = usePDFStore(s => s.pageOrder)
+  const single = usePDFStore(s => s.viewMode === 'single'), currentPage = usePDFStore(s => s.currentPage)
   useEffect(() => {
     const box = document.querySelector<HTMLElement>('.pdf-scroll-container')
     if (!box || !entries) return setAt(-1)
     let frame = 0
     const look = () => {
       frame = 0
-      const line = box.getBoundingClientRect().top + box.clientHeight * 0.3, tops = new Map<number, number>()
+      const line = eyeLine(box), tops = new Map<number, number>()
       let best = -1, near = -Infinity
       entries.forEach(({ target }, i) => {
         if (!target) return
-        if (!tops.has(target.page)) tops.set(target.page, document.getElementById(`page-${target.page}`)?.getBoundingClientRect().top ?? Infinity)
+        if (!tops.has(target.page)) {
+          const r = document.getElementById(`page-${target.page}`)?.getBoundingClientRect()
+          // Not shown, when there is one page at a time
+          const { currentPage } = usePDFStore.getState(), n = pageOrder.indexOf(target.page) - pageOrder.indexOf(currentPage)
+          tops.set(target.page, !r || n > 0 && !r.width ? Infinity : r.width ? r.top : n * 1e5)
+        }
         const y = tops.get(target.page)! + target.y * zoom
         if (y <= line && y >= near) { near = y; best = i }
       })
@@ -31,7 +38,7 @@ function useReading(entries: Entry[] | undefined): number {
     look()
     box.addEventListener('scroll', soon, { passive: true })
     return () => { cancelAnimationFrame(frame); box.removeEventListener('scroll', soon) }
-  }, [entries, zoom, pageOrder])
+  }, [entries, zoom, pageOrder, single && currentPage])
   return at
 }
 

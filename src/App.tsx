@@ -1,3 +1,4 @@
+import { AnimatePresence } from 'motion/react'
 import React, { useEffect, useRef, useState } from 'react'
 import { useAnnotationsStore, usePDFStore, useUIStore, usePick } from './store'
 import { LeftPanel } from './components/panels/LeftPanel'
@@ -11,6 +12,8 @@ import { useForm } from './forms/state'
 import { PDFViewer } from './components/viewer/PDFViewer'
 import { NewDocumentPanel } from './components/create/NewDocumentPanel'
 import { AddPageBar } from './components/create/AddPageBar'
+import { TextOnly } from './read/Display'
+import { useDisplay } from './read/view'
 import { Trail } from './read/Contents'
 import { justJumped } from './read/reveal'
 import { SearchCard } from './read/Search'
@@ -45,6 +48,7 @@ export default function App({ create }: { create: boolean }) {
     stopTyping()
     if (usePDFStore.getState().hasUnsavedChanges) persistCurrentSession()
     useUIStore.setState({ activeTool: 'select', searchOpen: false, toolboxOpen: false })
+    useDisplay.setState({ text: false })
     useEdit.setState({ placing: null, menu: null, note: null, over: null })
     useAnnotationsStore.getState().selectAnnotation(null)
   }, [])
@@ -70,7 +74,7 @@ export default function App({ create }: { create: boolean }) {
     }
   }, [setShowDropOverlay])
 
-  const searchOpen = useUIStore(s => s.searchOpen), hasDoc = usePDFStore(s => !!s.pdfDoc)
+  const searchOpen = useUIStore(s => s.searchOpen), hasDoc = usePDFStore(s => !!s.pdfDoc), text = useDisplay(s => s.text)
   const viewer = <PDFViewer emptyState={create ? <NewDocumentPanel /> : undefined} footer={create ? <AddPageBar /> : undefined} />
 
   return (
@@ -86,6 +90,7 @@ export default function App({ create }: { create: boolean }) {
       <FormBar />
       {phone && hasDoc && searchOpen && <SearchCard />}
       <Trail />
+      <AnimatePresence>{text && hasDoc && <TextOnly />}</AnimatePresence>
       <SignSheet />
       <ContextMenu />
       <Badge />

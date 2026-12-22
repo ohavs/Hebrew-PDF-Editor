@@ -4,7 +4,7 @@ export type ToolType =
   | 'signature' | 'comment' | 'image' | 'edit-text' | 'toolbox'
 
 export type ShapeType = 'rect' | 'ellipse' | 'line' | 'arrow'
-export type ViewMode = 'continuous' | 'two-page'
+export type ViewMode = 'continuous' | 'single' | 'two-page'
 export type HighlightColor = 'yellow' | 'green' | 'pink' | 'blue'
 /** 'start' is the side the writing starts at: right in Hebrew, left in English. */
 export type AlignType = 'left' | 'center' | 'right' | 'justify' | 'start'

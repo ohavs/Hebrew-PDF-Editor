@@ -6,6 +6,7 @@ import { moved } from '../edit/geometry'
 import { useEdit } from '../edit/state'
 import { useAnnotationsStore, usePDFStore, useUIStore } from '../store'
 import { toggleBookmark } from '../read/places'
+import { turnPage } from '../read/view'
 import { step, useSearch } from '../read/find'
 import { marked, searchSelected, selectPage, unselect } from '../read/selection'
 import type { Annotation, ToolType } from '../store/types'
@@ -25,7 +26,7 @@ export function useKeyboard() {
       const t = e.target as HTMLElement
       const typing = t.tagName === 'TEXTAREA' || t.isContentEditable || (t.tagName === 'INPUT' && !/^(range|checkbox|radio|button)$/.test((t as HTMLInputElement).type)) || t.tagName === 'SELECT'
       const { selectedIds, undo, redo, remember, change, select, annotations } = useAnnotationsStore.getState()
-      const { pdfDoc, zoom, setZoom, currentPage, setCurrentPage, pageCount } = usePDFStore.getState()
+      const { pdfDoc, zoom, setZoom, currentPage, setCurrentPage, pageOrder } = usePDFStore.getState()
       const { activeTool, setTool } = useUIStore.getState()
       // What is open above the editor has the keys
       if (document.querySelector('.scrim, .modal-overlay')) return
@@ -84,10 +85,10 @@ export function useKeyboard() {
       }
       if (t.closest('button, [role=menu], [role=listbox]') && /^(Enter| |Arrow.*)$/.test(e.key)) return
       switch (e.key) {
-        case 'ArrowRight': case 'ArrowDown': case 'PageDown': e.preventDefault(); setCurrentPage(currentPage + 1); return
-        case 'ArrowLeft': case 'ArrowUp': case 'PageUp': e.preventDefault(); setCurrentPage(currentPage - 1); return
-        case 'Home': e.preventDefault(); setCurrentPage(0); return
-        case 'End': e.preventDefault(); setCurrentPage(pageCount - 1); return
+        case 'ArrowRight': case 'ArrowDown': case 'PageDown': e.preventDefault(); turnPage(1); return
+        case 'ArrowLeft': case 'ArrowUp': case 'PageUp': e.preventDefault(); turnPage(-1); return
+        case 'Home': e.preventDefault(); setCurrentPage(pageOrder[0] ?? 0); return
+        case 'End': e.preventDefault(); setCurrentPage(pageOrder[pageOrder.length - 1] ?? 0); return
         case '+': case '=': setZoom(zoom + 0.1); return
         case '-': setZoom(zoom - 0.1); return
       }

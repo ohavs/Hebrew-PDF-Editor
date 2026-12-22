@@ -83,7 +83,7 @@ function near(e: { clientX: number; clientY: number }, unit: Unit, start?: Spot)
   if (page === null) {
     let best = Infinity
     for (const el of document.querySelectorAll('.pdf-page-wrapper')) {
-      const r = el.getBoundingClientRect(), d = Math.hypot(Math.max(r.left - e.clientX, e.clientX - r.right, 0), Math.max(r.top - e.clientY, e.clientY - r.bottom, 0))
+      const r = el.getBoundingClientRect(), d = !r.width ? Infinity : Math.hypot(Math.max(r.left - e.clientX, e.clientX - r.right, 0), Math.max(r.top - e.clientY, e.clientY - r.bottom, 0))
       if (d < best) { best = d; page = +el.id.slice(5) }
     }
   }

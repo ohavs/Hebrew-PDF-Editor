@@ -14,6 +14,7 @@ import { Shelf } from '../../shell/Shelf'
 import { Sheet } from '../../ui/Sheet'
 import { glide } from '../../ui/motion'
 import { PageListPanel } from '../panels/PageListPanel'
+import { DisplayOptions } from '../../read/Display'
 import { Contents } from '../../read/Contents'
 import { SelectionActions } from '../../read/SelectionLayer'
 import { useSelected } from '../../read/selection'
@@ -113,6 +114,7 @@ const MoreSheet: React.FC<{ open: boolean; onClose: () => void; title: string }>
   const may = useMayLeave()
   const [pages, setPages] = useState(false)
   const [contents, setContents] = useState(false)
+  const [display, setDisplay] = useState(false)
   const form = useForm(s => s.count > 0 && s.state === 'none')
   const images = useRef<HTMLInputElement>(null)
   const act = (key: string, label: string, icon: IconName, run: () => void, needs = true) => (
@@ -127,6 +129,7 @@ const MoreSheet: React.FC<{ open: boolean; onClose: () => void; title: string }>
           {act('print', 'הדפס', 'print', () => navigate('/print'))}
           {act('pages', 'דפים', 'pages', () => setPages(true))}
           {act('contents', 'תוכן וסימניות', 'list', () => setContents(true))}
+          {act('display', 'תצוגה', 'book', () => setDisplay(true))}
           {act('search', 'חיפוש', 'search', () => setSearchOpen(true))}
           {form && act('form', 'מילוי הטופס', 'form', () => findFields())}
           {act('home', 'דף הבית', 'home', async () => { if (await may()) navigate('/') }, false)}
@@ -139,6 +142,9 @@ const MoreSheet: React.FC<{ open: boolean; onClose: () => void; title: string }>
           <Shelf key={group} title={label} tone={group === 'pages' ? 'mint' : group === 'convert' ? 'ink' : 'plain'} tools={tools.filter(t => t.id !== 'sign')}
             onPick={id => { onClose(); setToolboxCategory(id); setToolboxOpen(true) }} />
         ))}
+      </Sheet>
+      <Sheet open={display && !!pdfDoc} onClose={() => setDisplay(false)} label="תצוגה">
+        <DisplayOptions onDone={() => setDisplay(false)} />
       </Sheet>
       <Sheet open={contents && !!pdfDoc} onClose={() => setContents(false)} label="תוכן וסימניות">
         <Contents onGo={() => setContents(false)} />
