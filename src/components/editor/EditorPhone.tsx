@@ -107,11 +107,13 @@ const MoreSheet: React.FC<{ open: boolean; onClose: () => void; title: string }>
     <>
       <Sheet open={open} onClose={onClose} label="עוד">
         <h2 className="el">{title}</h2>
-        <div className="acts">
+        <div className="acts two">
           {act('share', 'שתף', 'share', share)}
           {act('print', 'הדפס', 'print', () => navigate('/print'))}
           {act('pages', 'דפים', 'pages', () => setPages(true))}
           {act('search', 'חיפוש', 'search', () => setSearchOpen(true))}
+          {act('home', 'דף הבית', 'home', async () => { if (await may()) navigate('/') }, false)}
+          {act('settings', 'הגדרות', 'gear', () => setSettingsOpen(true), false)}
         </div>
         <div className="acts two">
           {REST.map(id => act(id, EDIT_TOOLS[id].label, EDIT_TOOLS[id].icon, () => id === 'image' ? (setTool('select'), images.current?.click()) : setTool(id)))}
@@ -120,10 +122,6 @@ const MoreSheet: React.FC<{ open: boolean; onClose: () => void; title: string }>
           <Shelf key={group} title={label} tone={group === 'pages' ? 'mint' : group === 'convert' ? 'ink' : 'plain'} tools={tools.filter(t => t.id !== 'sign')}
             onPick={id => { onClose(); setToolboxCategory(id); setToolboxOpen(true) }} />
         ))}
-        <div className="acts">
-          {act('home', 'דף הבית', 'home', async () => { if (await may()) navigate('/') }, false)}
-          {act('settings', 'הגדרות', 'gear', () => setSettingsOpen(true), false)}
-        </div>
       </Sheet>
       <Sheet open={pages && !!pdfDoc} onClose={() => setPages(false)} label="דפים">
         <h2>{pageCount} דפים</h2>

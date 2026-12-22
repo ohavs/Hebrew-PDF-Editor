@@ -22,7 +22,7 @@ export const Shelf: React.FC<{
   return (
     <section className={`shelf ${tone} ${small ? 'small' : ''}`} aria-label={title}>
       {title && <h2>{title}</h2>}
-      <div className="shelf-row">
+      <div className={`shelf-row ${tools.length === 6 ? 'six' : ''}`}>
         {tools.map(t => (
           <button key={t.id} type="button" className="tool-go" aria-pressed={onPick && active !== undefined ? active === t.id : undefined} onClick={() => go(t.id)}>
             <Art name={t.id} play={play} />

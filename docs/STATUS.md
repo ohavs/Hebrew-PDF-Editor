@@ -1,8 +1,8 @@
 # Status
 
-Updated 2026-12-22. Work happens on `claude/native-apps`. 0.2.0 is out; the redesign is approved; **0.3.0 is next, see the last section**.
+Updated 2026-12-22. Work happens on `claude/native-apps`. The user approved publishing 0.3.0 (the redesign) once CI passed; check the releases page for whether it is out. **0.4.0, the reader, is next, see the last section**.
 
-## Where we are: version 0.2.0, the whole product as an app
+## Where we are: the whole product as an app, redesigned in 0.3.0
 
 After v0.1.0 (a bare test bench) shocked the user, the approved order is: first the existing website's UI and all its tools inside the native shell, with in-app updates; then the Rust engine replaces the old internals tool by tool; the redesign is applied to a complete, working app. Never ship a stripped UI again without saying so up front.
 
@@ -12,7 +12,7 @@ After v0.1.0 (a bare test bench) shocked the user, the approved order is: first 
 |---|---|
 | Saving | Straight to the Downloads folder, never overwriting. The name is asked inside the app, as on the website |
 | Sharing | Android's share screen. On Windows, the web view's own if it has one, else saving |
-| Printing | Android's print screen gets the PDF. Windows prints pages as 200 dpi pictures |
+| Printing | Android's print screen gets the PDF. Both start from the app's own print page. Windows sends the pages as pictures straight to the chosen printer (`print.rs`) |
 | Opening from outside | Double click on Windows; "open with" and "share to" on Android |
 | Fonts | Bundled, all families the website loads from Google |
 | Updates | Button on the home page and a quiet check at launch. One Rust implementation for both systems (`updates.rs`), not Tauri's plugin, which lacks Android |
@@ -51,7 +51,7 @@ Permanent, generated on 2026-12-22. The user holds a copy; CI reads the Actions 
 - Android certificate SHA-256: `3B:5B:8C:A3:A6:33:87:2E:62:29:57:B1:C1:7E:74:1C:86:2D:A8:36:75:F4:EB:FF:60:B7:67:A2:66:23:BB:86`. CI refuses to build with any other.
 - The updater's public key is in `updates.rs`.
 
-## Next: build the approved design into the app (0.3.0)
+## The approved design (built in 0.3.0) and what comes next
 
 The user approved the design on 2026-12-22: https://claude.ai/artifact/RS8phpGVo8WaPui9yENhbM, source in `docs/prototype/` (plain files, serve the folder). **It is the reference: match its layout, colours and motion**, except for how tools are shown (below). Do not ask again about what is decided here.
 

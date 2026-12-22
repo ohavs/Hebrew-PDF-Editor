@@ -96,7 +96,8 @@ try {
   await page.getByRole('button', { name: 'חזור', exact: true }).click()
 
   await page.getByRole('button', { name: 'דף ראשי', exact: true }).click()
-  await page.getByRole('button', { name: 'הגדרות', exact: true }).click()
+  // The editor, with a settings button of its own, is still on its way out
+  await page.locator('.side').getByRole('button', { name: 'הגדרות', exact: true }).click()
   await page.getByText('פתיחת קובצי PDF כאן').waitFor()
   await sleep(1000)
   screenshot('windows-1c-settings')

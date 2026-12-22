@@ -355,3 +355,7 @@ input.t:focus { border-color: var(--fg); }
 .choices { display: grid; gap: 10px; }
 .choices .dark-pill { order: -1; }
 .choices .pill.grow:first-child { order: 2; border-color: transparent; background: none; }
+/* Six go in one row or in two even ones, never four and two */
+.desk .shelf:not(.small) { container-type: inline-size; }
+.desk .shelf:not(.small) .six { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@container (min-width: 860px) { .desk .shelf:not(.small) .six { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
