@@ -16,7 +16,7 @@ What exists: one Rust engine used by a Windows app and an Android app. Open (inc
 | Hebrew, mixed English, numbers, vowel points | identical in PDFium and Poppler |
 | Edits on rotated and cropped pages | correct |
 | Installed and launched in CI, Windows | runs |
-| Installed and used in CI, Android emulator | page drawn; scrolling 500 pages at 60 fps, 1 late frame of 359; 4.1 s to start (emulated ARM, so check on a phone) |
+| Installed and used in CI, Android emulator | page drawn; scrolling 500 pages at 60 fps, 1 to 40 late frames of about 340 across seven runs; 3 to 6 s to start (emulated ARM, so check on a phone) |
 
 Builds to install, always the newest release:
 [Android](https://github.com/ohavs/Hebrew-PDF-Editor/releases/latest/download/hebrew-pdf-android.apk),

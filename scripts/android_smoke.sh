@@ -43,8 +43,16 @@ adb exec-out screencap -p > android-2.png
 echo "page rendered"
 
 tap "בדיקת מהירות"
-see 'גלילה: ' 40
-adb exec-out screencap -p > android-3.png
-grep -E 'גלילה: ' android-ui.xml | grep -oE 'text="[^"]*"' | sed 's/&#10;/\n/g'
+# Read these from a screenshot: the emulator's text view of the screen sometimes
+# keeps showing the page from before the dialog opened.
+for i in $(seq 20); do
+  sleep 3
+  adb exec-out screencap -p > android-3.png
+  convert android-3.png -resize 300% big.png
+  tesseract big.png - -l heb+eng --psm 6 2>/dev/null > results.txt
+  grep -q "תוצאות" results.txt && break
+  [ "$i" = 20 ] && fail "the speed check never showed its results"
+done
+grep -v '^\s*$' results.txt
 adb shell pidof "$app" >/dev/null || fail "the app is not running"
 echo "OK"
