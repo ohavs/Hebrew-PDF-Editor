@@ -81,7 +81,7 @@ const Screen: React.FC<{ kind: Kind; location: Location }> = ({ kind, location }
   const here = useIsPresent()
   return (
     <div style={{ display: 'contents' }} inert={!here}>
-      {kind === 'editor' ? <App create={location.pathname === '/create'} /> : kind === 'print' ? <PrintPage /> : <Shell location={location} />}
+      {kind === 'editor' ? <App location={location} /> : kind === 'print' ? <PrintPage /> : <Shell location={location} />}
     </div>
   )
 }

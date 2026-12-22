@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useIsPresent } from 'motion/react'
 import * as m from 'motion/react-m'
 import { usePDFStore, useUIStore, usePick } from '../store'
 import { useEditedBytes } from '../hooks/usePageOps'
@@ -19,6 +20,8 @@ interface Ready { bytes: Uint8Array; doc: any; sizes: Size[] }
 export const PrintPage: React.FC = () => {
   const navigate = useNavigate()
   const back = useStepBack()
+  // On its way out, the document that comes up is not one to be printed
+  const here = useIsPresent()
   const { pdfDoc, isLoading, fileName } = usePick(usePDFStore, 'pdfDoc', 'isLoading', 'fileName')
   const { addToast } = usePick(useUIStore, 'addToast')
   const edited = useEditedBytes()
@@ -30,10 +33,10 @@ export const PrintPage: React.FC = () => {
   const preview = useRef<HTMLDivElement>(null)
   const set = <K extends keyof PrintSetup>(k: K) => (v: PrintSetup[K]) => setSetup(s => ({ ...s, [k]: v }))
 
-  useEffect(() => { if (!pdfDoc && !isLoading) navigate('/', { replace: true }) }, [pdfDoc, isLoading, navigate])
+  useEffect(() => { if (here && !pdfDoc && !isLoading) navigate('/', { replace: true }) }, [here, pdfDoc, isLoading, navigate])
 
   useEffect(() => {
-    if (!pdfDoc || isLoading) return
+    if (!here || !pdfDoc || isLoading) return
     let live = true, doc: any
     void (async () => {
       const bytes = await edited({ withDecorations: true })
@@ -47,7 +50,7 @@ export const PrintPage: React.FC = () => {
       else doc.destroy()
     })().catch(e => { console.error(e); addToast('לא ניתן להכין את המסמך להדפסה', 'error') })
     return () => { live = false; doc?.destroy() }
-  }, [pdfDoc, isLoading]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [here, pdfDoc, isLoading]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!isNative || isAndroid) return
@@ -134,13 +137,14 @@ const PagePicture: React.FC<{ doc: any; n: number }> = ({ doc, n }) => {
     if (!drawn.has(doc)) drawn.set(doc, new Map())
     const all = drawn.get(doc)!
     let live = true
-    const seen = new IntersectionObserver(entries => {
-      if (!entries.some(e => e.isIntersecting)) return
-      seen.disconnect()
+    const draw = () => {
       if (!all.has(n)) all.set(n, renderPageCanvas(doc, n + 1, 0.95).then(c => c.toDataURL('image/jpeg', 0.85)))
       all.get(n)!.then(s => { if (live) setSrc(s) }, () => { /* the screen was left */ })
-    }, { rootMargin: '400px' })
-    seen.observe(ref.current!)
+    }
+    const seen = new IntersectionObserver(entries => { if (entries.some(e => e.isIntersecting)) { seen.disconnect(); draw() } }, { rootMargin: '400px' })
+    // With a picture up already there is no blank to wait for
+    if (ref.current) seen.observe(ref.current)
+    else draw()
     return () => { live = false; seen.disconnect() }
   }, [doc, n])
   return src ? <img src={src} alt={`עמוד ${n + 1}`} /> : <span ref={ref} className="blank" />

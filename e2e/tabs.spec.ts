@@ -193,6 +193,27 @@ test.describe('one search for everything', () => {
     await drawn(page)
   })
 
+  test('leads from the printing page to another document, and the first stays open', async ({ page, isMobile }) => {
+    test.skip(!!isMobile, 'by the keyboard')
+    const errors = trackErrors(page)
+    await open(page, 'lease.pdf', await makePdf(1))
+    await another(page, false, 'other.pdf', await makePdf(3))
+    await expect(page.locator('.pdf-page-wrapper')).toHaveCount(3)
+    await drawn(page)
+    await page.getByRole('button', { name: 'הדפסה', exact: true }).click()
+    await expect(page.locator('.paper img').first()).toBeVisible()
+    await page.waitForTimeout(600)
+    await page.keyboard.press('Control+k')
+    await field(page).fill('lease')
+    await expect(found(page).first()).toContainText('lease.pdf')
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(/editor/)
+    await expect(page.locator('.pdf-page-wrapper')).toHaveCount(1)
+    await drawn(page)
+    expect(await names(page)).toEqual(['lease.pdf', 'other.pdf'])
+    expect(errors).toEqual([])
+  })
+
   test('is at hand on the phone too', async ({ page, isMobile }) => {
     test.skip(!isMobile, 'the PC has the keyboard')
     await page.goto('/#/', { waitUntil: 'networkidle' })

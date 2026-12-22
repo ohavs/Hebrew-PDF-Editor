@@ -63,6 +63,26 @@ test.describe('PDF authoring', () => {
     expect(errors).toEqual([])
   })
 
+  test('goes to be printed, and is there after it', async ({ page, isMobile }) => {
+    const errors = trackErrors(page)
+    await newDocument(page, 2)
+    // From the button, as a person would: the editor is still leaving when the paper comes
+    if (isMobile) {
+      await page.getByRole('button', { name: 'עוד', exact: true }).click()
+      await page.getByRole('button', { name: 'הדפס', exact: true }).click()
+    } else await page.getByRole('button', { name: 'הדפסה', exact: true }).click()
+    await expect(page.locator('.paper img')).toHaveCount(2)
+    await expect(page).toHaveURL(/print/)
+    await page.waitForTimeout(700) // until the editor has left
+
+    await expect(page.locator('.paper img')).toHaveCount(2)
+    await page.getByRole('button', { name: 'חזור', exact: true }).click()
+    await expect(page).toHaveURL(/create/)
+    await expect(page.locator('#page-0 canvas[data-drawn]')).toBeVisible()
+    await expect(page.locator('.pdf-page-wrapper')).toHaveCount(2)
+    expect(errors).toEqual([])
+  })
+
   test('a dropped picture becomes a movable object that reaches the file', async ({ page }) => {
     const errors = trackErrors(page)
     await newDocument(page)

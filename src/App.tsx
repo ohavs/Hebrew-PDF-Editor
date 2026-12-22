@@ -1,6 +1,6 @@
 import { AnimatePresence } from 'motion/react'
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { useLocation, useNavigationType } from 'react-router-dom'
+import { useNavigationType, type Location } from 'react-router-dom'
 import { useAnnotationsStore, usePDFStore, useUIStore, usePick } from './store'
 import { LeftPanel } from './components/panels/LeftPanel'
 import { Badge, ContextMenu } from './edit/ContextMenu'
@@ -33,8 +33,11 @@ import { persistCurrentSession } from './store/keep'
 /**
  * The reader and editor. The authoring area is the same screen; it just starts
  * from blank pages instead of a file, so every tool applies unchanged.
+ * `location` is its own: on the way out it is still the one it had, and going
+ * on from a new document (to print it) is not asking for another.
  */
-export default function App({ create }: { create: boolean }) {
+export default function App({ location }: { location: Location }) {
+  const create = location.pathname === '/create'
   const phone = useIsMobile()
   const setShowDropOverlay = useUIStore(s => s.setShowDropOverlay)
   const { openFile } = useDocuments()
@@ -43,7 +46,7 @@ export default function App({ create }: { create: boolean }) {
 
   // A new document begins with nothing on the screen, and coming back to the
   // editor with documents open, one of them is
-  const location = useLocation(), how = useNavigationType()
+  const how = useNavigationType()
   const arrived = useRef(false)
   useLayoutEffect(() => {
     const inside = arrived.current
