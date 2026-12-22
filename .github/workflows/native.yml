@@ -104,7 +104,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: windows-screenshot, path: "windows-*.png" }
-      - run: python scripts/log_images.py windows-*.png
+      - run: python -m pip install -q pillow && python scripts/log_images.py windows-*.png
         if: always()
 
   android:
@@ -178,7 +178,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: android-screenshot, path: "android-*.*" }
-      - run: python3 scripts/log_images.py android-*.png
+      - run: python3 -m pip install -q --break-system-packages pillow && python3 scripts/log_images.py android-*.png
         if: always()
 
   # A new version number in tauri.conf.json becomes a public release, once.

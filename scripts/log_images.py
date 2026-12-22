@@ -7,7 +7,6 @@ gh api repos/<repo>/actions/jobs/<id>/logs | log_images.py --extract <folder>
 import base64
 import pathlib
 import re
-import subprocess
 import sys
 
 if sys.argv[1] == "--extract":
@@ -21,8 +20,7 @@ if sys.argv[1] == "--extract":
         print(folder / name)
     sys.exit()
 
-subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--break-system-packages", "pillow"], check=True)
-from PIL import Image  # noqa: E402
+from PIL import Image  # noqa: E402  (extracting does not need it)
 
 for path in sys.argv[1:]:
     image = Image.open(path).convert("RGB")
