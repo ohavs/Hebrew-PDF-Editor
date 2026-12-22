@@ -46,6 +46,26 @@ jobs:
           name: windows-installer
           path: target/release/bundle/nsis/*.exe
           if-no-files-found: error
+      # Built is not the same as runs: install it as a person would, and open it.
+      - name: Install and launch
+        run: |
+          $setup = Get-ChildItem target/release/bundle/nsis/*.exe | Select-Object -First 1
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          $dir = Join-Path $env:LOCALAPPDATA 'Hebrew PDF Editor'
+          Get-ChildItem $dir | Format-Table Name, Length
+          $app = Start-Process (Join-Path $dir 'hebrew-pdf.exe') -PassThru
+          Start-Sleep 15
+          $app.Refresh()
+          if ($app.HasExited) { throw "the app exited with code $($app.ExitCode)" }
+          "memory: $([math]::Round($app.WorkingSet64 / 1MB)) MB"
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $size = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $shot = New-Object System.Drawing.Bitmap $size.Width, $size.Height
+          [System.Drawing.Graphics]::FromImage($shot).CopyFromScreen(0, 0, 0, 0, $shot.Size)
+          $shot.Save("$PWD/windows.png")
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: windows-screenshot, path: windows.png }
 
   android:
     runs-on: ubuntu-latest
@@ -93,3 +113,27 @@ jobs:
           name: android-apk
           path: hebrew-pdf.apk
           if-no-files-found: error
+
+  # The emulator translates ARM code, so it shows that the app starts and works,
+  # not how fast it is.
+  android-launch:
+    needs: android
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: android-apk }
+      - name: Allow hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          script: bash scripts/android_smoke.sh hebrew-pdf.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: android-screenshot, path: "android-*.*" }

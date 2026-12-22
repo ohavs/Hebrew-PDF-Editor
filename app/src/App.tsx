@@ -33,6 +33,8 @@ export function App() {
   const [hit, setHit] = useState(0)
   const [view, setView] = useState({ top: 0, height: 800 })
   const scroller = useRef<HTMLDivElement>(null)
+  /** Until the zoom is changed by hand, pages follow the window's width. */
+  const fitted = useRef(true)
 
   const say = useCallback((text: string) => setNotice(text), [])
   useEffect(() => {
@@ -58,6 +60,7 @@ export function App() {
     setQuery('')
     setLocked(null)
     setTool('hand')
+    fitted.current = true
     setZoom(fit(next))
     scroller.current?.scrollTo(0, 0)
   }, [fit])
@@ -169,14 +172,27 @@ export function App() {
   const first = pageAt(view.top - view.height * 0.75)
   const last = pageAt(view.top + view.height * 1.75)
 
-  const changeZoom = useCallback((factor: number) => {
+  const changeZoom = useCallback((factor: number, toFit = false) => {
     const el = scroller.current
     if (!el) return
+    fitted.current = toFit
     const next = Math.min(4, Math.max(0.2, zoom * factor))
     const middle = (el.scrollTop + el.clientHeight / 2) / zoom
     setZoom(next)
     requestAnimationFrame(() => { el.scrollTop = middle * next - el.clientHeight / 2 })
   }, [zoom])
+  useEffect(() => {
+    const el = scroller.current
+    if (!el || !doc) return
+    let width = el.clientWidth
+    const resized = new ResizeObserver(() => {
+      if (el.clientWidth === width) return
+      width = el.clientWidth
+      if (fitted.current) changeZoom(fit(doc) / zoom, true)
+    })
+    resized.observe(el)
+    return () => resized.disconnect()
+  }, [doc, zoom, fit, changeZoom])
   useEffect(() => {
     const el = scroller.current
     const wheel = (e: WheelEvent) => {
@@ -284,7 +300,7 @@ export function App() {
           </div>
           <div className="zoom">
             <button aria-label="הקטן" onClick={() => changeZoom(1 / 1.2)}>−</button>
-            <button aria-label="התאם לרוחב" onClick={() => changeZoom(fit(doc) / zoom)}>{Math.round(zoom * 100)}%</button>
+            <button aria-label="התאם לרוחב" onClick={() => changeZoom(fit(doc) / zoom, true)}>{Math.round(zoom * 100)}%</button>
             <button aria-label="הגדל" onClick={() => changeZoom(1.2)}>+</button>
           </div>
           <span className="count">{current + 1} / {doc.pages.length}</span>
