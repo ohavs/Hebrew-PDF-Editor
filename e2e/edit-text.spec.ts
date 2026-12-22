@@ -97,8 +97,8 @@ test.describe('pointing at existing text', () => {
 
     const layer = page.locator('[data-text-edit-layer]').first()
     const box = (await layer.boundingBox())!
-    // The bottom of the page, hundreds of points from the single line at the top
-    await page.mouse.click(box.x + box.width / 2, box.y + box.height * 0.9)
+    // Low on the page but inside the window, hundreds of points from the single line at the top
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height * 0.75)
 
     await expect(page.getByText(/לא נמצא טקסט במקום הזה/)).toBeVisible({ timeout: 5000 })
   })

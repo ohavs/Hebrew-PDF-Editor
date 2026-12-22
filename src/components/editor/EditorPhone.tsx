@@ -1,0 +1,137 @@
+import React, { useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { AnimatePresence } from 'motion/react'
+import * as m from 'motion/react-m'
+import { usePDFStore, useAnnotationsStore, useUIStore } from '../../store'
+import { useMayLeave } from '../../hooks/useLeave'
+import { useInsertImage } from '../../hooks/useInsertImage'
+import { useDownloadDocument } from '../../hooks/usePageOps'
+import { TOOL_GROUPS } from '../../tools/catalog'
+import type { ToolType } from '../../store/types'
+import { Icon, type IconName } from '../../ui/Icon'
+import { IconButton, Tile } from '../../ui/controls'
+import { Shelf } from '../../shell/Shelf'
+import { Sheet } from '../../ui/Sheet'
+import { glide } from '../../ui/motion'
+import { PageListPanel } from '../panels/PageListPanel'
+import { EDIT_TOOLS, MORE_SETTINGS } from './tools'
+import { SettingsButton, ToolContext } from './ToolContext'
+
+/** Goes back a step, or home when this was the first thing opened. */
+export function useStepBack() {
+  const navigate = useNavigate()
+  return () => window.history.state?.idx > 0 ? navigate(-1) : navigate('/')
+}
+/** The same out of the editor, after asking about unsaved work. */
+export function useBack() {
+  const step = useStepBack()
+  const may = useMayLeave()
+  return async () => { if (await may()) step() }
+}
+
+export const EditorHeader: React.FC<{ title: string }> = ({ title }) => {
+  const back = useBack()
+  const { pdfDoc, fileName } = usePDFStore()
+  const { past, undo } = useAnnotationsStore()
+  const { download } = useDownloadDocument()
+  const [busy, setBusy] = useState(false)
+  const [more, setMore] = useState(false)
+  const save = async () => { setBusy(true); try { await download() } finally { setBusy(false) } }
+  return (
+    <>
+      <header className="ph vh no-print">
+        <IconButton icon="back" label="חזור" onClick={back} />
+        <b className="el grow">{fileName || title}</b>
+        {pdfDoc && <>
+          <IconButton icon="undo" label="בטל" disabled={!past.length} onClick={undo} />
+          <IconButton icon="down" label="הורד" disabled={busy} onClick={save} />
+        </>}
+        <IconButton icon="more" label="עוד" onClick={() => setMore(true)} />
+      </header>
+      <MoreSheet open={more} onClose={() => setMore(false)} title={fileName || title} />
+    </>
+  )
+}
+
+const BAR: ToolType[] = ['signature', 'text', 'highlight', 'draw', 'redact']
+const NAMES: Partial<Record<ToolType, string>> = { highlight: 'סימון', draw: 'עט' }
+
+export const EditorBar: React.FC<{ onSettings: () => void }> = ({ onSettings }) => {
+  const { activeTool, setTool } = useUIStore()
+  const selected = useAnnotationsStore(s => s.selectedId)
+  const pdfDoc = usePDFStore(s => s.pdfDoc)
+  const row = activeTool !== 'select' || !!selected
+  return (
+    <nav className="nav vb no-print" aria-label="כלים">
+      <AnimatePresence initial={false}>
+        {row && (
+          <m.div key="ctx" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={glide} style={{ overflow: 'hidden' }}>
+            <div className="ctx">
+              {activeTool === 'select' ? <span className="el">גוררים כדי להזיז</span> : <ToolContext />}
+              <span className="grow" />
+              {(selected || MORE_SETTINGS.includes(activeTool)) && <SettingsButton label="הגדרות כלי" onClick={onSettings} />}
+              {activeTool !== 'select' && <IconButton icon="check" label="סיום" onClick={() => setTool('select')} />}
+            </div>
+          </m.div>
+        )}
+      </AnimatePresence>
+      <div className="bar">
+        {BAR.map(id => {
+          const on = activeTool === id
+          return (
+            <button key={id} type="button" aria-pressed={on} disabled={!pdfDoc} onClick={() => setTool(on ? 'select' : id)}>
+              <span>{on && <Tile group="bar" />}<Icon name={EDIT_TOOLS[id].icon} /></span>{NAMES[id] ?? EDIT_TOOLS[id].label}
+            </button>
+          )
+        })}
+      </div>
+    </nav>
+  )
+}
+
+const REST: ToolType[] = ['edit-text', 'eraser', 'image', 'comment', 'shapes', 'stamp']
+
+const MoreSheet: React.FC<{ open: boolean; onClose: () => void; title: string }> = ({ open, onClose, title }) => {
+  const navigate = useNavigate()
+  const { pdfDoc, pageCount } = usePDFStore()
+  const { setTool, setSearchOpen, setSettingsOpen, setToolboxOpen, setToolboxCategory } = useUIStore()
+  const { insertImageFiles } = useInsertImage()
+  const { share } = useDownloadDocument()
+  const may = useMayLeave()
+  const [pages, setPages] = useState(false)
+  const images = useRef<HTMLInputElement>(null)
+  const act = (key: string, label: string, icon: IconName, run: () => void, needs = true) => (
+    <button key={key} type="button" disabled={needs && !pdfDoc} onClick={() => { onClose(); run() }}><Icon name={icon} size={24} />{label}</button>
+  )
+  return (
+    <>
+      <Sheet open={open} onClose={onClose} label="עוד">
+        <h2 className="el">{title}</h2>
+        <div className="acts">
+          {act('share', 'שתף', 'share', share)}
+          {act('print', 'הדפס', 'print', () => navigate('/print'))}
+          {act('pages', 'דפים', 'pages', () => setPages(true))}
+          {act('search', 'חיפוש', 'search', () => setSearchOpen(true))}
+        </div>
+        <div className="acts two">
+          {REST.map(id => act(id, EDIT_TOOLS[id].label, EDIT_TOOLS[id].icon, () => id === 'image' ? (setTool('select'), images.current?.click()) : setTool(id)))}
+        </div>
+        {TOOL_GROUPS.map(({ group, label, tools }) => (
+          <Shelf key={group} title={label} tone={group === 'pages' ? 'mint' : group === 'convert' ? 'ink' : 'plain'} tools={tools.filter(t => t.id !== 'sign')}
+            onPick={id => { onClose(); setToolboxCategory(id); setToolboxOpen(true) }} />
+        ))}
+        <div className="acts">
+          {act('home', 'דף הבית', 'home', async () => { if (await may()) navigate('/') }, false)}
+          {act('settings', 'הגדרות', 'gear', () => setSettingsOpen(true), false)}
+        </div>
+      </Sheet>
+      <Sheet open={pages && !!pdfDoc} onClose={() => setPages(false)} label="דפים">
+        <h2>{pageCount} דפים</h2>
+        <p className="m">גוררים מהידית כדי לשנות סדר. לחיצה על דף מציגה אותו.</p>
+        <PageListPanel onNavigate={() => setPages(false)} />
+      </Sheet>
+      <input ref={images} type="file" accept="image/*" multiple hidden
+        onChange={e => { const files = [...e.target.files ?? []]; e.target.value = ''; insertImageFiles(files) }} />
+    </>
+  )
+}

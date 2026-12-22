@@ -3,8 +3,9 @@ import { PDFDocument } from 'pdf-lib'
 import { usePDFStore, useUIStore } from '../../../store'
 import { downloadBlob } from '../../../utils/pdfExport'
 import { useEditedBytes } from '../../../hooks/usePageOps'
+import { Options } from '../../../ui/controls'
 import { askFileName } from '../../ui/PromptDialog'
-import { Spinner, EmptyHint, InfoBar, PrimaryButton, renderPageCanvas, loadEditedForRender } from '../toolsShared'
+import { EmptyHint, InfoBar, PrimaryButton, ToolSide, renderPageCanvas, loadEditedForRender } from '../toolsShared'
 
 export const CompressPanel: React.FC = () => {
   const { pdfDoc, fileName } = usePDFStore()
@@ -36,23 +37,20 @@ export const CompressPanel: React.FC = () => {
       const saved = await out.save()
       await downloadBlob(saved, outName)
       addToast(`הקובץ נדחס (${(saved.length / 1024 / 1024).toFixed(1)}MB)`, 'success')
-    } catch (e) { console.error(e); addToast('שגיאה בקימפרוס', 'error') } finally { setBusy(false) }
+    } catch (e) { console.error(e); addToast('שגיאה בדחיסה', 'error') } finally { setBusy(false) }
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <InfoBar text="הקימפרוס ממיר דפים לתמונות באיכות מבוקרת — אידיאלי למסמכים סרוקים. שים לב: טקסט הופך לתמונה." />
-      <div>
-        <label className="label">איכות: {Math.round(quality * 100)}%</label>
-        <input type="range" min={0.3} max={0.9} step={0.1} value={quality}
-          onChange={e => setQuality(parseFloat(e.target.value))} style={{ width: '100%' }} />
-        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--color-text-muted)' }}>
-          <span>קובץ קטן</span><span>איכות גבוהה</span>
-        </div>
-      </div>
-      <PrimaryButton onClick={compress} disabled={busy}>
-        {busy ? <><Spinner /> דוחס…</> : 'דחוס והורד'}
+    <ToolSide>
+      <InfoBar text="מתאים במיוחד למסמכים סרוקים. הדפים הופכים לתמונות, כך שאי אפשר יהיה לסמן או לחפש בהם טקסט." />
+      <Options label="כמה להקטין?" value={String(quality)} onChange={v => setQuality(Number(v))} options={[
+        { value: '0.8', label: 'קצת', desc: 'האיכות נשמרת כמעט כולה' },
+        { value: '0.6', label: 'מאוזן', desc: 'מתאים לרוב המסמכים' },
+        { value: '0.4', label: 'כמה שיותר', desc: 'קובץ קטן, תמונות פחות חדות' },
+      ]} />
+      <PrimaryButton onClick={compress} busy={busy} disabled={busy}>
+        {busy ? 'דוחס…' : 'דחוס והורד'}
       </PrimaryButton>
-    </div>
+    </ToolSide>
   )
 }

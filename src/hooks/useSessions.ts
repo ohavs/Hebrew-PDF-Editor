@@ -2,17 +2,21 @@ import { useCallback, useEffect, useRef } from 'react'
 import { usePDFStore, useAnnotationsStore, useUIStore } from '../store'
 import { usePDF } from './usePDF'
 import {
-  saveSession, getSession, deleteSession as dbDeleteSession,
+  saveSession, getSession, getMeta,
   sessionIdForName, type PdfSession,
 } from '../utils/sessions'
+import { useLibrary, lastPage } from '../store/library'
+
+// Wide enough to stay sharp while it grows into the page
+const THUMB_WIDTH = 360
 
 // Build a small thumbnail dataURL from the first page of the loaded doc.
-async function buildThumbnail(pdfDoc: any): Promise<string> {
+async function buildThumbnail(pdfDoc: any, pageIndex: number, turned: number): Promise<string> {
   try {
-    const page = await pdfDoc.getPage(1)
-    const viewport = page.getViewport({ scale: 1 })
-    const scale = 160 / viewport.width
-    const v = page.getViewport({ scale })
+    const page = await pdfDoc.getPage(pageIndex + 1)
+    const rotation = (page.rotate + turned) % 360
+    const scale = THUMB_WIDTH / page.getViewport({ scale: 1, rotation }).width
+    const v = page.getViewport({ scale, rotation })
     const canvas = document.createElement('canvas')
     canvas.width = v.width
     canvas.height = v.height
@@ -21,7 +25,7 @@ async function buildThumbnail(pdfDoc: any): Promise<string> {
     ctx.fillRect(0, 0, canvas.width, canvas.height)
     await page.render({ canvasContext: ctx, viewport: v }).promise
     page.cleanup()
-    return canvas.toDataURL('image/jpeg', 0.6)
+    return canvas.toDataURL('image/jpeg', 0.75)
   } catch {
     return ''
   }
@@ -29,17 +33,21 @@ async function buildThumbnail(pdfDoc: any): Promise<string> {
 
 /**
  * Persist the current editing state into IndexedDB.
- * Reports pruning and storage-full conditions so the user is never silently
- * left without the autosave they think they have.
+ * Says so when the storage is full, so the user is never silently left without
+ * the autosave they think they have.
  */
-export async function persistCurrentSession(thumbnail?: string): Promise<void> {
+export async function persistCurrentSession(): Promise<void> {
   const pdf = usePDFStore.getState()
   const ann = useAnnotationsStore.getState()
   if (!pdf.pdfBytes || !pdf.fileName) return
 
   const id = sessionIdForName(pdf.fileName)
-  const existing = await getSession(id)
-  const thumb = thumbnail ?? existing?.thumbnail ?? (pdf.pdfDoc ? await buildThumbnail(pdf.pdfDoc) : '')
+  const existing = await getMeta(id)
+  const first = pdf.pageOrder[0] ?? 0
+  const turned = pdf.pageInfos[first]?.rotation || 0
+  const thumbOf = [pdf.pdfBytes.byteLength, first, turned].join()
+  const thumb = existing?.thumbOf === thumbOf && existing.thumbnail ? existing.thumbnail
+    : pdf.pdfDoc ? await buildThumbnail(pdf.pdfDoc, first, turned) : existing?.thumbnail ?? ''
 
   const session: PdfSession = {
     id,
@@ -55,23 +63,19 @@ export async function persistCurrentSession(thumbnail?: string): Promise<void> {
     currentPage: pdf.currentPage,
     zoom: pdf.zoom,
     thumbnail: thumb,
+    thumbOf,
     fileSize: pdf.pdfBytes.byteLength,
     createdAt: existing?.createdAt ?? Date.now(),
     updatedAt: Date.now(),
+    unsaved: pdf.unsaved,
   }
   try {
-    const { pruned } = await saveSession(session)
-    if (pruned.length) {
-      useUIStore.getState().addToast(
-        pruned.length === 1
-          ? `אין מקום אחסון — העבודה השמורה "${pruned[0]}" נמחקה`
-          : `אין מקום אחסון — ${pruned.length} עבודות שמורות ישנות נמחקו`,
-        'warning')
-    }
+    await saveSession(session)
+    useLibrary.getState().refresh()
   } catch (e: any) {
     if (e?.name === 'StorageFullError') {
       useUIStore.getState().addToast(
-        'האחסון מלא — השמירה האוטומטית מושבתת. הורד את הקובץ כדי לא לאבד את העבודה.',
+        'האחסון מלא — השמירה האוטומטית מושבתת. כדאי להוריד את הקובץ, או למחוק מסמכים ישנים.',
         'error')
     }
   }
@@ -83,8 +87,8 @@ export function useSessions() {
 
   const resumeSession = useCallback(async (id: string) => {
     const session = await getSession(id)
-    if (!session) { addToast('הסשן לא נמצא', 'error'); return false }
-    const pdfDoc = await loadPDF(session.pdfBytes.slice(0))
+    if (!session) { addToast('המסמך לא נמצא', 'error'); return false }
+    const pdfDoc = await loadPDF(session.pdfBytes.slice(0), { name: session.name })
     if (!pdfDoc) return false
     // Restore the saved editing state on top of the freshly loaded document.
     usePDFStore.setState({
@@ -93,29 +97,25 @@ export function useSessions() {
       pageInfos: session.pageInfos,
       watermark: (session as any).watermark ?? null,
       pageNumbers: (session as any).pageNumbers ?? null,
-      currentPage: session.currentPage,
+      currentPage: Math.min(lastPage(session.name) || session.currentPage, session.pageCount - 1),
       zoom: session.zoom,
       hasUnsavedChanges: false,
+      unsaved: !!session.unsaved,
     })
     useAnnotationsStore.setState({
       annotations: session.annotations,
       formFields: session.formFields,
       past: [], future: [], selectedId: null,
     })
-    addToast(`ממשיך: ${session.name}`, 'success')
     return true
   }, [loadPDF, addToast])
 
-  const removeSession = useCallback(async (id: string) => {
-    await dbDeleteSession(id)
-  }, [])
-
-  return { resumeSession, removeSession, persistCurrentSession }
+  return { resumeSession }
 }
 
 /** Periodically persist the full session so work is never lost. */
 export function useSessionAutosave() {
-  const { fileName, hasUnsavedChanges } = usePDFStore()
+  const { fileName, pdfDoc, hasUnsavedChanges } = usePDFStore()
   const { autoSaveInterval } = useUIStore()
   const timerRef = useRef<number | undefined>(undefined)
 
@@ -131,12 +131,12 @@ export function useSessionAutosave() {
     return () => { if (timerRef.current) clearInterval(timerRef.current) }
   }, [fileName, autoSaveInterval, hasUnsavedChanges])
 
-  // Persist a first snapshot shortly after a document is opened.
+  // Persist a snapshot shortly after a document is opened, or rebuilt by a tool.
   useEffect(() => {
-    if (!fileName) return
+    if (!fileName || !pdfDoc) return
     const t = setTimeout(() => persistCurrentSession(), 1500)
     return () => clearTimeout(t)
-  }, [fileName])
+  }, [fileName, pdfDoc])
 
   // Flush on app switch / tab close. Mobile browsers freeze or kill
   // backgrounded tabs immediately, so the interval alone loses up to

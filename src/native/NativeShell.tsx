@@ -1,9 +1,9 @@
-import { useCallback, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useCallback, useEffect, useRef } from 'react'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { usePDFStore, useUIStore } from '../store'
-import { usePDF } from '../hooks/usePDF'
+import { useDocuments } from '../hooks/useDocuments'
 import { persistCurrentSession } from '../hooks/useSessions'
+import { useMayLeave } from '../hooks/useLeave'
 import { isAndroid, setSystemBars, takeOpenedFile } from './host'
 import './fonts'
 
@@ -13,8 +13,10 @@ async function keepUnsavedWork() {
 
 /** Ties the app to the system around it. Draws nothing. */
 export default function NativeShell() {
-  const navigate = useNavigate()
-  const { loadPDF } = usePDF()
+  const { openBytes } = useDocuments()
+  const open = useRef(openBytes)
+  open.current = openBytes
+  const leave = useRef(useMayLeave())
   const darkMode = useUIStore(s => s.darkMode)
 
   // "Open with" and "share to": a file may be waiting at launch, and on
@@ -23,14 +25,12 @@ export default function NativeShell() {
     try {
       const file = await takeOpenedFile()
       if (!file) return
-      await keepUnsavedWork()
-      navigate('/editor')
-      await loadPDF(file.data, { name: file.name })
+      await open.current(file.data, file.name)
     } catch (e) {
       console.error(e)
       useUIStore.getState().addToast('לא ניתן לפתוח את הקובץ', 'error')
     }
-  }, [loadPDF, navigate])
+  }, [])
 
   useEffect(() => {
     openWaiting()
@@ -41,13 +41,16 @@ export default function NativeShell() {
   }, [openWaiting])
 
   useEffect(() => {
-    setSystemBars(darkMode ? '#0f172a' : '#ffffff', darkMode).catch(console.error)
+    setSystemBars(darkMode ? '#1e293b' : '#ffffff', darkMode).catch(console.error)
   }, [darkMode])
 
-  // Closing the window waits for the autosave, which a closing page cannot do
+  // Closing the window asks about unsaved work, and waits for the autosave, which a closing page cannot do
   useEffect(() => {
     if (isAndroid) return
-    const unlisten = getCurrentWindow().onCloseRequested(keepUnsavedWork)
+    const unlisten = getCurrentWindow().onCloseRequested(async e => {
+      if (!await leave.current()) { e.preventDefault(); return }
+      await keepUnsavedWork()
+    })
     return () => { unlisten.then(f => f()) }
   }, [])
 

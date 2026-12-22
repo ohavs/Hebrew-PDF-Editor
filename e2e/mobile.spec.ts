@@ -66,7 +66,7 @@ test.describe('mobile interaction', () => {
     await expect(settings).toBeVisible()
 
     // ...and dragging the sheet down puts it away
-    const grip = page.locator('.mobile-props-grip')
+    const grip = page.locator('.grab')
     const box = (await grip.boundingBox())!
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
     await page.mouse.down()
@@ -96,7 +96,7 @@ test.describe('mobile interaction', () => {
     // the window as well as inside the page — anchoring it to the page's
     // bottom edge put it below the fold as soon as the toolbar grew, and a
     // click that lands nowhere leaves the box selected and the test lying.
-    await page.getByRole('button', { name: 'בחר' }).first().click()
+    await page.getByRole('button', { name: /^(בחר|סיום)$/ }).first().click()
     await page.waitForTimeout(400)
     const empty = {
       x: pageBox.x + 40,

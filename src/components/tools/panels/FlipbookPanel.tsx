@@ -8,7 +8,7 @@ import { askFileName } from '../../ui/PromptDialog'
 import {
   parseFlipbookUrl, fetchFlipbookPages, BlockedByBrowser, NoPagesFound, type FlipbookPage,
 } from '../../../utils/flipbookFetch'
-import { InfoBar, PrimaryButton, GhostButton, Spinner, FileRow } from '../toolsShared'
+import { InfoBar, PrimaryButton, ToolSide, GhostButton, Spinner, FileRow } from '../toolsShared'
 
 /** page2 before page10 — the whole reason this is not just "images to PDF". */
 const naturally = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
@@ -114,7 +114,7 @@ export const FlipbookPanel: React.FC = () => {
     try {
       const bytes = await build()
       if (then === 'open') {
-        await loadPDF(bytes.buffer as ArrayBuffer, { name: 'פליפבוק.pdf' })
+        await loadPDF(bytes.buffer as ArrayBuffer, { name: 'פליפבוק.pdf', made: true })
         setFiles([])
         setFetched([])
         window.location.hash = '#/editor'
@@ -133,7 +133,7 @@ export const FlipbookPanel: React.FC = () => {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <div className="panel">
       <InfoBar text="הדבק כתובת של פרסום ב-FlipHTML5, או בחר את תמונות העמודים מהמחשב. הסדר נקבע לפי מספרי הקבצים, כך שעמוד 2 בא לפני עמוד 10." />
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -258,14 +258,14 @@ export const FlipbookPanel: React.FC = () => {
         </>
       )}
 
-      <div style={{ display: 'flex', gap: 10 }}>
-        <PrimaryButton onClick={() => run('download')} disabled={busy || !sources.length}>
-          {busy ? <><Spinner /> {progress || 'בונה…'}</> : 'צור PDF והורד'}
+      <ToolSide>
+        <PrimaryButton onClick={() => run('download')} busy={busy} disabled={busy || !sources.length}>
+          {busy ? progress || 'בונה…' : 'צור PDF והורד'}
         </PrimaryButton>
         <GhostButton onClick={() => run('open')} disabled={busy || !sources.length}>
           פתח בעורך
         </GhostButton>
-      </div>
+      </ToolSide>
     </div>
   )
 }

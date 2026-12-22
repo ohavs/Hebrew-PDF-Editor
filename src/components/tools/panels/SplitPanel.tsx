@@ -3,7 +3,7 @@ import { PDFDocument } from 'pdf-lib'
 import { usePDFStore, useUIStore } from '../../../store'
 import { downloadBlob } from '../../../utils/pdfExport'
 import { useEditedBytes } from '../../../hooks/usePageOps'
-import { Spinner, EmptyHint, InfoBar, SegmentedControl, PrimaryButton, parseRanges } from '../toolsShared'
+import { EmptyHint, InfoBar, SegmentedControl, PrimaryButton, ToolSide, parseRanges } from '../toolsShared'
 
 export const SplitPanel: React.FC = () => {
   const { pdfDoc, pageCount, fileName } = usePDFStore()
@@ -53,7 +53,7 @@ export const SplitPanel: React.FC = () => {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <ToolSide>
       <InfoBar text={`המסמך (${pageCount} דפים) יפוצל לקבצי PDF נפרדים.`} />
       <SegmentedControl
         label="מצב פיצול"
@@ -79,9 +79,9 @@ export const SplitPanel: React.FC = () => {
           </div>
         </div>
       )}
-      <PrimaryButton onClick={splitMode === 'each' ? splitEach : splitByRanges} disabled={busy}>
-        {busy ? <><Spinner /> מפצל…</> : splitMode === 'each' ? `פצל ל-${pageCount} קבצים נפרדים` : 'פצל לפי טווחים'}
+      <PrimaryButton onClick={splitMode === 'each' ? splitEach : splitByRanges} busy={busy} disabled={busy}>
+        {busy ? 'מפצל…' : splitMode === 'each' ? `פצל ל-${pageCount} קבצים נפרדים` : 'פצל לפי טווחים'}
       </PrimaryButton>
-    </div>
+    </ToolSide>
   )
 }

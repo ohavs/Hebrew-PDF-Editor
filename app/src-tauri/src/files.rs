@@ -36,7 +36,7 @@ impl Files {
         self.known.lock().unwrap().1.get(id).cloned().ok_or_else(|| Failure(format!("no file {id}")))
     }
 
-    fn remove(&self, id: &str) -> Outcome<PathBuf> {
+    pub fn remove(&self, id: &str) -> Outcome<PathBuf> {
         self.known.lock().unwrap().1.remove(id).ok_or_else(|| Failure(format!("no file {id}")))
     }
 }
@@ -184,11 +184,15 @@ mod android_only {
         Err(Failure(format!("cannot share {id} here")))
     }
     #[tauri::command]
-    pub fn print_file(id: String) -> Outcome<()> {
-        Err(Failure(format!("cannot print {id} here")))
+    pub fn print_file(id: String, color: bool, duplex: bool, landscape: bool) -> Outcome<()> {
+        Err(Failure(format!("cannot print {id} here ({color}, {duplex}, {landscape})")))
     }
     #[tauri::command]
     pub fn set_system_bars() {}
+    #[tauri::command]
+    pub fn haptic() {}
+    #[tauri::command]
+    pub fn catch_back() {}
 }
 
 #[cfg(target_os = "android")]
@@ -218,9 +222,16 @@ mod android_only {
     }
 
     #[tauri::command]
-    pub async fn print_file(files: State<'_, Files>, android: State<'_, Android>, id: String) -> Outcome<()> {
+    pub async fn print_file(
+        files: State<'_, Files>,
+        android: State<'_, Android>,
+        id: String,
+        color: bool,
+        duplex: bool,
+        landscape: bool,
+    ) -> Outcome<()> {
         let path = files.remove(&id)?;
-        android.0.run_mobile_plugin_async::<Value>("print", json!({ "path": path })).await?;
+        android.0.run_mobile_plugin_async::<Value>("print", json!({ "path": path, "color": color, "duplex": duplex, "landscape": landscape })).await?;
         Ok(())
     }
 
@@ -241,6 +252,18 @@ mod android_only {
     #[tauri::command]
     pub async fn set_system_bars(android: State<'_, Android>, color: String, dark: bool) -> Outcome<()> {
         android.0.run_mobile_plugin_async::<Value>("setSystemBars", json!({ "color": color, "dark": dark })).await?;
+        Ok(())
+    }
+
+    #[tauri::command]
+    pub async fn catch_back(android: State<'_, Android>, on: bool) -> Outcome<()> {
+        android.0.run_mobile_plugin_async::<Value>("catchBack", json!({ "on": on })).await?;
+        Ok(())
+    }
+
+    #[tauri::command]
+    pub async fn haptic(android: State<'_, Android>) -> Outcome<()> {
+        android.0.run_mobile_plugin_async::<Value>("haptic", json!({})).await?;
         Ok(())
     }
 }

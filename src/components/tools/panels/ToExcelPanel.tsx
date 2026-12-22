@@ -4,7 +4,7 @@ import { triggerDownload } from '../../../utils/pdfExport'
 import { useEditedBytes } from '../../../hooks/usePageOps'
 import { askFileName } from '../../ui/PromptDialog'
 import { extractTables, buildXlsx } from '../../../utils/excelExport'
-import { Spinner, EmptyHint, InfoBar, PrimaryButton, loadEditedForRender } from '../toolsShared'
+import { EmptyHint, InfoBar, PrimaryButton, ToolSide, loadEditedForRender } from '../toolsShared'
 
 export const ToExcelPanel: React.FC = () => {
   const { pdfDoc, fileName } = usePDFStore()
@@ -38,11 +38,11 @@ export const ToExcelPanel: React.FC = () => {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <ToolSide>
       <InfoBar text="כל עמוד הופך לגיליון נפרד. השורות והעמודות נגזרות ממיקום הטקסט בדף — טבלאות רגילות (חשבוניות, דפי בנק) יוצאות טוב; תאים ממוזגים נפרסים לתאים נפרדים." />
-      <PrimaryButton onClick={convert} disabled={busy}>
-        {busy ? <><Spinner /> ממיר…</> : 'המר ל-Excel והורד'}
+      <PrimaryButton onClick={convert} busy={busy} disabled={busy}>
+        {busy ? 'ממיר…' : 'המר ל-Excel והורד'}
       </PrimaryButton>
-    </div>
+    </ToolSide>
   )
 }

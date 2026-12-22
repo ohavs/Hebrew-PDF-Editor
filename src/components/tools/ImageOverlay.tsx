@@ -17,7 +17,7 @@ type Corner = 'nw' | 'ne' | 'se' | 'sw'
  * is the behaviour every layout tool has and the one people expect.
  */
 export const ImageOverlay: React.FC<Props> = ({ annotation, zoom }) => {
-  const { updateAnnotation, deleteAnnotation, selectAnnotation, selectedId, pushHistory } = useAnnotationsStore()
+  const { updateAnnotation, removeAnnotation, selectAnnotation, selectedId, pushHistory } = useAnnotationsStore()
   const { activeTool } = useUIStore()
   const { snapRect, clearGuides } = useSnapDrag()
   const isSelected = selectedId === annotation.id
@@ -184,7 +184,7 @@ export const ImageOverlay: React.FC<Props> = ({ annotation, zoom }) => {
 
           <button
             aria-label="מחק תמונה"
-            onPointerDown={e => { e.stopPropagation(); pushHistory(); deleteAnnotation(annotation.id) }}
+            onPointerDown={e => { e.stopPropagation(); removeAnnotation(annotation.id) }}
             style={{
               position: 'absolute', top: -14, insetInlineEnd: -14, width: 28, height: 28,
               background: 'var(--color-danger)', color: 'white', border: '2px solid var(--color-surface)',

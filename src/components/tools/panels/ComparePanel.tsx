@@ -7,7 +7,7 @@ import { useEditedBytes } from '../../../hooks/usePageOps'
 import { askFileName } from '../../ui/PromptDialog'
 import { extractLines, diffLines, diffCanvases, type PageDiff } from '../../../utils/compare'
 import {
-  Spinner, EmptyHint, InfoBar, FilePicker, FileRow, PrimaryButton, GhostButton,
+  EmptyHint, InfoBar, FilePicker, FileRow, PrimaryButton, GhostButton,
   renderPageCanvas, loadEditedForRender,
 } from '../toolsShared'
 
@@ -111,13 +111,13 @@ export const ComparePanel: React.FC = () => {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <div className="panel">
       <InfoBar text="השווה את המסמך הפתוח מול גרסה אחרת. ההשוואה בודקת גם את הטקסט (אילו שורות נוספו או הוסרו) וגם את המראה — כדי לתפוס גם תמונות, חותמות ובלוקים שזזו." />
       <FilePicker accept=".pdf" label="בחר את הגרסה להשוואה" onPick={fs => { setOther(fs[0] || null); setDiffs(null) }} />
       {other && <FileRow name={other.name} size={other.size} onRemove={() => { setOther(null); setDiffs(null) }} />}
 
-      <PrimaryButton onClick={run} disabled={busy || !other}>
-        {busy ? <><Spinner /> משווה…</> : 'השווה'}
+      <PrimaryButton onClick={run} busy={busy} disabled={busy || !other}>
+        {busy ? 'משווה…' : 'השווה'}
       </PrimaryButton>
 
       {diffs && diffs.length === 0 && (

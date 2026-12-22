@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { usePDFStore, useUIStore } from '../store'
+import { Icon } from '../ui/Icon'
 import { persistCurrentSession } from '../hooks/useSessions'
 import { checkForUpdate, installUpdate, isAndroid, type UpdateInfo } from './host'
 
@@ -10,7 +11,7 @@ let launchCheck: Promise<UpdateInfo | null> | undefined
  * "Check for updates" on the home page. Turns into a highlighted "update
  * available" by itself; a failed quiet check (no network) says nothing.
  */
-export const UpdateButton: React.FC = () => {
+export const UpdateButton: React.FC<{ quiet?: boolean; className?: string; wide?: boolean }> = ({ quiet, className = 'pill', wide }) => {
   const { addToast, confirm } = useUIStore()
   const [update, setUpdate] = useState<UpdateInfo | null>(null)
   const [busy, setBusy] = useState<'checking' | number | null>(null)
@@ -52,22 +53,11 @@ export const UpdateButton: React.FC = () => {
     } finally { setBusy(null) }
   }
 
+  // In a header it speaks up only when there is something to install
+  if (quiet && !update) return null
   return (
-    <button
-      onClick={onClick}
-      disabled={busy !== null}
-      style={{
-        display: 'inline-flex', alignItems: 'center', gap: 6,
-        background: update ? 'var(--color-mint)' : 'transparent',
-        color: update ? 'var(--color-ink-black)' : 'var(--color-graphite)',
-        border: `1.5px solid ${update ? 'transparent' : 'var(--color-border)'}`,
-        borderRadius: 8, padding: '7px 14px',
-        fontSize: 13.5, fontWeight: update ? 700 : 500,
-        cursor: busy !== null ? 'default' : 'pointer',
-        fontFamily: 'var(--font-body)', minHeight: 0,
-        WebkitTapHighlightColor: 'transparent',
-      }}
-    >
+    <button type="button" className={`${className} ${update ? 'mint hot' : ''}`} style={wide ? { width: '100%', minHeight: 50 } : undefined} onClick={onClick} disabled={busy !== null}>
+      <Icon name="down" />
       {busy === 'checking' ? 'בודק…'
         : busy !== null ? `מוריד ${Math.round(busy * 100)}%`
         : update ? `עדכון לגרסה ${update.version}`

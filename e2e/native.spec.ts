@@ -7,7 +7,7 @@ const open = async (page: Page, pages: number) => {
 }
 
 declare global {
-  interface Window { __update?: { version: string; notes: string }; __nativeCalls: string[]; __printed: number }
+  interface Window { __update?: { version: string; notes: string }; __nativeCalls: string[]; __printed: unknown; __printers?: unknown[]; __isDefault?: boolean; __catchesBack?: boolean }
 }
 
 // Runs only with NATIVE=1: what the installed app adds to the website
@@ -18,7 +18,7 @@ test.describe('inside the app', () => {
     page.on('pageerror', e => problems.push(String(e)))
     page.on('request', r => { if (!/^(http:\/\/127\.0\.0\.1|blob:|data:)/.test(r.url())) problems.push(r.url()) })
     await page.goto('/')
-    await expect(page.getByText('פועל מקומית במכשיר')).toBeVisible()
+    await expect(page.getByText('פועל מקומית במכשיר').first()).toBeVisible()
     await open(page, 2)
     expect(problems).toEqual([])
   })
@@ -43,26 +43,74 @@ test.describe('inside the app', () => {
   })
 
   test('says so when there is nothing newer', async ({ page }) => {
-    await page.goto('/')
-    await page.getByRole('button', { name: 'בדוק עדכונים' }).click()
+    await page.goto('/#/settings')
+    await page.getByRole('button', { name: 'בדוק עדכונים' }).filter({ visible: true }).last().click()
     await expect(page.getByText('מותקנת הגרסה האחרונה')).toBeVisible()
   })
 
-  test('prints every page on a sheet of its own', async ({ page }, info) => {
-    await page.addInitScript(() => {
-      window.__printed = 0
-      window.print = () => { window.__printed = document.querySelectorAll('#print-sheets img').length }
-    })
+  test('tells whether PDF files open here, and helps to make them', async ({ page }) => {
+    await page.goto('/#/settings')
+    await page.getByRole('button', { name: 'הגדרה', exact: true }).click()
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect(page.getByText('זו אפליקציית ברירת המחדל')).toBeVisible()
+  })
+
+  test('Windows: prints straight to the chosen printer', async ({ page }) => {
+    await page.addInitScript(() => { window.__printers = [{ name: 'סלון', isDefault: false }, { name: 'משרד', isDefault: true }] })
     await page.goto('/')
     await open(page, 3)
-    await page.locator('[title="הדפס"]:visible, [aria-label="הדפס"]:visible').click()
-    await expect.poll(() => page.evaluate(() => window.__printed)).toBe(3)
-    if (info.project.name === 'desktop') {
-      const { PDFDocument } = await import('pdf-lib')
-      const sheets = await PDFDocument.load(await page.pdf({ format: 'A4' }))
-      expect(sheets.getPageCount()).toBe(3)
-    }
-    await page.evaluate(() => window.dispatchEvent(new Event('afterprint')))
-    await expect(page.locator('#print-sheets')).toHaveCount(0)
+    await page.goto('/#/print')
+    await expect(page.getByLabel('מדפסת')).toHaveValue('משרד')
+    await page.getByLabel('מדפסת').selectOption('סלון')
+    await page.getByRole('button', { name: 'עוד אחד' }).click()
+    await page.getByRole('switch', { name: 'משני צידי הנייר' }).click()
+    await expect(page.getByText('4 דפי נייר')).toBeVisible()
+    await page.getByRole('button', { name: 'הדפסה', exact: true }).last().click()
+    await expect(page.getByText('נשלח למדפסת')).toBeVisible()
+    const sent = await page.evaluate(() => window.__printed as { ids: string[]; job: unknown })
+    expect(sent.ids).toHaveLength(3)
+    expect(sent.job).toEqual({ printer: 'סלון', title: 'doc.pdf', copies: 2, color: true, duplex: true })
+  })
+
+  test.describe('on Android', () => {
+    test.use({ userAgent: 'Mozilla/5.0 (Linux; Android 14) Chrome/120 Mobile' })
+    test('the back button closes what is on top, and asks about unsaved work', async ({ page, isMobile }) => {
+      test.skip(!isMobile, 'the phone layout')
+      const back = () => page.evaluate(() => window.dispatchEvent(new Event('systemback')))
+      const caught = () => page.evaluate(() => window.__catchesBack)
+      await page.goto('/')
+      await open(page, 2)
+      expect(await caught()).toBeFalsy() // nothing to ask: the system's own back
+      await page.getByRole('button', { name: 'עוד', exact: true }).click()
+      const more = page.getByRole('dialog', { name: 'עוד' })
+      await expect(more).toBeVisible()
+      await expect.poll(caught).toBe(true)
+      await back()
+      await expect(more).toHaveCount(0)
+      await expect.poll(caught).toBe(false)
+
+      await page.getByRole('button', { name: 'עט' }).click()
+      const box = (await page.locator('#page-0').boundingBox())!
+      await page.mouse.move(box.x + 60, box.y + 160)
+      await page.mouse.down()
+      await page.mouse.move(box.x + 160, box.y + 220, { steps: 5 })
+      await page.mouse.up()
+      await expect.poll(caught).toBe(true)
+      await back()
+      const question = page.getByRole('alertdialog', { name: 'לצאת בלי לשמור לקובץ?' })
+      await expect(question).toBeVisible()
+      await back() // the question is on top now, and back means "stay"
+      await expect(question).toHaveCount(0)
+      expect(page.url()).toContain('/editor')
+    })
+
+    test('hands the system a finished PDF to print', async ({ page }) => {
+      await page.goto('/')
+      await open(page, 3)
+      await page.goto('/#/print')
+      await page.getByRole('group', { name: 'צבע' }).getByRole('button', { name: 'שחור-לבן' }).click()
+      await page.getByRole('button', { name: 'המשך לבחירת מדפסת' }).click()
+      await expect.poll(() => page.evaluate(() => window.__printed)).toMatchObject({ color: false, duplex: false, landscape: false })
+    })
   })
 })

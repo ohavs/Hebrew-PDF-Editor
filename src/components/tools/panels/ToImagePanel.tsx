@@ -3,7 +3,7 @@ import { usePDFStore, useUIStore } from '../../../store'
 import { triggerDownload } from '../../../utils/pdfExport'
 import { useEditedBytes } from '../../../hooks/usePageOps'
 import {
-  Spinner, EmptyHint, InfoBar, SegmentedControl, PrimaryButton,
+  EmptyHint, InfoBar, SegmentedControl, PrimaryButton, ToolSide,
   renderPageCanvas, loadEditedForRender, parseRanges,
 } from '../toolsShared'
 
@@ -42,7 +42,7 @@ export const ToImagePanel: React.FC = () => {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <ToolSide>
       <InfoBar text="ייצא דפי PDF כקבצי תמונה ברזולוציה גבוהה." />
       <SegmentedControl
         label="פורמט"
@@ -72,9 +72,9 @@ export const ToImagePanel: React.FC = () => {
           style={{ width: '100%', textAlign: 'center' }}
         />
       )}
-      <PrimaryButton onClick={exportImages} disabled={busy}>
-        {busy ? <><Spinner /> מייצא…</> : 'ייצא תמונות'}
+      <PrimaryButton onClick={exportImages} busy={busy} disabled={busy}>
+        {busy ? 'מייצא…' : 'ייצא תמונות'}
       </PrimaryButton>
-    </div>
+    </ToolSide>
   )
 }

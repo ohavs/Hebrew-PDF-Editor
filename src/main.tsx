@@ -1,13 +1,11 @@
-import { StrictMode, Suspense, lazy } from 'react'
+import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { HashRouter, Routes, Route } from 'react-router-dom'
-import App from './App.tsx'
-import { HomePage } from './pages/HomePage'
-import { QuickTools } from './pages/QuickTools'
+import { HashRouter } from 'react-router-dom'
+import { LazyMotion, MotionConfig, domMax } from 'motion/react'
+import { Screens } from './shell/Screens'
 import { ErrorBoundary } from './components/ui/ErrorBoundary'
-
-// Spelled out rather than imported, so the website's build drops the module
-const NativeShell = import.meta.env.MODE === 'native' ? lazy(() => import('./native/NativeShell')) : null
+import { glide } from './ui/motion'
+import './index.css'
 
 // pdf.js v5 uses Map.prototype.getOrInsertComputed — a brand-new JS feature
 // missing from Safari and slightly-older Chrome, where page rendering would
@@ -51,19 +49,9 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
       <HashRouter>
-        {NativeShell && <Suspense><NativeShell /></Suspense>}
-        <Routes>
-          <Route path="/" element={<HomePage />} />
-          <Route path="/editor" element={<App />} />
-          <Route path="/create" element={<App />} />
-          <Route path="/tools" element={<QuickTools />} />
-          <Route path="/tools/:tool" element={<QuickTools />} />
-          {/* Legacy converter URLs → the unified tools hub */}
-          <Route path="/convert/to-image" element={<QuickTools />} />
-          <Route path="/convert/compress" element={<QuickTools />} />
-          <Route path="/convert/split" element={<QuickTools />} />
-          <Route path="/convert/merge" element={<QuickTools />} />
-        </Routes>
+        <LazyMotion features={domMax} strict>
+          <MotionConfig reducedMotion="user" transition={glide}><Screens /></MotionConfig>
+        </LazyMotion>
       </HashRouter>
     </ErrorBoundary>
   </StrictMode>,

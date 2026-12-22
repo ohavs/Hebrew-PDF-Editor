@@ -7,7 +7,10 @@ import { useEditedBytes } from '../../../hooks/usePageOps'
 import { useGridReorder, moveItem, moveMany } from '../../../hooks/useGridReorder'
 import { downloadBlob } from '../../../utils/pdfExport'
 import { askFileName } from '../../ui/PromptDialog'
-import { InfoBar, FilePicker, PrimaryButton, GhostButton, Spinner, SegmentedControl, parseRanges } from '../toolsShared'
+import { pagesText } from '../../../shell/Docs'
+import { Icon } from '../../../ui/Icon'
+import { Options } from '../../../ui/controls'
+import { FilePicker, PrimaryButton, ToolSide, GhostButton, Spinner, SegmentedControl, parseRanges } from '../toolsShared'
 
 const EASE = 'cubic-bezier(0.23,1,0.32,1)'
 
@@ -145,6 +148,17 @@ export const MergePanel: React.FC = () => {
     }
   })
 
+  // ── Whole files ───────────────────────────────────────────────────────────
+  const [byName, setByName] = useState(false)
+  /** Pages follow their file; within a file they keep the order they were given. */
+  const orderFiles = (next: MergeItem[]) => {
+    const at = new Map(next.map((it, i) => [it.id, i]))
+    setMergeItems(next)
+    setMergePageOrder([...mergePageOrder].sort((a, b) => at.get(splitKey(a).itemId)! - at.get(splitKey(b).itemId)!))
+  }
+  const files = useGridReorder((from, to) => { setByName(false); orderFiles(moveItem(items, from, to)) })
+  const sortFiles = () => orderFiles([...items].sort((a, b) => sourceLabel(a.id).localeCompare(sourceLabel(b.id), 'he', { numeric: true })))
+
   const addFiles = (fs: File[]) => {
     const added = fs.map(f => ({
       id: `${f.name}-${f.size}-${Math.random().toString(36).slice(2, 7)}`,
@@ -262,7 +276,7 @@ export const MergePanel: React.FC = () => {
     setBusy(true)
     try {
       const bytes = await buildMerged()
-      await loadPDF(bytes.buffer as ArrayBuffer, { name: suggestedName() })
+      await loadPDF(bytes.buffer as ArrayBuffer, { name: suggestedName(), made: true })
       setMergeItems([]); setMergePageOrder([]); jsDocs.current.clear(); setCounts({})
       addToast('הקובץ הממוזג נפתח בעורך', 'success')
       window.location.hash = '#/editor'
@@ -273,96 +287,36 @@ export const MergePanel: React.FC = () => {
   const canMerge = items.length >= 1 && totalPages >= 1
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <InfoBar text="הוסף קבצים, ואז גרור עמודים לסידור המדויק של הקובץ הממוזג — אפשר גם לשלב עמודים מקבצים שונים." />
-      <FilePicker accept=".pdf" multiple label="הוסף קבצי PDF" onPick={addFiles} />
-
-      {/* Where the next file lands, and how much of it to take */}
-      <div style={{
-        border: '1px solid var(--color-border)', borderRadius: 12,
-        padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 10,
-      }}>
-        <SegmentedControl
-          label="מיקום הקובץ הבא"
-          value={insertMode}
-          options={[
-            { value: 'start', label: 'בהתחלה' },
-            { value: 'before', label: 'לפני עמוד' },
-            { value: 'after', label: 'אחרי עמוד' },
-            { value: 'end', label: 'בסוף' },
-          ]}
-          onChange={v => setInsertMode(v as InsertMode)}
-        />
-
-        {(insertMode === 'before' || insertMode === 'after') && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <label className="label" htmlFor="merge-insert-anchor" style={{ margin: 0, flexShrink: 0 }}>
-              {insertMode === 'before' ? 'לפני עמוד' : 'אחרי עמוד'}
-            </label>
-            <input
-              id="merge-insert-anchor"
-              className="input"
-              value={insertAnchor}
-              inputMode="numeric"
-              dir="ltr"
-              onChange={e => setInsertAnchor(e.target.value.replace(/\D/g, '').slice(0, 4))}
-              style={{ width: 80, textAlign: 'center' }}
-            />
-            <span style={{ fontSize: 11.5, color: 'var(--color-text-muted)' }}>
-              מתוך {mergePageOrder.length || 0}
-            </span>
-          </div>
-        )}
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <label className="label" htmlFor="merge-source-range" style={{ margin: 0, flexShrink: 0 }}>
-            עמודים מהקובץ
-          </label>
-          <input
-            id="merge-source-range"
-            className="input"
-            value={sourceRange}
-            dir="ltr"
-            placeholder="הכל"
-            onChange={e => setSourceRange(e.target.value)}
-            style={{ flex: 1, minWidth: 0, textAlign: 'center' }}
-          />
-          <span style={{ fontSize: 11.5, color: 'var(--color-text-muted)' }}>1-3, 8</span>
-        </div>
-      </div>
-
-      {/* Sources */}
+    <div className="panel">
       {items.length > 0 && (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-          {items.map(item => (
-            <span key={item.id} style={{
-              display: 'inline-flex', alignItems: 'center', gap: 6,
-              padding: '5px 8px 5px 4px', borderRadius: 20, fontSize: 11.5, fontWeight: 600,
-              background: item.kind === 'current' ? 'var(--color-mint)' : 'var(--color-surface-2)',
-              color: 'var(--color-text)', maxWidth: '100%',
-            }}>
-              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 150 }}>
-                {item.kind === 'current' ? `${fileName} (פתוח)` : item.file.name}
-              </span>
-              <span style={{ color: 'var(--color-text-muted)', flexShrink: 0 }}>
-                {counts[item.id] ?? '…'}
-              </span>
-              <button
-                aria-label={`הסר את ${item.kind === 'current' ? fileName : item.file.name}`}
-                onClick={() => removeSource(item.id)}
+        <div className="stack" ref={files.gridRef}>
+          {items.map((item, i) => {
+            const name = item.kind === 'current' ? fileName : item.file.name
+            const dragged = files.dragIdx === i
+            const { x, y } = dragged ? files.delta : files.shiftFor(i)
+            return (
+              <div key={item.id} className="f" data-grid-cell data-merge-file
                 style={{
-                  width: 20, height: 20, borderRadius: '50%', border: 'none', flexShrink: 0,
-                  background: 'rgba(239,68,68,0.16)', color: '#ef4444', cursor: 'pointer',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  minHeight: 0, padding: 0,
-                }}
-              >
-                <svg width="10" height="10" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24"><path strokeLinecap="round" d="M6 18L18 6M6 6l12 12"/></svg>
-              </button>
-            </span>
-          ))}
+                  position: 'relative', zIndex: dragged ? 20 : 1, transform: `translate(${dragged ? 0 : x}px, ${y}px)`,
+                  transition: dragged ? 'none' : `transform 260ms ${EASE}`, boxShadow: dragged ? '0 12px 30px #0003' : 'none',
+                }}>
+                <span className="th"><span className="pg">
+                  {counts[item.id] ? <MergeThumb doc={jsDocs.current.get(item.id)} pageIndex={0} /> : <Icon name="file" size={18} />}
+                </span></span>
+                <span className="grow">
+                  <b className="el">{name}</b>
+                  <span className="m">{counts[item.id] ? pagesText(counts[item.id]) : 'נטען…'}{item.kind === 'current' && ' · פתוח בעורך'}</span>
+                </span>
+                <button type="button" className="ib" aria-label={`הסר את ${name}`} onClick={() => removeSource(item.id)}><Icon name="x" /></button>
+                {items.length > 1 && (
+                  <span className="ib" aria-hidden="true" style={{ cursor: 'grab', touchAction: 'none' }} onPointerDown={e => files.start(e, i)}><Icon name="grip" /></span>
+                )}
+              </div>
+            )
+          })}
         </div>
       )}
+      <FilePicker accept=".pdf" multiple label={items.length ? 'הוספת קבצים' : 'הוסף קבצי PDF'} again={items.length > 0} onPick={addFiles} />
 
       {loadingSources && (
         <div style={{ fontSize: 12, color: 'var(--color-text-muted)', textAlign: 'center' }}>
@@ -374,21 +328,21 @@ export const MergePanel: React.FC = () => {
       {totalPages > 0 && (
         <>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <span style={{ fontSize: 11.5, color: 'var(--color-text-muted)', flex: 1, minWidth: 120 }}>
+            <span style={{ fontSize: 14, color: 'var(--color-text-muted)', flex: 1, minWidth: 120 }}>
               {selected.size
                 ? `נבחרו ${selected.size} עמודים · גרור אחד מהם כדי להזיז את כולם`
                 : `${totalPages} עמודים · הקש על עמוד לבחירה, גרור מהידית לשינוי הסדר`}
             </span>
-            <button onClick={selected.size ? clearSelection : selectAll} style={chipStyle()}>
+            <button type="button" className="pill" onClick={selected.size ? clearSelection : selectAll} style={chipStyle()}>
               {selected.size ? 'נקה בחירה' : 'בחר הכל'}
             </button>
           </div>
 
           {selected.size > 0 && (
             <div data-merge-selection-bar style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-              <button onClick={() => moveSelected('start')} style={chipStyle()}>⤒ להתחלה</button>
-              <button onClick={() => moveSelected('end')} style={chipStyle()}>⤓ לסוף</button>
-              <button onClick={removeSelected} style={chipStyle(true)}>הסר {selected.size} עמודים</button>
+              <button type="button" className="pill" onClick={() => moveSelected('start')} style={chipStyle()}>להתחלה</button>
+              <button type="button" className="pill" onClick={() => moveSelected('end')} style={chipStyle()}>לסוף</button>
+              <button type="button" className="pill" onClick={removeSelected} style={chipStyle(true)}>הסר {selected.size} עמודים</button>
             </div>
           )}
           <div
@@ -418,7 +372,7 @@ export const MergePanel: React.FC = () => {
                   }}
                   style={{
                     position: 'relative', borderRadius: 12, padding: 5, cursor: 'pointer',
-                    background: isSelected ? 'rgba(37,99,235,0.12)' : 'var(--color-surface-2)',
+                    background: isSelected ? 'var(--mint)' : 'var(--color-surface-2)',
                     opacity: ridingAlong ? 0.55 : 1,
                     outline: isDragging ? '2px solid var(--color-accent)'
                       : isSelected ? '2px solid var(--color-accent)'
@@ -486,9 +440,9 @@ export const MergePanel: React.FC = () => {
                     >
                       {isSelected ? '✓' : ''}
                     </span>
-                    <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--color-text)' }}>{i + 1}</span>
+                    <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--color-text)' }}>{i + 1}</span>
                     <span style={{
-                      fontSize: 9.5, color: 'var(--color-text-muted)',
+                      fontSize: 12, color: 'var(--color-text-muted)',
                       overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                     }}>
                       {sourceLabel(itemId)} · {page + 1}
@@ -501,34 +455,53 @@ export const MergePanel: React.FC = () => {
         </>
       )}
 
-      {items.length < 1 && (
-        <div style={{ fontSize: 12, color: 'var(--color-text-muted)', textAlign: 'center' }}>
-          הוסף קבצים כדי להתחיל
-        </div>
-      )}
-
-      <div style={{ display: 'flex', gap: 10 }}>
-        <PrimaryButton onClick={mergeAndDownload} disabled={busy || !canMerge}>
-          {busy ? <><Spinner /> ממזג…</> : `מזג ${totalPages || ''} עמודים והורד`}
+      <ToolSide>
+        {items.length > 1 && (
+          <Options label="סדר הקבצים" value={byName ? 'name' : 'manual'} onChange={v => { setByName(v === 'name'); if (v === 'name') sortFiles() }} options={[
+            { value: 'manual', label: 'ידני', desc: 'גוררים למקום הרצוי' },
+            { value: 'name', label: 'לפי שם', desc: 'מא׳ עד ת׳' },
+          ]} />
+        )}
+        {totalPages > 0 && (
+          <div className="stack">
+            <SegmentedControl
+              label="מיקום הקובץ הבא"
+              value={insertMode}
+              options={[
+                { value: 'start', label: 'בהתחלה' },
+                { value: 'before', label: 'לפני' },
+                { value: 'after', label: 'אחרי' },
+                { value: 'end', label: 'בסוף' },
+              ]}
+              onChange={v => setInsertMode(v as InsertMode)}
+            />
+            {(insertMode === 'before' || insertMode === 'after') && (
+              <label className="ln">
+                <span>{insertMode === 'before' ? 'לפני עמוד' : 'אחרי עמוד'}</span>
+                <input id="merge-insert-anchor" className="t" value={insertAnchor} inputMode="numeric" dir="ltr"
+                  onChange={e => setInsertAnchor(e.target.value.replace(/\D/g, '').slice(0, 4))} style={{ width: 110, textAlign: 'center' }} />
+              </label>
+            )}
+          </div>
+        )}
+        <label className="ln">
+          <span>עמודים מהקובץ</span>
+          <input id="merge-source-range" className="t" value={sourceRange} dir="ltr" placeholder="הכול, או 1-3, 8"
+            onChange={e => setSourceRange(e.target.value)} style={{ width: 170, textAlign: 'center' }} />
+        </label>
+        {totalPages > 0 && <div className="ln"><span className="m">{items.length === 1 ? 'קובץ אחד' : `${items.length} קבצים`}</span><b>{pagesText(totalPages)}</b></div>}
+        <PrimaryButton onClick={mergeAndDownload} busy={busy} disabled={busy || !canMerge}>
+          {busy ? 'ממזג…' : `מזג ${totalPages || ''} עמודים והורד`}
         </PrimaryButton>
         <GhostButton onClick={mergeAndOpen} disabled={busy || !canMerge}>
           פתח בעורך
         </GhostButton>
-      </div>
+      </ToolSide>
     </div>
   )
 }
 
-/** Small pill button used by the selection toolbar. */
-function chipStyle(danger = false): React.CSSProperties {
-  return {
-    padding: '5px 11px', borderRadius: 20, cursor: 'pointer', minHeight: 0,
-    border: `1px solid ${danger ? 'rgba(239,68,68,0.35)' : 'var(--color-border)'}`,
-    background: danger ? 'rgba(239,68,68,0.10)' : 'var(--color-surface-2)',
-    color: danger ? '#dc2626' : 'var(--color-text)',
-    fontSize: 11.5, fontWeight: 600, fontFamily: 'inherit', flexShrink: 0,
-  }
-}
+const chipStyle = (danger = false): React.CSSProperties => ({ minHeight: 38, ...(danger ? { color: 'var(--red)' } : {}) })
 
 /** Lazily rendered page thumbnail for a merge source. */
 const MergeThumb: React.FC<{ doc: any; pageIndex: number }> = ({ doc, pageIndex }) => {

@@ -44,9 +44,20 @@ export async function shareFile(blob: Blob, name: string): Promise<void> {
   await invoke('share_file', { id: await stage(blob, name) })
 }
 
-/** Android only; on Windows the web view prints by itself. */
-export async function printFile(blob: Blob, name: string): Promise<void> {
-  await invoke('print_file', { id: await stage(blob, name) })
+/** Android: opens the system's printing screen, set up as asked. */
+export async function printFile(blob: Blob, name: string, setup: { color: boolean; duplex: boolean; landscape: boolean }): Promise<void> {
+  await invoke('print_file', { id: await stage(blob, name), ...setup })
+}
+
+export interface Printer { name: string; isDefault: boolean }
+/** Windows only. */
+export const listPrinters = () => invoke<Printer[]>('list_printers')
+
+/** Windows: a picture for each side of paper, straight to the printer. */
+export async function printImages(pictures: Blob[], job: { printer: string; title: string; copies: number; color: boolean; duplex: boolean }): Promise<void> {
+  const ids: string[] = []
+  for (const [i, p] of pictures.entries()) ids.push(await stage(p, `${i}.jpg`))
+  await invoke('print_images', { ids, job })
 }
 
 /** The document the app was asked to open from outside, if any. Once only. */
@@ -62,6 +73,16 @@ export async function takeOpenedFile(): Promise<{ name: string; data: ArrayBuffe
 export async function setSystemBars(color: string, dark: boolean): Promise<void> {
   if (isAndroid) await invoke('set_system_bars', { color, dark })
 }
+
+/** The system's own light tick under the finger. Android only. */
+export const haptic = () => invoke<void>('haptic')
+
+/** While on, Android's back button is the page's own `systemback` event. */
+export const catchBack = (on: boolean) => invoke<void>('catch_back', { on })
+
+export const isDefaultApp = () => invoke<boolean>('is_default_app')
+/** Opens the system's screen for it; no app may simply take the role. */
+export const chooseDefaultApp = () => invoke<void>('choose_default_app')
 
 export interface UpdateInfo { version: string; notes: string }
 

@@ -53,7 +53,13 @@ Permanent, generated on 2026-12-22. The user holds a copy; CI reads the Actions 
 
 ## Next: build the approved design into the app (0.3.0)
 
-The user approved the design on 2026-12-22: https://claude.ai/artifact/RS8phpGVo8WaPui9yENhbM, source in `docs/prototype/` (plain files, serve the folder). **It is the reference: match its layout, colours and motion.** Do not ask again about what is decided here; start building.
+The user approved the design on 2026-12-22: https://claude.ai/artifact/RS8phpGVo8WaPui9yENhbM, source in `docs/prototype/` (plain files, serve the folder). **It is the reference: match its layout, colours and motion**, except for how tools are shown (below). Do not ask again about what is decided here.
+
+### Corrections by the user during the build (binding, they outrank the prototype)
+
+- **Tools are never a box with a small icon and a caption.** The user called that generic AI design. Every tool is a drawing on paper of what it does (`src/ui/Art.tsx`), standing freely on a wide coloured table (`src/shell/Shelf.tsx`), and it moves under the finger. A new tool needs its own drawing. Icon tiles (`Tic`) were removed everywhere; plain rows use a bare line icon.
+- **Sheets on the phone are pulled down from anywhere in them** (`src/ui/usePull.ts`), and scroll normally otherwise.
+- **Nothing is lost without a question.** Leaving the editor with work that is in no file asks (`useLeave.ts`; `unsaved` in the store, kept with the session). Deleting a document asks and moves it to a recycle bin for 30 days (`Bin.tsx`, `sessions.ts`); deleting for good asks again. Deleting an object from a page offers "undo" instead of asking. Full storage empties the bin, oldest first, and never drops a document the user has not deleted.
 
 ### The brief
 

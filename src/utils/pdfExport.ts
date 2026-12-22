@@ -1,3 +1,4 @@
+import { useLibrary } from '../store/library'
 import { PDFDocument, StandardFonts, rgb, degrees, PDFName, PDFDict } from 'pdf-lib'
 import type { Annotation, FormField, ImageAnnotation, PageInfo, Rect, Point } from '../store/types'
 import type { PageNumberSettings } from '../store'
@@ -490,6 +491,7 @@ export async function triggerDownload(blob: Blob, filename: string) {
     // files in a row (split, pages as images) share one message.
     const where = 'נשמר בתיקיית ההורדות: '
     const saved = await saveToDownloads(blob, filename)
+    if (useLibrary.getState().finished(blob, saved)) return
     const { toasts, removeToast, addToast } = useUIStore.getState()
     toasts.filter(t => t.message.startsWith(where)).forEach(t => removeToast(t.id))
     addToast(where + saved, 'success')
@@ -500,6 +502,7 @@ export async function triggerDownload(blob: Blob, filename: string) {
   a.href = url
   a.download = filename
   a.click()
+  useLibrary.getState().finished(blob, filename)
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 

@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react'
 import { usePDFStore, useUIStore, type PageNumberSettings } from '../../../store'
 import { STAMP_DEFAULTS, stampConfig, stampText, type DateFormat } from '../../../utils/pageStamp'
-import { EmptyHint, InfoBar, PrimaryButton, GhostButton } from '../toolsShared'
+import { EmptyHint, InfoBar, PrimaryButton, ToolSide, GhostButton } from '../toolsShared'
 
 /** Ready-made headers and footers, so the common cases need no typing. */
 const PRESETS: Array<{ label: string; template: string }> = [
@@ -94,7 +94,7 @@ export const PageNumbersPanel: React.FC = () => {
   const previewLast = stampText(settings, Math.max(0, total - 1), total)
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+    <div className="panel">
       <InfoBar text="נשמר כשכבה חיה: מוסיפים או מוחקים דפים והמספור מתעדכן מעצמו. נטבע בקובץ רק בשמירה." />
 
       {/* Live preview — the page, in miniature, with the stamp where it lands */}
@@ -312,7 +312,7 @@ export const PageNumbersPanel: React.FC = () => {
         </div>
       )}
 
-      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+      <ToolSide>
         <PrimaryButton onClick={apply}>
           {pageNumbers ? 'עדכן' : 'הוסף'}
         </PrimaryButton>
@@ -322,7 +322,7 @@ export const PageNumbersPanel: React.FC = () => {
             <GhostButton onClick={remove}>הסר</GhostButton>
           </>
         )}
-      </div>
+      </ToolSide>
     </div>
   )
 }

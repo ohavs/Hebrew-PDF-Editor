@@ -6,7 +6,7 @@ import { usePDF } from '../../../hooks/usePDF'
 import { downloadBlob } from '../../../utils/pdfExport'
 import { askFileName } from '../../ui/PromptDialog'
 import {
-  Spinner, InfoBar, FilePicker, FileRow, PrimaryButton, GhostButton, renderPageCanvas,
+  InfoBar, FilePicker, FileRow, PrimaryButton, ToolSide, GhostButton, renderPageCanvas,
 } from '../toolsShared'
 
 /** High enough that print output still looks sharp. */
@@ -64,7 +64,7 @@ export const UnlockPanel: React.FC = () => {
 
       const baseName = file.name.replace(/\.pdf$/i, '')
       if (then === 'open') {
-        await loadPDF(saved.buffer as ArrayBuffer, { name: `${baseName}-ללא-הגנה.pdf` })
+        await loadPDF(saved.buffer as ArrayBuffer, { name: `${baseName}-ללא-הגנה.pdf`, made: true })
         setFile(null)
         setPassword('')
         window.location.hash = '#/editor'
@@ -92,41 +92,40 @@ export const UnlockPanel: React.FC = () => {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <div className="panel">
       <InfoBar text="מסיר סיסמה והגבלות (הדפסה, העתקה) מקובץ שיש לך גישה אליו. הקובץ נבנה מחדש מהעמודים כפי שהם מוצגים — המראה נשמר במדויק, אך הטקסט הופך לחלק מהתמונה ולא יהיה ניתן לחיפוש." />
 
       <FilePicker accept=".pdf" label="בחר קובץ מוגן" onPick={fs => { setFile(fs[0] || null); setStatus({ kind: 'idle' }) }} />
       {file && <FileRow name={file.name} size={file.size} onRemove={() => { setFile(null); setPassword(''); setStatus({ kind: 'idle' }) }} />}
 
-      <div>
-        <label className="label" htmlFor="unlock-password">סיסמה (אם הקובץ דורש אותה)</label>
-        <input
-          id="unlock-password"
-          className="input"
-          type="password"
-          value={password}
-          onChange={e => { setPassword(e.target.value); setStatus({ kind: 'idle' }) }}
-          placeholder="השאר ריק אם הקובץ נפתח ללא סיסמה"
-          dir="ltr"
-          style={{ width: '100%', textAlign: 'center' }}
-        />
-        {status.kind !== 'idle' && (
-          <div role="alert" style={{ fontSize: 11.5, color: '#dc2626', marginTop: 5 }}>
-            {status.kind === 'wrong-password'
-              ? 'הסיסמה שגויה — נסה שוב'
-              : 'הקובץ מוגן בסיסמה. הזן אותה כדי להמשיך'}
-          </div>
-        )}
-      </div>
-
-      <div style={{ display: 'flex', gap: 10 }}>
-        <PrimaryButton onClick={() => unlock('download')} disabled={busy || !file}>
-          {busy ? <><Spinner /> {progress || 'מסיר הגנה…'}</> : 'הסר הגנה והורד'}
+      <ToolSide>
+        <div>
+          <label className="label" htmlFor="unlock-password">סיסמה (אם הקובץ דורש אותה)</label>
+          <input
+            id="unlock-password"
+            className="t"
+            type="password"
+            value={password}
+            onChange={e => { setPassword(e.target.value); setStatus({ kind: 'idle' }) }}
+            placeholder="השאר ריק אם הקובץ נפתח ללא סיסמה"
+            dir="ltr"
+            style={{ width: '100%', textAlign: 'center' }}
+          />
+          {status.kind !== 'idle' && (
+            <div role="alert" style={{ fontSize: 14, fontWeight: 600, color: 'var(--red)', marginTop: 8 }}>
+              {status.kind === 'wrong-password'
+                ? 'הסיסמה שגויה — נסה שוב'
+                : 'הקובץ מוגן בסיסמה. הזן אותה כדי להמשיך'}
+            </div>
+          )}
+        </div>
+        <PrimaryButton onClick={() => unlock('download')} busy={busy} disabled={busy || !file}>
+          {busy ? progress || 'מסיר הגנה…' : 'הסר הגנה והורד'}
         </PrimaryButton>
         <GhostButton onClick={() => unlock('open')} disabled={busy || !file}>
           פתח בעורך
         </GhostButton>
-      </div>
+      </ToolSide>
     </div>
   )
 }

@@ -1,28 +1,15 @@
 import { useEffect, useRef } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useAnnotationsStore, usePDFStore, useUIStore } from '../store'
-import { embedAnnotationsIntoPdf, downloadBlob } from '../utils/pdfExport'
-import { printDocument } from '../utils/print'
-import { askFileName } from '../components/ui/PromptDialog'
-
-async function saveDocument() {
-  const { pdfBytes, fileName, pageInfos, pageOrder, watermark, pageNumbers } = usePDFStore.getState()
-  if (!pdfBytes) return
-  const { annotations, formFields } = useAnnotationsStore.getState()
-  const outName = await askFileName(fileName.replace(/\.pdf$/i, '') + '-ערוך.pdf', '.pdf')
-  if (!outName) return
-  try {
-    const result = await embedAnnotationsIntoPdf(pdfBytes, annotations, formFields, pageInfos, pageOrder, { watermark, pageNumbers })
-    await downloadBlob(result, outName)
-    useUIStore.getState().addToast('הקובץ נשמר', 'success')
-  } catch (e) {
-    console.error(e)
-    useUIStore.getState().addToast('שגיאה בשמירה', 'error')
-  }
-}
+import { useDownloadDocument } from './usePageOps'
 
 export function useKeyboard() {
   // One history entry per burst of arrow presses, not one per press
   const nudgeRepeat = useRef(false)
+  const navigate = useRef(useNavigate())
+  const { download } = useDownloadDocument()
+  const save = useRef(download)
+  save.current = download
   const { undo, redo } = useAnnotationsStore()
   const { setZoom, zoom, setCurrentPage, currentPage, pageCount } = usePDFStore()
   const { setTool } = useUIStore()
@@ -58,7 +45,7 @@ export function useKeyboard() {
             break
           case 's':
             e.preventDefault()
-            saveDocument()
+            save.current()
             break
           case 'f':
             e.preventDefault()
@@ -85,7 +72,7 @@ export function useKeyboard() {
           }
           case 'p':
             e.preventDefault()
-            printDocument()
+            if (usePDFStore.getState().pdfDoc) navigate.current('/print')
             break
         }
         return
@@ -138,9 +125,9 @@ export function useKeyboard() {
           break
         case 'Delete':
         case 'Backspace': {
-          const { selectedId, deleteAnnotation } = useAnnotationsStore.getState()
+          const { selectedId, removeAnnotation } = useAnnotationsStore.getState()
           if (selectedId) {
-            deleteAnnotation(selectedId)
+            removeAnnotation(selectedId)
             useAnnotationsStore.getState().selectAnnotation(null)
           }
           break

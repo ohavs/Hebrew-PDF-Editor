@@ -23,28 +23,10 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
   render() {
     if (!this.state.hasError) return this.props.children
     return (
-      <div style={{
-        height: '100dvh', display: 'flex', flexDirection: 'column',
-        alignItems: 'center', justifyContent: 'center', gap: 16,
-        background: 'var(--color-surface-2)', color: 'var(--color-text)',
-        padding: 24, textAlign: 'center', direction: 'rtl',
-        fontFamily: "'Heebo', sans-serif",
-      }}>
-        <div style={{ fontSize: 48 }}>😵</div>
-        <div style={{ fontSize: 20, fontWeight: 700 }}>משהו השתבש</div>
-        <div style={{ fontSize: 14, color: 'var(--color-text-muted)', maxWidth: 320, lineHeight: 1.6 }}>
-          העבודה שלך נשמרה אוטומטית. טען מחדש כדי להמשיך מהיכן שהפסקת.
-        </div>
-        <button
-          onClick={() => window.location.reload()}
-          style={{
-            padding: '12px 32px', borderRadius: 12, border: 'none', cursor: 'pointer',
-            background: 'var(--color-accent)', color: 'var(--color-surface)',
-            fontSize: 15, fontWeight: 600, fontFamily: 'inherit',
-          }}
-        >
-          טען מחדש
-        </button>
+      <div className="empty" style={{ height: '100dvh', alignContent: 'center' }}>
+        <b style={{ fontSize: 22 }}>משהו השתבש</b>
+        <span className="m">העבודה נשמרה. טעינה מחדש תחזיר אותה.</span>
+        <button type="button" className="pill dark-pill" onClick={() => window.location.reload()}>טען מחדש</button>
       </div>
     )
   }

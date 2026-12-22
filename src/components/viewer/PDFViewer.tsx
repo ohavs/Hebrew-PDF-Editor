@@ -1,16 +1,18 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react'
 import { usePDFStore, useUIStore, useAnnotationsStore } from '../../store'
 import { PDFPage } from './PDFPage'
-import { useDropzone } from 'react-dropzone'
-import { usePDF } from '../../hooks/usePDF'
-import { useSessions } from '../../hooks/useSessions'
-import { listSessions, type SessionMeta } from '../../utils/sessions'
+import { useDocuments } from '../../hooks/useDocuments'
+import { useLibrary, rememberPage } from '../../store/library'
+import { DocRow } from '../../shell/Docs'
+import { isNative } from '../../native/host'
+import { Icon } from '../../ui/Icon'
+import { Art } from '../../ui/Art'
+import { calm } from '../../ui/motion'
 import { SPREAD_GAP } from '../../utils/fitZoom'
 
 export const PDFViewer: React.FC<{ emptyState?: React.ReactNode; footer?: React.ReactNode }> = ({ emptyState, footer }) => {
   const { pdfDoc, pageCount, currentPage, setCurrentPage, zoom, setZoom, viewMode, pageOrder, isLoading, loadingProgress } = usePDFStore()
-  const { activeTool, showDropOverlay, setShowDropOverlay } = useUIStore()
-  const { loadPDF } = usePDF()
+  const showDropOverlay = useUIStore(s => s.showDropOverlay)
   const containerRef = useRef<HTMLDivElement>(null)
   const [visiblePages, setVisiblePages] = useState<Set<number>>(new Set([0]))
 
@@ -35,7 +37,24 @@ export const PDFViewer: React.FC<{ emptyState?: React.ReactNode; footer?: React.
 
   // Refit on load and whenever the spread changes — switching to two-page
   // otherwise left the second page hanging off the side of the screen
-  useEffect(() => { fitToWidth() }, [pdfDoc, viewMode]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { fitToWidth() }, [viewMode]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A document opens at the page where reading stopped. Until it is there, what
+  // happens to be on screen is not the reader's choice and must not be recorded.
+  const settled = useRef(false)
+  useLayoutEffect(() => {
+    settled.current = false
+    if (!pdfDoc) return
+    let live = true
+    fitToWidth().then(() => requestAnimationFrame(() => {
+      if (!live) return
+      const page = usePDFStore.getState().currentPage
+      if (page > 0) document.getElementById(`page-${page}`)?.scrollIntoView({ block: 'start' })
+      settled.current = true
+    }))
+    return () => { live = false }
+  }, [pdfDoc]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (pdfDoc && settled.current) rememberPage(usePDFStore.getState().fileName, currentPage) }, [currentPage, pdfDoc])
 
   // Re-fit when the device rotates (large width change, not keyboard show/hide)
   useEffect(() => {
@@ -47,20 +66,6 @@ export const PDFViewer: React.FC<{ emptyState?: React.ReactNode; footer?: React.
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
   }, [pdfDoc]) // eslint-disable-line react-hooks/exhaustive-deps
-  // Drag-and-drop to open PDF (noClick: true — EmptyState handles clicks itself)
-  const { getRootProps, getInputProps, isDragActive } = useDropzone({
-    accept: { 'application/pdf': ['.pdf'] },
-    noClick: true,
-    noKeyboard: true,
-    onDrop: (files) => {
-      if (files[0]) loadPDF(files[0])
-    },
-    onDragEnter: () => setShowDropOverlay(true),
-    onDragLeave: () => setShowDropOverlay(false),
-    onDropAccepted: () => setShowDropOverlay(false),
-    onDropRejected: () => setShowDropOverlay(false),
-  })
-
   // ── Anchored zoom: keep the point under the fingers/cursor stationary ────
   const pendingAnchor = useRef<{ ax: number; ay: number; ratio: number; scrollTop: number; scrollLeft: number } | null>(null)
 
@@ -206,7 +211,7 @@ export const PDFViewer: React.FC<{ emptyState?: React.ReactNode; footer?: React.
       ratiosRef.current.forEach((ratio, idx) => {
         if (ratio > bestRatio) { bestRatio = ratio; best = idx }
       })
-      if (best >= 0 && bestRatio > 0 && best !== usePDFStore.getState().currentPage) {
+      if (settled.current && best >= 0 && bestRatio > 0 && best !== usePDFStore.getState().currentPage) {
         scrollSetPage.current = best
         setCurrentPage(best)
       }
@@ -222,8 +227,9 @@ export const PDFViewer: React.FC<{ emptyState?: React.ReactNode; footer?: React.
   // Scroll to current page on explicit navigation (not scroll-derived sync)
   useEffect(() => {
     if (scrollSetPage.current === currentPage) { scrollSetPage.current = null; return }
+    if (!settled.current) return
     const el = document.getElementById(`page-${currentPage}`)
-    el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    el?.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'start' })
   }, [currentPage])
 
   // Ctrl+wheel zoom, anchored at cursor
@@ -277,13 +283,10 @@ export const PDFViewer: React.FC<{ emptyState?: React.ReactNode; footer?: React.
 
   return (
     <div
-      {...(pdfDoc ? {} : getRootProps())}
       ref={containerRef}
       className="flex-1 overflow-auto relative pdf-scroll-container"
       style={{
-        background: 'var(--color-surface-2)',
-        backgroundImage: 'radial-gradient(var(--color-border) 1px, transparent 1px)',
-        backgroundSize: '24px 24px',
+        background: 'var(--canvas)',
         position: 'relative',
         // Browser handles panning; two-finger pinch reaches our JS handler
         touchAction: 'pan-x pan-y',
@@ -297,39 +300,22 @@ export const PDFViewer: React.FC<{ emptyState?: React.ReactNode; footer?: React.
         }
       }}
     >
-      {!pdfDoc && <input {...getInputProps()} />}
-
-      {/* Drop overlay */}
-      {(isDragActive || showDropOverlay) && (
+      {showDropOverlay && (
         <div className="drop-overlay">
-          <div style={{ textAlign: 'center', color: 'var(--color-accent)', pointerEvents: 'none' }}>
-            <svg width="64" height="64" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ margin: '0 auto 16px' }}>
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 13h6m-3-3v6m5 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-            </svg>
-            <div style={{ fontSize: 20, fontWeight: 600 }}>גרור קובץ PDF לכאן</div>
-          </div>
+          <div className="drop over" style={{ width: 'auto', padding: '30px 60px' }}><Art name="open" play /><b>שחרר כאן</b></div>
         </div>
       )}
 
-      {/* Loading */}
       {isLoading && (
-        <div style={{
-          position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column',
-          alignItems: 'center', justifyContent: 'center', background: 'var(--color-surface-2)',
-          zIndex: 100
-        }}>
-          <div style={{ width: 200, height: 4, background: 'var(--color-border)', borderRadius: 2, overflow: 'hidden', marginBottom: 16 }}>
-            <div style={{ width: `${loadingProgress}%`, height: '100%', background: 'var(--color-accent)', borderRadius: 2, transition: 'width 0.3s' }} />
-          </div>
-          <div style={{ color: 'var(--color-text-muted)', fontSize: 13 }}>טוען... {loadingProgress}%</div>
+        <div className="loading" role="status">
+          <b>{pdfDoc ? 'טוען…' : 'פותח את המסמך…'}</b>
+          <div><i style={{ transform: `scaleX(${loadingProgress / 100})` }} /></div>
         </div>
       )}
 
       {/* Empty state */}
       {!pdfDoc && !isLoading && (
-        <div style={{
-          position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center'
-        }}>
+        <div className="start">
           {emptyState ?? <EmptyState />}
         </div>
       )}
@@ -352,138 +338,30 @@ export const PDFViewer: React.FC<{ emptyState?: React.ReactNode; footer?: React.
 }
 
 const EmptyState: React.FC = () => {
-  const { loadPDF } = usePDF()
-  const { resumeSession } = useSessions()
-  const [urlInput, setUrlInput] = useState('')
-  const [dragging, setDragging] = useState(false)
-  const [sessions, setSessions] = useState<SessionMeta[]>([])
-  const fileInputRef = useRef<HTMLInputElement>(null)
-
-  useEffect(() => { listSessions().then(s => setSessions(s.slice(0, 4))) }, [])
-
-  const handleUrlLoad = async () => {
-    if (!urlInput.trim()) return
-    await loadPDF(urlInput.trim())
-  }
+  const { openFile, openUrl, openSaved } = useDocuments()
+  const documents = useLibrary(s => s.documents)
+  const [url, setUrl] = useState('')
+  const input = useRef<HTMLInputElement>(null)
+  const load = () => { if (url.trim()) openUrl(url.trim()) }
 
   return (
-    <div style={{
-      textAlign: 'center',
-      padding: '40px 24px',
-      maxWidth: 420,
-      animation: 'fadeUpEmptyState 0.35s cubic-bezier(0.23,1,0.32,1) both',
-    }}>
-      <style>{`
-        @keyframes fadeUpEmptyState {
-          from { opacity: 0; transform: translateY(20px); }
-          to   { opacity: 1; transform: translateY(0); }
-        }
-      `}</style>
-
-      {/* Drop zone card */}
-      <div
-        onClick={() => fileInputRef.current?.click()}
-        onDragOver={e => { e.preventDefault(); setDragging(true) }}
-        onDragLeave={() => setDragging(false)}
-        onDrop={e => { e.preventDefault(); setDragging(false); const f = e.dataTransfer.files[0]; if (f) loadPDF(f) }}
-        style={{
-          border: `2px dashed ${dragging ? 'var(--color-accent)' : 'var(--color-border)'}`,
-          borderRadius: 20,
-          padding: '40px 32px',
-          cursor: 'pointer',
-          background: dragging ? 'rgba(37,99,235,0.04)' : 'var(--color-surface)',
-          transition: 'border-color 200ms ease-out, background 200ms ease-out, transform 160ms cubic-bezier(0.23,1,0.32,1)',
-          marginBottom: 16,
-          transform: dragging ? 'scale(1.02)' : 'scale(1)',
-        }}
-        onMouseEnter={e => { (e.currentTarget as HTMLDivElement).style.borderColor = 'var(--color-accent)' }}
-        onMouseLeave={e => { if (!dragging) (e.currentTarget as HTMLDivElement).style.borderColor = 'var(--color-border)' }}
-      >
-        {/* PDF illustration */}
-        <div style={{ marginBottom: 20 }}>
-          <svg width="64" height="64" viewBox="0 0 48 48" fill="none" style={{ margin: '0 auto', display: 'block' }}>
-            <rect x="6" y="4" width="26" height="36" rx="4" fill="rgba(37,99,235,0.08)" stroke="var(--color-accent)" strokeWidth="1.5"/>
-            <path d="M32 4l10 10h-10V4z" fill="rgba(37,99,235,0.15)" stroke="var(--color-accent)" strokeWidth="1.5"/>
-            <path d="M12 20h16M12 26h10" stroke="var(--color-accent)" strokeWidth="1.5" strokeLinecap="round"/>
-            <circle cx="38" cy="36" r="9" fill="rgba(37,99,235,0.1)" stroke="var(--color-accent)" strokeWidth="1.5"/>
-            <path d="M38 31v10M33 36h10" stroke="var(--color-accent)" strokeWidth="1.8" strokeLinecap="round"/>
-          </svg>
-        </div>
-
-        <div style={{ fontWeight: 700, fontSize: 17, color: 'var(--color-text)', marginBottom: 8 }}>
-          גרור קובץ PDF לכאן
-        </div>
-        <div style={{ fontSize: 13, color: 'var(--color-text-muted)' }}>
-          או לחץ לבחירת קובץ
-        </div>
-      </div>
-
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept=".pdf,application/pdf"
-        style={{ display: 'none' }}
-        onChange={e => { if (e.target.files?.[0]) loadPDF(e.target.files[0]) }}
-      />
-
-      {/* URL input */}
-      <div style={{ display: 'flex', gap: 8, direction: 'ltr' }}>
-        <input
-          className="input"
-          placeholder="הדבק כתובת URL של PDF"
-          value={urlInput}
-          onChange={e => setUrlInput(e.target.value)}
-          onKeyDown={e => e.key === 'Enter' && handleUrlLoad()}
-          dir="ltr"
-          style={{ flex: 1, fontSize: 12 }}
-        />
-        <button className="btn btn-secondary" onClick={handleUrlLoad} style={{ flexShrink: 0, fontSize: 12 }}>
-          טען מ-URL
-        </button>
-      </div>
-
-      {/* Recent sessions — continue where you left off */}
-      {sessions.length > 0 && (
-        <div style={{ marginTop: 28, textAlign: 'start' }}>
-          <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--color-text-muted)', marginBottom: 10 }}>
-            המשך מהיכן שהפסקת
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {sessions.map(s => (
-              <button
-                key={s.id}
-                onClick={() => resumeSession(s.id)}
-                style={{
-                  display: 'flex', alignItems: 'center', gap: 12, padding: '8px 10px',
-                  borderRadius: 12, border: '1px solid var(--color-border)', cursor: 'pointer',
-                  background: 'var(--color-surface)', fontFamily: 'inherit', textAlign: 'start',
-                  transition: 'border-color 150ms ease-out, transform 150ms cubic-bezier(0.23,1,0.32,1)',
-                }}
-                onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.borderColor = 'var(--color-ink-black)' }}
-                onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.borderColor = 'var(--color-border)' }}
-                onMouseDown={e => { (e.currentTarget as HTMLButtonElement).style.transform = 'scale(0.98)' }}
-                onMouseUp={e => { (e.currentTarget as HTMLButtonElement).style.transform = '' }}
-              >
-                <span style={{
-                  width: 38, height: 48, borderRadius: 6, flexShrink: 0, overflow: 'hidden',
-                  background: 'var(--color-surface-2)', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                }}>
-                  {s.thumbnail
-                    ? <img src={s.thumbnail} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top' }} />
-                    : <span style={{ fontSize: 18 }}>📄</span>}
-                </span>
-                <span style={{ flex: 1, minWidth: 0 }}>
-                  <span style={{ display: 'block', fontSize: 13, fontWeight: 600, color: 'var(--color-text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.name}</span>
-                  <span style={{ display: 'block', fontSize: 11, color: 'var(--color-text-muted)' }}>{s.pageCount} עמ׳</span>
-                </span>
-                <svg width="16" height="16" fill="none" stroke="var(--color-text-muted)" strokeWidth="2" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
-                </svg>
-              </button>
-            ))}
-          </div>
+    <div className="stack" style={{ width: 'min(440px, 100%)', padding: 16 }}>
+      <button type="button" className="drop" onClick={() => input.current?.click()}>
+        <Art name="open" /><b>פתיחת PDF</b><span className="m">בוחרים קובץ, או גוררים אותו לכאן</span>
+      </button>
+      <input ref={input} type="file" accept=".pdf,application/pdf" hidden
+        onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) openFile(f, null) }} />
+      {!isNative && (
+        <div className="row">
+          <input className="t grow" placeholder="או כתובת של PDF באינטרנט" aria-label="כתובת של PDF" dir="ltr" value={url}
+            onChange={e => setUrl(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') load() }} />
+          <button type="button" className="pill" style={{ minHeight: 52 }} onClick={load}>טעינה</button>
         </div>
       )}
+      {documents.length > 0 && <>
+        <b style={{ marginTop: 14 }}>אחרונים</b>
+        {documents.slice(0, 4).map(d => <DocRow key={d.id} d={d} onOpen={() => openSaved(d, null)} />)}
+      </>}
     </div>
   )
 }

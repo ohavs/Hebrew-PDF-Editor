@@ -26,7 +26,7 @@ test.describe('PDF forms', () => {
     await page.waitForTimeout(400)
 
     // Desktop exports from the toolbar; the phone header has its own download
-    await page.getByRole('button', { name: /^(יצוא כ\.\.\.|הורד)$/ }).first().click()
+    await page.getByRole('button', { name: /^(שמירה|הורד)$/ }).first().click()
     const download = await confirmDownload(page)
     const out = await PDFDocument.load(readFileSync((await download.path())!))
 

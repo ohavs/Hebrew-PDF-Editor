@@ -1,9 +1,8 @@
 import React, { useState } from 'react'
 import { usePDF } from '../../hooks/usePDF'
 import { useUIStore, useAnnotationsStore } from '../../store'
+import { Cta, Seg } from '../../ui/controls'
 import { PAGE_PRESETS, createBlankPdf, mmToPoints, pointsToMm } from '../../utils/blankDoc'
-
-const EASE = 'cubic-bezier(0.23,1,0.32,1)'
 
 const BACKGROUNDS: Array<{ id: string; label: string; hex: string }> = [
   { id: 'white', label: 'לבן', hex: '#ffffff' },
@@ -56,147 +55,35 @@ export const NewDocumentPanel: React.FC = () => {
   }
 
   return (
-    <div style={{
-      maxWidth: 460, width: '100%', padding: '24px 20px',
-      maxHeight: '100%', overflowY: 'auto',
-    }}>
-      <div style={{
-        background: 'var(--color-surface)', borderRadius: 22,
-        border: '1px solid var(--color-border)',
-        padding: '22px 20px 20px',
-        boxShadow: '0 12px 44px rgba(0,0,0,0.10)',
-      }}>
-        <div style={{ textAlign: 'center', marginBottom: 18 }}>
-          <div style={{ fontSize: 34, lineHeight: 1, marginBottom: 8 }}>✨</div>
-          <h2 style={{ margin: 0, fontSize: 19, fontWeight: 800, color: 'var(--color-text)' }}>
-            מסמך חדש
-          </h2>
-          <p style={{ margin: '5px 0 0', fontSize: 12.5, color: 'var(--color-text-muted)' }}>
-            בחר גודל דף והתחל לכתוב, להדביק ולסדר
-          </p>
-        </div>
-
-        {/* Page size */}
-        <label className="label">גודל דף</label>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 14 }}>
-          {[...PAGE_PRESETS, { id: 'custom', label: 'מותאם', width: 0, height: 0 }].map(p => {
-            const active = presetId === p.id
-            return (
-              <button
-                key={p.id}
-                onClick={() => setPresetId(p.id)}
-                aria-pressed={active}
-                style={{
-                  padding: '7px 13px', borderRadius: 20, cursor: 'pointer',
-                  border: `1.5px solid ${active ? 'var(--color-accent)' : 'var(--color-border)'}`,
-                  background: active ? 'var(--color-accent)' : 'var(--color-surface-2)',
-                  color: active ? 'var(--color-on-accent)' : 'var(--color-text)',
-                  fontSize: 12.5, fontWeight: 600, fontFamily: 'inherit', minHeight: 0,
-                  transition: `background 140ms ${EASE}`,
-                }}
-              >
-                {p.label}
-              </button>
-            )
-          })}
-        </div>
-
-        {custom && (
-          <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
-            <div style={{ flex: 1 }}>
-              <label className="label" htmlFor="new-doc-w">רוחב (מ״מ)</label>
-              <input id="new-doc-w" className="input" value={customW} inputMode="decimal" dir="ltr"
-                onChange={e => setCustomW(e.target.value.replace(/[^\d.]/g, ''))}
-                placeholder="210" style={{ width: '100%', textAlign: 'center' }} />
-            </div>
-            <div style={{ flex: 1 }}>
-              <label className="label" htmlFor="new-doc-h">גובה (מ״מ)</label>
-              <input id="new-doc-h" className="input" value={customH} inputMode="decimal" dir="ltr"
-                onChange={e => setCustomH(e.target.value.replace(/[^\d.]/g, ''))}
-                placeholder="297" style={{ width: '100%', textAlign: 'center' }} />
-            </div>
-          </div>
-        )}
-
-        {/* Orientation */}
-        <label className="label">כיוון</label>
-        <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
-          {[{ id: false, label: '▯ לאורך' }, { id: true, label: '▭ לרוחב' }].map(o => (
-            <button
-              key={String(o.id)}
-              onClick={() => setLandscape(o.id)}
-              aria-pressed={landscape === o.id}
-              style={{
-                flex: 1, padding: '9px 10px', borderRadius: 12, cursor: 'pointer',
-                border: `1.5px solid ${landscape === o.id ? 'var(--color-accent)' : 'var(--color-border)'}`,
-                background: landscape === o.id ? 'rgba(37,99,235,0.10)' : 'var(--color-surface-2)',
-                color: 'var(--color-text)', fontSize: 13, fontWeight: 600,
-                fontFamily: 'inherit', minHeight: 0,
-              }}
-            >
-              {o.label}
-            </button>
+    <div className="stack" style={{ width: 'min(480px, 100%)', padding: 16, gap: 16 }}>
+      <h2>מסמך חדש</h2>
+      <Seg<string> label="גודל דף" value={presetId} onChange={setPresetId}
+        options={[...PAGE_PRESETS.map(p => ({ value: p.id as string, label: p.label })), { value: 'custom', label: 'אחר' }]} />
+      {custom && (
+        <div className="row">
+          {([['רוחב (מ״מ)', customW, setCustomW, '210'], ['גובה (מ״מ)', customH, setCustomH, '297']] as const).map(([label, value, set, hint]) => (
+            <label key={label} className="stack grow" style={{ gap: 6 }}><b>{label}</b>
+              <input className="t" value={value} inputMode="decimal" dir="ltr" placeholder={hint} onChange={e => set(e.target.value.replace(/[^\d.]/g, ''))} style={{ textAlign: 'center' }} /></label>
           ))}
         </div>
-
-        {/* Background */}
-        <label className="label">רקע</label>
-        <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
+      )}
+      <Seg<boolean> label="כיוון" value={landscape} onChange={setLandscape} options={[{ value: false, label: 'לאורך' }, { value: true, label: 'לרוחב' }]} />
+      <div className="ln"><b>רקע</b>
+        <span className="row" style={{ gap: 9 }}>
           {BACKGROUNDS.map(b => (
-            <button
-              key={b.id}
-              onClick={() => setBackground(b.hex)}
-              aria-label={b.label}
-              title={b.label}
-              aria-pressed={background === b.hex}
-              style={{
-                width: 38, height: 38, borderRadius: 10, cursor: 'pointer', padding: 0, minHeight: 0,
-                background: b.hex,
-                border: `2.5px solid ${background === b.hex ? 'var(--color-accent)' : 'var(--color-border)'}`,
-              }}
-            />
+            <button key={b.id} type="button" className="sw" aria-label={b.label} title={b.label} aria-pressed={background === b.hex}
+              style={{ background: b.hex }} onClick={() => setBackground(b.hex)} />
           ))}
-          <input
-            type="color"
-            aria-label="צבע רקע מותאם"
-            value={background}
-            onChange={e => setBackground(e.target.value)}
-            style={{
-              width: 38, height: 38, borderRadius: 10, padding: 0, cursor: 'pointer',
-              border: '2.5px solid var(--color-border)', background: 'transparent', minHeight: 0,
-            }}
-          />
-        </div>
-
-        {/* Page count */}
-        <label className="label" htmlFor="new-doc-count">מספר עמודים</label>
-        <input
-          id="new-doc-count" className="input" value={count} inputMode="numeric" dir="ltr"
-          onChange={e => setCount(e.target.value.replace(/\D/g, '').slice(0, 3))}
-          style={{ width: '100%', textAlign: 'center', marginBottom: 16 }}
-        />
-
-        <div style={{ fontSize: 11.5, color: 'var(--color-text-muted)', textAlign: 'center', marginBottom: 12 }}>
-          {valid
-            ? `${Math.round(pointsToMm(width))} × ${Math.round(pointsToMm(height))} מ״מ`
-            : 'הזן מידות תקינות'}
-        </div>
-
-        <button
-          onClick={create}
-          disabled={busy || !valid}
-          style={{
-            width: '100%', padding: '13px 16px', borderRadius: 14, border: 'none',
-            background: 'var(--color-accent)', color: 'var(--color-on-accent)',
-            fontSize: 14.5, fontWeight: 700, fontFamily: 'inherit',
-            cursor: busy || !valid ? 'not-allowed' : 'pointer',
-            opacity: busy || !valid ? 0.6 : 1,
-            transition: `transform 140ms ${EASE}`,
-          }}
-        >
-          {busy ? 'יוצר…' : 'צור מסמך'}
-        </button>
+          <input type="color" className="sw" aria-label="צבע רקע מותאם" value={background} onChange={e => setBackground(e.target.value)} />
+        </span>
       </div>
+      <label className="ln"><b>מספר עמודים</b>
+        <input className="t" value={count} inputMode="numeric" dir="ltr" style={{ width: 96, textAlign: 'center' }}
+          onChange={e => setCount(e.target.value.replace(/\D/g, '').slice(0, 3))} /></label>
+      <span className="m" style={{ textAlign: 'center' }}>
+        {valid ? `${Math.round(pointsToMm(width))} × ${Math.round(pointsToMm(height))} מ״מ` : 'צריך רוחב וגובה תקינים'}
+      </span>
+      <Cta onClick={create} busy={busy} disabled={busy || !valid}>{busy ? 'יוצר…' : 'צור מסמך'}</Cta>
     </div>
   )
 }

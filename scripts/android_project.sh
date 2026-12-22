@@ -14,5 +14,11 @@ internet = '<uses-permission android:name="android.permission.INTERNET" />'
 assert internet in text, 'the manifest template changed'
 open(path, 'w', encoding='utf-8').write(text.replace(internet, internet + '''
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />'''))
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="application/pdf" />
+        </intent>
+    </queries>'''))
 P

@@ -2,7 +2,9 @@
 //! website's own code in the web view; this gives it files, sharing, printing
 //! and updates.
 
+mod default_app;
 mod files;
+mod print;
 mod updates;
 
 use serde::{Serialize, Serializer};
@@ -61,6 +63,12 @@ pub fn run() {
             files::print_file,
             files::take_opened_file,
             files::set_system_bars,
+            files::haptic,
+            files::catch_back,
+            print::list_printers,
+            print::print_images,
+            default_app::is_default_app,
+            default_app::choose_default_app,
             updates::check_update,
             updates::install_update,
         ])

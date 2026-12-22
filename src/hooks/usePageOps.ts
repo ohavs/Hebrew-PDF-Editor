@@ -1,6 +1,7 @@
 import { PDFDocument, degrees } from 'pdf-lib'
 import { usePDFStore, useAnnotationsStore, useUIStore } from '../store'
 import { usePDF } from './usePDF'
+import { persistCurrentSession } from './useSessions'
 import { embedAnnotationsIntoPdf, shareOrDownload, downloadBlob } from '../utils/pdfExport'
 import { askFileName } from '../components/ui/PromptDialog'
 
@@ -37,6 +38,8 @@ export function useEditedBytes() {
  * that opened the system share sheet instead was the single most confusing
  * thing in the editor.
  */
+const savedToFile = () => { usePDFStore.setState({ unsaved: false }); void persistCurrentSession() }
+
 export function useDownloadDocument() {
   const { fileName, pdfDoc } = usePDFStore()
   const { addToast } = useUIStore()
@@ -52,9 +55,11 @@ export function useDownloadDocument() {
       const bytes = await getEdited({ withDecorations: true })
       if (mode === 'share') {
         const outcome = await shareOrDownload(bytes, outName)
+        savedToFile()
         addToast(outcome === 'shared' ? 'הקובץ מוכן לשיתוף' : 'הקובץ ירד בהצלחה', 'success')
       } else {
         await downloadBlob(bytes, outName)
+        savedToFile()
         addToast('הקובץ ירד בהצלחה', 'success')
       }
       return true

@@ -1,4 +1,5 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react'
+import { createPortal } from 'react-dom'
 import { usePDFStore, useUIStore } from '../../store'
 import { usePDF } from '../../hooks/usePDF'
 import { usePageOps } from '../../hooks/usePageOps'
@@ -127,7 +128,7 @@ export const PageListPanel: React.FC<{ onNavigate?: () => void }> = ({ onNavigat
               style={{
                 position: 'relative',
                 borderRadius: 14,
-                background: isCurrent ? 'var(--color-mint)' : 'var(--color-surface-2)',
+                background: isCurrent ? 'var(--color-mint)' : 'var(--card)',
                 padding: 6,
                 outline: isDragging ? '2px solid var(--color-accent)'
                   : targetIdx === i && dragIdx !== null ? '2px dashed var(--color-accent)' : 'none',
@@ -183,24 +184,24 @@ export const PageListPanel: React.FC<{ onNavigate?: () => void }> = ({ onNavigat
                 padding: '7px 3px 2px',
               }}>
                 <span style={{
-                  fontSize: 12.5, fontWeight: 700, color: 'var(--color-text)',
+                  fontSize: 14, fontWeight: 700, color: 'var(--color-text)',
                   minWidth: 18,
                 }}>{i + 1}</span>
                 {moved && (
                   <span title={`הועבר ממיקום ${naturalIdx + 1}`} style={{
-                    fontSize: 9, fontWeight: 700, padding: '2px 6px', borderRadius: 20,
+                    fontSize: 11.5, fontWeight: 700, padding: '2px 6px', borderRadius: 20,
                     background: 'rgba(245,158,11,0.18)', color: '#b45309', whiteSpace: 'nowrap',
                   }}>הועבר · {naturalIdx + 1}</span>
                 )}
                 {label && (
                   <span style={{
-                    fontSize: 9, fontWeight: 700, padding: '2px 6px', borderRadius: 20,
-                    background: 'rgba(37,99,235,0.14)', color: '#2563eb', whiteSpace: 'nowrap',
+                    fontSize: 11.5, fontWeight: 700, padding: '2px 6px', borderRadius: 20,
+                    background: 'var(--soft)', color: 'var(--fg)', whiteSpace: 'nowrap',
                     overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%',
                   }}>{label}</span>
                 )}
                 {rotation % 360 !== 0 && (
-                  <span style={{ fontSize: 9.5, color: 'var(--color-text-muted)' }}>
+                  <span style={{ fontSize: 11.5, color: 'var(--color-text-muted)' }}>
                     ↻{((rotation % 360) + 360) % 360}°
                   </span>
                 )}
@@ -229,7 +230,7 @@ export const PageListPanel: React.FC<{ onNavigate?: () => void }> = ({ onNavigat
         })}
       </div>
 
-      {previewIdx !== null && (
+      {previewIdx !== null && createPortal(
         <PagePreviewModal
           pdfDoc={pdfDoc}
           pageIndex={previewIdx}
@@ -247,8 +248,7 @@ export const PageListPanel: React.FC<{ onNavigate?: () => void }> = ({ onNavigat
             onNavigate()
           } : undefined}
           onClose={() => setPreviewIdx(null)}
-        />
-      )}
+        />, document.body)}
     </>
   )
 }
@@ -260,7 +260,7 @@ const CardBtn: React.FC<{ label: string; danger?: boolean; onClick: () => void; 
       title={label}
       onClick={e => { e.stopPropagation(); onClick() }}
       style={{
-        flex: 1, height: 34, borderRadius: 9, border: 'none',
+        flex: 1, height: 38, borderRadius: 11, border: 'none',
         background: 'transparent',
         color: danger ? 'var(--color-danger)' : 'var(--color-text-muted)',
         cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',

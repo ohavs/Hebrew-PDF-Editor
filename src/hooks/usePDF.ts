@@ -4,6 +4,7 @@ import { usePDFStore } from '../store'
 import { useAnnotationsStore } from '../store'
 import { useUIStore } from '../store'
 import { detectFormFields } from '../utils/formFields'
+import { lastPage } from '../store/library'
 import { askPassword } from '../components/ui/PromptDialog'
 
 // Set worker.
@@ -60,7 +61,7 @@ export function usePDF() {
 
   const loadPDF = useCallback(async (
     source: File | string | ArrayBuffer,
-    opts?: { name?: string; preserveAnnotations?: boolean }
+    opts?: { name?: string; preserveAnnotations?: boolean; /** Made here, so no file holds it yet */ made?: boolean }
   ) => {
     setIsLoading(true, 0)
     // Declared outside the try so the catch can tell a cancelled password
@@ -131,10 +132,12 @@ export function usePDF() {
 
       const fileSize = source instanceof File ? source.size : data.byteLength
       setPdfDoc(pdfDoc, bytes, name, pdfDoc.numPages)
+      if (opts?.made) usePDFStore.setState({ unsaved: true })
       if (!opts?.preserveAnnotations) loadFromStorage(name)
       addRecentFile(name, fileSize)
+      // Back to where reading stopped
+      usePDFStore.getState().setCurrentPage(Math.min(lastPage(name), pdfDoc.numPages - 1))
       setIsLoading(false)
-      addToast(`נטען: ${name}`, 'success')
 
       // Scan for AcroForm widgets in the background — it walks every page,
       // and the document is already usable without it. Anything restored
@@ -144,7 +147,10 @@ export function usePDF() {
           if (!fields.length) return
           if (usePDFStore.getState().pdfDoc !== pdfDoc) return // a newer document won
           if (useAnnotationsStore.getState().formFields.length) return
+          // Found in the file, not filled in by anyone
+          const { unsaved } = usePDFStore.getState()
           useAnnotationsStore.getState().importFormFields(fields)
+          usePDFStore.setState({ unsaved })
           addToast(`זוהה טופס עם ${fields.length} שדות — אפשר למלא אותו ישירות`, 'success')
         }).catch(e => console.warn('form detection failed', e))
       }

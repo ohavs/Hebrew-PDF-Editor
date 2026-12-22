@@ -1,97 +1,50 @@
 @import "tailwindcss";
+@import "./ui/ui.css";
 
 @layer base {
+  /* The older components' names for the colours in ui/ui.css */
   :root {
-    --color-primary: #ffffff;
-    --color-accent: #000000;
-    --color-accent-hover: #222222;
-    --color-surface: #ffffff;
-    --color-surface-2: #e5e7eb;
-    --color-border: #d8dbe0;
-    --color-text: #000000;
-    --color-text-muted: #444444;
-    --color-danger: #ef4444;
-    --color-success: #22c55e;
+    --color-primary: var(--card);
+    --color-accent: var(--fg);
+    --color-accent-hover: var(--mute);
+    --color-on-accent: var(--on);
+    --color-surface: var(--card);
+    --color-surface-2: var(--soft);
+    --color-border: var(--line);
+    --color-text: var(--fg);
+    --color-text-muted: var(--mute);
+    --color-danger: var(--red);
+    --color-success: var(--fill);
     --color-warning: #f59e0b;
-    --color-mint: #d1ffca;
-    --color-yellow: #fff100;
-    --shadow-page: 0 4px 32px rgba(0,0,0,0.10), 0 1px 4px rgba(0,0,0,0.05);
-    --shadow-elevated: 0 8px 40px rgba(0,0,0,0.14), 0 2px 8px rgba(0,0,0,0.07);
-    /* Emil-style custom easings */
-    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-    --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
-    --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
-    --transition: all 0.15s var(--ease-out);
-
-    /* Swiss editorial design tokens (homepage) */
-    --color-canvas-mist: #e5e7eb;
-    --color-pure-white: #ffffff;
-    --color-surface-mist: #f3f3f3;
-    --color-ink-black: #000000;
-    --color-steel-gray: #979797;
-    --color-graphite: #444444;
-    --color-mint-pulse: #d1ffca;
-    --color-electric-yellow: #fff100;
-    --font-display: 'Barlow Condensed', 'Heebo', ui-sans-serif, sans-serif;
-    --font-body: 'Inter', 'Heebo', ui-sans-serif, sans-serif;
-    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+    --color-mint: var(--mint);
+    --color-yellow: var(--yellow);
+    --color-surface-mist: var(--soft);
+    --color-ink-black: var(--fg);
+    --color-steel-gray: var(--mute);
+    --color-graphite: var(--fg);
+    --shadow-page: 0 1px 4px rgba(0,0,0,0.13);
+    --shadow-elevated: 0 12px 36px rgba(0,0,0,0.18);
+    --ease-out: var(--out);
+    --font-display: 'Heebo', system-ui, sans-serif;
+    --font-body: 'Heebo', system-ui, sans-serif;
   }
-
-  .dark {
-    --color-primary: #0f172a;
-    --color-accent: #f1f5f9;
-    --color-accent-hover: #cbd5e1;
-    --color-surface: #0f172a;
-    --color-surface-2: #1e293b;
-    --color-border: #334155;
-    --color-text: #f1f5f9;
-    --color-text-muted: #94a3b8;
-    --shadow-page: 0 4px 24px rgba(0,0,0,0.4), 0 1px 4px rgba(0,0,0,0.2);
-    --shadow-elevated: 0 8px 40px rgba(0,0,0,0.5), 0 2px 8px rgba(0,0,0,0.3);
-    /* Swiss editorial tokens — dark variants */
-    --color-canvas-mist: #1e293b;
-    --color-pure-white: #0f172a;
-    --color-surface-mist: #1e293b;
-    --color-ink-black: #f1f5f9;
-    --color-steel-gray: #64748b;
-    --color-graphite: #cbd5e1;
-    --color-mint: #1e3a2f;
-    --color-mint-pulse: #1e3a2f;
-  }
-
-  /* Text that sits ON an accent background (buttons, pills) */
-  :root { --color-on-accent: #ffffff; }
-  .dark { --color-on-accent: #0f172a; }
 
   html, body {
     direction: rtl;
-    font-family: 'Inter', 'Heebo', 'Noto Sans Hebrew', system-ui, sans-serif;
-    font-size: 14px;
+    font-family: 'Heebo', 'Noto Sans Hebrew', system-ui, sans-serif;
+    font-size: 15px;
+    line-height: 1.5;
     height: 100%;
     margin: 0;
     padding: 0;
-    background: var(--color-surface-2);
-    color: var(--color-text);
+    background: var(--mist);
+    color: var(--fg);
   }
 
   #root {
     height: 100%;
     display: flex;
     flex-direction: column;
-  }
-
-  /* Editor layout needs overflow hidden; landing pages scroll normally.
-     100dvh (with 100vh fallback) tracks iOS Safari's collapsing toolbars. */
-  .editor-root {
-    overflow: hidden;
-    height: 100vh;
-    height: 100dvh;
-  }
-
-  .page-root {
-    overflow-y: auto;
-    min-height: 100vh;
-    min-height: 100dvh;
   }
 
   * { box-sizing: border-box; }
@@ -107,10 +60,10 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 14px;
-  border-radius: 8px;
-  font-size: 13px;
-  font-weight: 500;
+  padding: 9px 16px;
+  border-radius: 13px;
+  font-size: 14px;
+  font-weight: 600;
   cursor: pointer;
   transition: background 150ms var(--ease-out), color 150ms var(--ease-out), transform 160ms var(--ease-out), box-shadow 160ms var(--ease-out);
   border: none;
@@ -162,8 +115,8 @@
 .input {
   background: var(--color-surface-2);
   border: 1px solid var(--color-border);
-  border-radius: 6px;
-  padding: 6px 10px;
+  border-radius: 12px;
+  padding: 8px 12px;
   font-size: 13px;
   font-family: inherit;
   color: var(--color-text);
@@ -177,8 +130,8 @@
 .select {
   background: var(--color-surface-2);
   border: 1px solid var(--color-border);
-  border-radius: 6px;
-  padding: 6px 10px;
+  border-radius: 12px;
+  padding: 8px 12px;
   font-size: 13px;
   font-family: inherit;
   color: var(--color-text);
@@ -189,11 +142,11 @@
 .select:focus { border-color: var(--color-accent); }
 
 .label {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--color-text-muted);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text);
   display: block;
-  margin-bottom: 4px;
+  margin-bottom: 7px;
 }
 
 .modal-overlay {
@@ -211,7 +164,7 @@
 
 .modal-content {
   background: var(--color-surface);
-  border-radius: 16px;
+  border-radius: 26px;
   padding: 24px;
   max-width: 90vw;
   max-height: 90vh;
@@ -260,7 +213,7 @@
 /* Text boxes */
 .text-box {
   position: absolute;
-  border: 2px dashed rgba(37,99,235,0.5);
+  border: 2px dashed var(--mute);
   background: transparent;
   cursor: move;
   user-select: none;
@@ -333,32 +286,13 @@
 .drop-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(37,99,235,0.08);
+  background: rgba(143,220,132,0.18);
   border: 3px dashed var(--color-accent);
   z-index: 9999;
   display: flex;
   align-items: center;
   justify-content: center;
   pointer-events: none;
-}
-
-/* Toast */
-.toast-container {
-  position: fixed;
-  bottom: 24px;
-  inset-inline-end: 24px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  z-index: 9999;
-  pointer-events: none;
-}
-.toast-container > * {
-  pointer-events: all;
-}
-@keyframes toastEnter {
-  from { transform: translateY(12px) scale(0.96); opacity: 0; }
-  to   { transform: translateY(0) scale(1); opacity: 1; }
 }
 
 /* Range slider */
@@ -400,11 +334,9 @@ input[type=checkbox] {
 }
 .panel-section:last-child { border-bottom: none; }
 .panel-title {
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--color-text-muted);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--color-text);
   margin-bottom: 8px;
 }
 
@@ -425,12 +357,12 @@ input[type=checkbox] {
 /* Form field */
 .form-field-overlay {
   position: absolute;
-  background: rgba(37,99,235,0.05);
-  border: 1px solid rgba(37,99,235,0.3);
+  background: rgba(47,138,37,0.05);
+  border: 1px solid rgba(47,138,37,0.3);
   border-radius: 3px;
   cursor: pointer;
 }
-.form-field-overlay:hover { background: rgba(37,99,235,0.1); }
+.form-field-overlay:hover { background: rgba(47,138,37,0.1); }
 
 /* Stamp */
 .stamp-overlay {
@@ -466,6 +398,7 @@ input[type=checkbox] {
 
 /* Prevent pull-to-refresh */
 html, body {
+  overflow: hidden;
   overscroll-behavior: none;
   overscroll-behavior-y: none;
 }
@@ -474,33 +407,10 @@ html, body {
 @media (max-width: 767px) {
   .desktop-only { display: none !important; }
 
-  /* Editor root - use full viewport */
-  .editor-root {
-    height: 100dvh; /* dynamic viewport height */
-    overflow: hidden;
-  }
-
-  /* Main area needs bottom padding for the nav */
-  .flex-1.overflow-auto {
-    padding-bottom: var(--bottom-nav-height) !important;
-  }
-
   /* PDF page - full width with minimal margins */
   .pdf-page-wrapper {
     margin: 8px auto !important;
     box-shadow: 0 2px 12px rgba(0,0,0,0.1) !important;
-  }
-
-  /* Toast — centered above the bottom nav.
-     Direction-independent: full-width container + centered items
-     (inset-inline-end + translateX pushed toasts off-screen in RTL). */
-  .toast-container {
-    bottom: calc(var(--bottom-nav-height) + 12px) !important;
-    left: 12px !important;
-    right: 12px !important;
-    inset-inline-end: auto !important;
-    transform: none !important;
-    align-items: center !important;
   }
 
   /* Form-control tap targets. Scoped to real form controls only —
@@ -550,7 +460,7 @@ html, body {
   right: 0;
   background: var(--color-surface);
   border-top: 1px solid var(--color-border);
-  border-radius: 16px 16px 0 0;
+  border-radius: 30px 30px 0 0;
   z-index: 450;
   box-shadow: 0 -8px 32px rgba(0,0,0,0.12);
   max-height: 70vh;
@@ -586,13 +496,16 @@ html, body {
 /* Printing from the app: see utils/print.ts */
 #print-sheets { display: none; }
 @media print {
-  body:has(#print-sheets) { background: white; height: auto; }
+  /* The app itself never scrolls; the sheets must be free to run on */
+  html:has(#print-sheets), body:has(#print-sheets) { background: white; height: auto; overflow: visible; }
   body:has(#print-sheets) > :not(#print-sheets) { display: none !important; }
   body > #print-sheets { display: block; }
   #print-sheets img {
     display: block; width: 100%; height: 100vh; object-fit: contain;
     break-after: page; break-inside: avoid;
   }
+  #print-sheets div { height: 100vh; break-after: page; }
+  #print-sheets.gray { filter: grayscale(1); }
   #print-sheets img:last-child { break-after: auto; }
   .no-print { display: none !important; }
   .pdf-page-wrapper { box-shadow: none; margin: 0; page-break-after: always; }
@@ -603,7 +516,8 @@ html, body {
    to kill the mouse-click ring, and an inline style beats this rule — which
    left the whole top toolbar with no visible focus at all for keyboard users.
    :focus-visible never fires on a mouse click, so the ring is not needed. */
-*:focus-visible { outline: 2px solid var(--color-accent) !important; outline-offset: 2px; }
+*:focus-visible { outline: 2.5px solid var(--focus) !important; outline-offset: 2px; }
+.sheet:focus-visible { outline: none !important; }
 
 /* Chip/badge */
 .chip {
@@ -615,7 +529,7 @@ html, body {
   font-size: 11px;
   font-weight: 500;
 }
-.chip-blue { background: rgba(37,99,235,0.12); color: #2563eb; }
+.chip-blue { background: var(--mint); color: var(--fg); }
 .chip-green { background: rgba(34,197,94,0.12); color: #16a34a; }
 .chip-red { background: rgba(239,68,68,0.12); color: #dc2626; }
 .chip-gray { background: var(--color-surface-2); color: var(--color-text-muted); }

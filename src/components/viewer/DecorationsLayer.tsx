@@ -88,7 +88,7 @@ export const DecorationsLayer: React.FC<Props> = ({ pageIndex, naturalWidth, nat
             pointerEvents: interactive ? 'all' : 'none',
             cursor: interactive ? 'move' : 'default',
             touchAction: 'none',
-            outline: hovered === 'wm' ? '1.5px dashed rgba(37,99,235,0.6)' : 'none',
+            outline: hovered === 'wm' ? '1.5px dashed rgba(47,138,37,0.7)' : 'none',
             borderRadius: 8,
           }}
         >
@@ -134,7 +134,7 @@ export const DecorationsLayer: React.FC<Props> = ({ pageIndex, naturalWidth, nat
             pointerEvents: interactive ? 'all' : 'none',
             cursor: interactive ? 'move' : 'default',
             touchAction: 'none',
-            outline: hovered === 'pn' ? '1.5px dashed rgba(37,99,235,0.6)' : 'none',
+            outline: hovered === 'pn' ? '1.5px dashed rgba(47,138,37,0.7)' : 'none',
             borderRadius: 6,
             userSelect: 'none',
           }}

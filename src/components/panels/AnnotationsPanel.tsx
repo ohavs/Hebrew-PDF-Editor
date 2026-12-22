@@ -4,19 +4,19 @@ import type { Annotation } from '../../store/types'
 import { format } from 'date-fns'
 
 const ANNOTATION_TYPE_LABELS: Record<string, string> = {
-  highlight: '✏️ הדגשה',
-  underline: '__ קו תחתון',
-  strikethrough: '~~ חוצה',
-  draw: '🖊️ ציור',
-  shape: '⬜ צורה',
-  textbox: '📝 טקסט',
-  sticky: '📌 פתק',
-  stamp: '🔴 חותמת',
-  signature: '✍️ חתימה'
+  highlight: 'הדגשה',
+  underline: 'קו תחתון',
+  strikethrough: 'קו חוצה',
+  draw: 'ציור',
+  shape: 'צורה',
+  textbox: 'טקסט',
+  sticky: 'פתק',
+  stamp: 'חותמת',
+  signature: 'חתימה'
 }
 
 export const AnnotationsPanel: React.FC = () => {
-  const { annotations, deleteAnnotation, selectAnnotation, selectedId, deleteAllOnPage } = useAnnotationsStore()
+  const { annotations, removeAnnotation, selectAnnotation, selectedId, deleteAllOnPage } = useAnnotationsStore()
   const { currentPage, setCurrentPage } = usePDFStore()
 
   if (!annotations.length) {
@@ -62,7 +62,7 @@ export const AnnotationsPanel: React.FC = () => {
               <div
                 key={ann.id}
                 className="annotation-list-item"
-                style={{ background: selectedId === ann.id ? 'rgba(37,99,235,0.06)' : undefined }}
+                style={{ background: selectedId === ann.id ? 'var(--mint)' : undefined }}
                 onClick={() => {
                   selectAnnotation(ann.id)
                   setCurrentPage(ann.pageIndex)
@@ -91,7 +91,7 @@ export const AnnotationsPanel: React.FC = () => {
                   className="btn-icon"
                   aria-label="מחק הערה"
                   style={{ width: 24, height: 24, color: 'var(--color-danger)', flexShrink: 0 }}
-                  onClick={e => { e.stopPropagation(); deleteAnnotation(ann.id) }}
+                  onClick={e => { e.stopPropagation(); removeAnnotation(ann.id) }}
                 >
                   <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />

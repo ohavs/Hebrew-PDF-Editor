@@ -65,13 +65,15 @@ test.describe('viewer', () => {
     expect(firstPagePainted).toBe(true)
   })
 
-  test('page indicator follows scrolling', async ({ page }) => {
+  test('page indicator follows scrolling', async ({ page, isMobile }) => {
     await openInEditor(page, 15)
     const container = page.locator('.pdf-scroll-container')
     await container.evaluate(el => { el.scrollTop = el.scrollHeight / 2 })
     await page.waitForTimeout(1500)
 
-    const shown = await page.locator('input.input').first().inputValue()
+    const shown = isMobile
+      ? (await page.locator('.pno').innerText()).split(' ')[0]
+      : await page.locator('input.input').first().inputValue()
     expect(Number(shown)).toBeGreaterThan(1)
   })
 })

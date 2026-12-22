@@ -1,4 +1,5 @@
 import React from 'react'
+import { Icon } from '../../ui/Icon'
 import { useAnnotationsStore } from '../../store'
 import type { StickyAnnotation } from '../../store/types'
 import { format } from 'date-fns'
@@ -7,7 +8,7 @@ import { startPointerDrag } from '../../utils/pointerDrag'
 interface Props { annotation: StickyAnnotation; zoom: number }
 
 export const StickyNote: React.FC<Props> = ({ annotation, zoom }) => {
-  const { updateAnnotation, deleteAnnotation, pushHistory } = useAnnotationsStore()
+  const { updateAnnotation, removeAnnotation, pushHistory } = useAnnotationsStore()
 
   const handlePointerDown = (e: React.PointerEvent) => {
     const tag = (e.target as HTMLElement).tagName
@@ -52,7 +53,7 @@ export const StickyNote: React.FC<Props> = ({ annotation, zoom }) => {
         style={{
           width: 32, height: 32,
           background: '#fde047',
-          border: '1px solid #ca8a04',
+          border: '1px solid #ca8a04', color: '#713f12',
           borderRadius: '50%',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           fontSize: 16, cursor: 'pointer',
@@ -60,7 +61,7 @@ export const StickyNote: React.FC<Props> = ({ annotation, zoom }) => {
         }}
         title={annotation.content || '...'}
       >
-        📌
+        <Icon name="note" size={18} />
       </div>
 
       {/* Note popup */}
@@ -74,7 +75,7 @@ export const StickyNote: React.FC<Props> = ({ annotation, zoom }) => {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
             <span style={{ fontWeight: 600, fontSize: 11 }}>{annotation.author}</span>
             <button
-              onClick={() => deleteAnnotation(annotation.id)}
+              onClick={() => removeAnnotation(annotation.id)}
               style={{
                 background: 'none', border: 'none', cursor: 'pointer', fontSize: 16,
                 color: '#ca8a04', padding: 0, width: 28, height: 28, minHeight: 0,

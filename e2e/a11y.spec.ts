@@ -42,7 +42,7 @@ test.describe('accessibility', () => {
     expect(parseFloat(outline!.width)).toBeGreaterThan(0)
   })
 
-  test('the editor offers a back step next to home', async ({ page }) => {
+  test('the editor offers a back step next to home', async ({ page, isMobile }) => {
     await page.goto('/', { waitUntil: 'networkidle' })
     await page.waitForTimeout(500)
     await page.goto('/#/editor', { waitUntil: 'networkidle' })
@@ -50,7 +50,14 @@ test.describe('accessibility', () => {
 
     const back = page.getByRole('button', { name: 'חזור', exact: true })
     await expect(back).toBeVisible()
-    await expect(page.getByRole('button', { name: /דף (הבית|ראשי)/ })).toBeVisible()
+    // The way home is in the PC's tab row, and behind "עוד" on a phone
+    const home = page.getByRole('button', { name: /^דף (הבית|ראשי)$/ })
+    if (isMobile) {
+      await page.getByRole('button', { name: 'עוד', exact: true }).click()
+      await expect(home).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(home).toBeHidden()
+    } else await expect(home).toBeVisible()
 
     await back.click()
     await page.waitForTimeout(600)
@@ -66,7 +73,6 @@ test.describe('accessibility', () => {
 
     // Both actions exist, each under its own name
     await expect(page.getByRole('button', { name: 'הורד', exact: true })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'שתף', exact: true })).toBeVisible()
 
     // Record what the share button reaches for
     await page.evaluate(() => {
@@ -82,6 +88,9 @@ test.describe('accessibility', () => {
     expect(await page.evaluate(() => (window as any).__shared)).toBe(false)
 
     // ...and the share button must go to the share sheet
+    await page.keyboard.press('Escape') // the sheet that tells what was made
+    await page.waitForTimeout(500)
+    await page.getByRole('button', { name: 'עוד', exact: true }).click()
     await page.getByRole('button', { name: 'שתף', exact: true }).click()
     await page.waitForTimeout(500)
     await page.getByRole('button', { name: 'הורד', exact: true }).last().click()

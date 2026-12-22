@@ -160,7 +160,7 @@ test.describe('numbering a real document', () => {
     ]), 'application/pdf')
     await page.waitForTimeout(3000)
 
-    await openPdfTool(page, isMobile, /^מספור עמודים$/, /^מספור$/)
+    await openPdfTool(page, isMobile, /^מספור עמודים$/, /^מספור עמודים$/)
     await page.getByRole('button', { name: 'הוסף', exact: true }).click()
     await page.waitForTimeout(1200)
 
@@ -210,7 +210,7 @@ test.describe('numbering a real document', () => {
     ]), 'application/pdf')
     await page.waitForTimeout(3000)
 
-    await openPdfTool(page, false, /^מספור עמודים$/, /^מספור$/)
+    await openPdfTool(page, false, /^מספור עמודים$/, /^מספור עמודים$/)
     await page.getByRole('button', { name: 'הוסף', exact: true }).click()
     await page.waitForTimeout(1200)
 

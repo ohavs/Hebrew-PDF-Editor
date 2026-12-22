@@ -4,7 +4,7 @@ import { triggerDownload } from '../../../utils/pdfExport'
 import { useEditedBytes } from '../../../hooks/usePageOps'
 import { askFileName } from '../../ui/PromptDialog'
 import { extractParagraphs, buildDocx } from '../../../utils/wordConvert'
-import { Spinner, EmptyHint, InfoBar, PrimaryButton, loadEditedForRender } from '../toolsShared'
+import { EmptyHint, InfoBar, PrimaryButton, ToolSide, loadEditedForRender } from '../toolsShared'
 
 export const ToWordPanel: React.FC = () => {
   const { pdfDoc, fileName } = usePDFStore()
@@ -38,11 +38,11 @@ export const ToWordPanel: React.FC = () => {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <ToolSide>
       <InfoBar text="הטקסט מחולץ לקובץ DOCX הניתן לעריכה בוורד. עיצוב מורכב, טבלאות ותמונות לא נשמרים. מסמכים סרוקים (תמונה) — ללא טקסט לחילוץ." />
-      <PrimaryButton onClick={convert} disabled={busy}>
-        {busy ? <><Spinner /> ממיר…</> : 'המר ל-Word והורד'}
+      <PrimaryButton onClick={convert} busy={busy} disabled={busy}>
+        {busy ? 'ממיר…' : 'המר ל-Word והורד'}
       </PrimaryButton>
-    </div>
+    </ToolSide>
   )
 }

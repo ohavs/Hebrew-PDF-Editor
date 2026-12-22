@@ -5,7 +5,7 @@ import { downloadBlob } from '../../../utils/pdfExport'
 import { askFileName } from '../../ui/PromptDialog'
 import { marksOf, removeMarks, markLabel, type DocumentMark } from '../../../utils/documentMarks'
 import { describePage, explainPage } from '../../../utils/pageInspect'
-import { InfoBar, PrimaryButton, GhostButton, Spinner } from '../toolsShared'
+import { InfoBar, PrimaryButton, ToolSide, GhostButton, Spinner } from '../toolsShared'
 
 /**
  * Marks the file arrived with — stamps, watermarks and notes.
@@ -80,7 +80,7 @@ export const MarksPanel: React.FC = () => {
 
   if (!marks.length) {
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div className="panel">
         <InfoBar text="לא נמצאו חותמות, סימני מים או הערות שהגיעו עם הקובץ — כלומר הכיתוב שאתה רואה הוא חלק מתוכן העמוד עצמו." />
         <PageDiagnosis />
       </div>
@@ -90,7 +90,7 @@ export const MarksPanel: React.FC = () => {
   const invisible = marks.filter(m => !m.hasAppearance).length
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+    <div className="panel">
       <InfoBar text="אלה סימנים שהגיעו בתוך הקובץ — הם אינם חלק מהטקסט של העמוד, ולכן כלי עריכת הטקסט לא מוצא אותם." />
 
       {invisible > 0 && (
@@ -146,14 +146,14 @@ export const MarksPanel: React.FC = () => {
         ))}
       </div>
 
-      <div style={{ display: 'flex', gap: 10 }}>
-        <PrimaryButton onClick={() => apply('open')} disabled={busy || !selected.length}>
-          {busy ? <><Spinner /> מסיר…</> : `הסר ${selected.length} ופתח בעורך`}
+      <ToolSide>
+        <PrimaryButton onClick={() => apply('open')} busy={busy} disabled={busy || !selected.length}>
+          {busy ? 'מסיר…' : `הסר ${selected.length} ופתח בעורך`}
         </PrimaryButton>
         <GhostButton onClick={() => apply('download')} disabled={busy || !selected.length}>
           הסר והורד PDF
         </GhostButton>
-      </div>
+      </ToolSide>
     </div>
   )
 }

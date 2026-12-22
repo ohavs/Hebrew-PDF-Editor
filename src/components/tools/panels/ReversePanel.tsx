@@ -3,7 +3,7 @@ import { PDFDocument } from 'pdf-lib'
 import { usePDFStore, useUIStore } from '../../../store'
 import { usePDF } from '../../../hooks/usePDF'
 import { useEditedBytes } from '../../../hooks/usePageOps'
-import { Spinner, EmptyHint, InfoBar, PrimaryButton } from '../toolsShared'
+import { EmptyHint, InfoBar, PrimaryButton, ToolSide } from '../toolsShared'
 
 export const ReversePanel: React.FC = () => {
   const { pdfDoc, pageCount, fileName } = usePDFStore()
@@ -28,11 +28,11 @@ export const ReversePanel: React.FC = () => {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <ToolSide>
       <InfoBar text={`המסמך (${pageCount} דפים) יהפוך סדר: הדף האחרון יהיה ראשון וכן הלאה.`} />
-      <PrimaryButton onClick={reverse} disabled={busy}>
-        {busy ? <><Spinner /> הופך…</> : `הפוך סדר ${pageCount} דפים`}
+      <PrimaryButton onClick={reverse} busy={busy} disabled={busy}>
+        {busy ? 'הופך…' : `הפוך סדר ${pageCount} דפים`}
       </PrimaryButton>
-    </div>
+    </ToolSide>
   )
 }

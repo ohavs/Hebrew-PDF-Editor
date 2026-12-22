@@ -1,5 +1,6 @@
 import React from 'react'
 import { useAnnotationsStore } from '../../store'
+import { Icon, type IconName } from '../../ui/Icon'
 
 /**
  * Actions for whatever object is selected — stacking, duplicating, deleting.
@@ -7,20 +8,20 @@ import { useAnnotationsStore } from '../../store'
  * offers them from the keyboard is a layout tool half the users can't use.
  */
 export const ObjectActions: React.FC = () => {
-  const { selectedId, reorderAnnotation, duplicateAnnotation, deleteAnnotation, pushHistory, annotations } = useAnnotationsStore()
+  const { selectedId, reorderAnnotation, duplicateAnnotation, removeAnnotation, pushHistory, annotations } = useAnnotationsStore()
   if (!selectedId) return null
   const selected = annotations.find(a => a.id === selectedId)
   if (!selected) return null
 
   const act = (fn: () => void) => () => { pushHistory(); fn() }
 
-  const buttons: Array<{ label: string; title: string; icon: string; onClick: () => void; danger?: boolean }> = [
-    { label: 'לחזית', title: 'הבא לחזית (Ctrl+Shift+])', icon: '⤒', onClick: act(() => reorderAnnotation(selectedId, 'front')) },
-    { label: 'קדימה', title: 'קדם שכבה אחת (Ctrl+])', icon: '↑', onClick: act(() => reorderAnnotation(selectedId, 'forward')) },
-    { label: 'אחורה', title: 'אחור שכבה אחת (Ctrl+[)', icon: '↓', onClick: act(() => reorderAnnotation(selectedId, 'backward')) },
-    { label: 'לרקע', title: 'שלח לרקע (Ctrl+Shift+[)', icon: '⤓', onClick: act(() => reorderAnnotation(selectedId, 'back')) },
-    { label: 'שכפל', title: 'שכפל (Ctrl+D)', icon: '⧉', onClick: act(() => duplicateAnnotation(selectedId)) },
-    { label: 'מחק', title: 'מחק (Delete)', icon: '🗑', onClick: act(() => deleteAnnotation(selectedId)), danger: true },
+  const buttons: Array<{ label: string; title: string; icon: IconName; onClick: () => void; danger?: boolean }> = [
+    { label: 'לחזית', title: 'הבא לחזית (Ctrl+Shift+])', icon: 'front', onClick: act(() => reorderAnnotation(selectedId, 'front')) },
+    { label: 'קדימה', title: 'קדם שכבה אחת (Ctrl+])', icon: 'up', onClick: act(() => reorderAnnotation(selectedId, 'forward')) },
+    { label: 'אחורה', title: 'אחור שכבה אחת (Ctrl+[)', icon: 'down2', onClick: act(() => reorderAnnotation(selectedId, 'backward')) },
+    { label: 'לרקע', title: 'שלח לרקע (Ctrl+Shift+[)', icon: 'down', onClick: act(() => reorderAnnotation(selectedId, 'back')) },
+    { label: 'שכפל', title: 'שכפל (Ctrl+D)', icon: 'copy', onClick: act(() => duplicateAnnotation(selectedId)) },
+    { label: 'מחק', title: 'מחק (Delete)', icon: 'trash', onClick: () => removeAnnotation(selectedId), danger: true },
   ]
 
   return (
@@ -39,15 +40,15 @@ export const ObjectActions: React.FC = () => {
               border: '1px solid var(--color-border)',
               background: 'var(--color-surface-2)',
               color: b.danger ? 'var(--color-danger)' : 'var(--color-text)',
-              fontSize: 11.5, fontWeight: 600, fontFamily: 'inherit', minHeight: 0,
+              fontSize: 13, fontWeight: 600, fontFamily: 'inherit', minHeight: 0,
             }}
           >
-            <span aria-hidden style={{ fontSize: 12 }}>{b.icon}</span>
+            <Icon name={b.icon} size={16} />
             {b.label}
           </button>
         ))}
       </div>
-      <div style={{ fontSize: 10.5, color: 'var(--color-text-muted)', marginTop: 6 }}>
+      <div style={{ fontSize: 12.5, color: 'var(--color-text-muted)', marginTop: 6 }}>
         חיצים מזיזים בנקודה, עם Shift בעשר
       </div>
     </div>

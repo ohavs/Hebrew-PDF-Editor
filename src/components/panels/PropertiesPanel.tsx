@@ -2,7 +2,6 @@ import React, { useState } from 'react'
 import { useUIStore, usePDFStore, useAnnotationsStore } from '../../store'
 import { textBoxStyle } from '../../utils/textRaster'
 import { HEBREW_FONTS, FONT_SIZES } from '../../utils/textUtils'
-import { SignatureModal } from '../tools/SignatureModal'
 import { StampPanel } from '../tools/StampPanel'
 
 export const PropertiesPanel: React.FC = () => {
@@ -16,7 +15,6 @@ export const PropertiesPanel: React.FC = () => {
     case 'draw': return <DrawProperties />
     case 'shapes': return <ShapeProperties />
     case 'stamp': return <StampPanel />
-    case 'signature': return <SignatureProperties />
     default: return <DefaultProperties />
   }
 }
@@ -349,91 +347,6 @@ const ShapeProperties: React.FC = () => {
   )
 }
 
-// Signature properties (launches modal + shows saved signatures)
-const SignatureProperties: React.FC = () => {
-  const [showModal, setShowModal] = useState(false)
-  const { pdfDoc, currentPage } = usePDFStore()
-  const { savedSignatures, removeSavedSignature, addToast } = useUIStore()
-  const { addAnnotation, pushHistory } = useAnnotationsStore()
-
-  const placeSignature = (imageData: string) => {
-    pushHistory()
-    addAnnotation({
-      type: 'signature', pageIndex: currentPage,
-      rect: { x: 80, y: 280, width: 220, height: 90 },
-      imageData, rotation: 0,
-    } as any)
-    addToast('חתימה הוצבה', 'success')
-  }
-
-  return (
-    <div style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <div className="panel-title">חתימה</div>
-      <button className="btn btn-primary" style={{ width: '100%' }}
-        disabled={!pdfDoc} onClick={() => setShowModal(true)}>
-        <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
-        </svg>
-        שרטוט חתימה
-      </button>
-
-      {savedSignatures.length > 0 && (
-        <div>
-          <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 6 }}>
-            חתימות שמורות
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-            {savedSignatures.map(sig => (
-              <div key={sig.id} style={{
-                display: 'flex', alignItems: 'center', gap: 8,
-                border: '1px solid var(--color-border)', borderRadius: 8,
-                padding: '4px 8px', background: 'var(--color-surface)',
-                cursor: pdfDoc ? 'pointer' : 'not-allowed',
-                opacity: pdfDoc ? 1 : 0.5,
-                transition: 'border-color 130ms cubic-bezier(0.23,1,0.32,1)',
-              }}
-                onMouseEnter={e => { if (pdfDoc) (e.currentTarget as HTMLDivElement).style.borderColor = 'var(--color-accent)' }}
-                onMouseLeave={e => { (e.currentTarget as HTMLDivElement).style.borderColor = 'var(--color-border)' }}
-                onMouseDown={e => { if (pdfDoc) (e.currentTarget as HTMLDivElement).style.transform = 'scale(0.97)' }}
-                onMouseUp={e => { (e.currentTarget as HTMLDivElement).style.transform = '' }}
-                onClick={() => pdfDoc && placeSignature(sig.imageData)}
-                title={`הוסף "${sig.name}"`}
-              >
-                <img src={sig.imageData} alt={sig.name}
-                  style={{ height: 34, width: 76, objectFit: 'contain', flexShrink: 0, background: 'white', borderRadius: 4 }} />
-                <span style={{ flex: 1, fontSize: 12, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {sig.name}
-                </span>
-                <button
-                  onMouseDown={e => e.stopPropagation()}
-                  onClick={e => { e.stopPropagation(); removeSavedSignature(sig.id) }}
-                  style={{
-                    width: 20, height: 20, borderRadius: '50%', flexShrink: 0,
-                    background: 'transparent', color: 'var(--color-text-muted)',
-                    border: '1px solid var(--color-border)', cursor: 'pointer',
-                    fontSize: 12, display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    transition: 'background 110ms ease, color 110ms ease',
-                  }}
-                  onMouseEnter={e => {
-                    const b = e.currentTarget as HTMLButtonElement
-                    b.style.background = 'var(--color-danger)'; b.style.color = 'white'; b.style.borderColor = 'var(--color-danger)'
-                  }}
-                  onMouseLeave={e => {
-                    const b = e.currentTarget as HTMLButtonElement
-                    b.style.background = 'transparent'; b.style.color = 'var(--color-text-muted)'; b.style.borderColor = 'var(--color-border)'
-                  }}
-                >×</button>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {showModal && <SignatureModal onClose={() => setShowModal(false)} />}
-    </div>
-  )
-}
-
 // Default / select tool
 const DefaultProperties: React.FC = () => {
   const { pdfDoc, fileName, pageCount } = usePDFStore()
@@ -466,7 +379,7 @@ const StyleBtn: React.FC<{ active?: boolean; onClick: () => void; title?: string
     title={title}
     style={{
       fontSize: 13, padding: '5px 10px', borderRadius: 6, flex: 1,
-      background: active ? 'rgba(37,99,235,0.12)' : undefined,
+      background: active ? 'var(--mint)' : undefined,
       borderColor: active ? 'var(--color-accent)' : undefined,
       color: active ? 'var(--color-accent)' : undefined
     }}

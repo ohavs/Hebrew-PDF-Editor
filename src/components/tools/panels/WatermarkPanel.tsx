@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { usePDFStore, useUIStore } from '../../../store'
-import { EmptyHint, InfoBar, PrimaryButton, GhostButton } from '../toolsShared'
+import { EmptyHint, InfoBar, PrimaryButton, ToolSide, GhostButton } from '../toolsShared'
 
 export const WatermarkPanel: React.FC = () => {
   const { pdfDoc, watermark, setWatermark } = usePDFStore()
@@ -26,7 +26,7 @@ export const WatermarkPanel: React.FC = () => {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <ToolSide>
       <InfoBar text="סימן המים מוצג על כל הדפים כשכבה חיה: אפשר לגרור אותו, לעדכן או להסיר בכל רגע. הוא נטבע בקובץ רק בשמירה." />
       <div>
         <label className="label">טקסט סימן המים</label>
@@ -46,14 +46,12 @@ export const WatermarkPanel: React.FC = () => {
           <span>שקוף יותר</span><span>בולט יותר</span>
         </div>
       </div>
-      <div style={{ display: 'flex', gap: 10 }}>
-        <PrimaryButton onClick={apply} disabled={!text.trim()}>
-          {watermark ? 'עדכן סימן מים' : 'הוסף סימן מים'}
-        </PrimaryButton>
-        {watermark && (
-          <GhostButton onClick={remove}>הסר</GhostButton>
-        )}
-      </div>
-    </div>
+      <PrimaryButton onClick={apply} disabled={!text.trim()}>
+        {watermark ? 'עדכן סימן מים' : 'הוסף סימן מים'}
+      </PrimaryButton>
+      {watermark && (
+        <GhostButton onClick={remove}>הסר</GhostButton>
+      )}
+    </ToolSide>
   )
 }

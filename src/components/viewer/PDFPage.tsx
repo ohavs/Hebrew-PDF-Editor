@@ -76,7 +76,7 @@ export const PDFPage: React.FC<Props> = ({ pageIndex, isVisible }) => {
           style={{ width: cssW, height: cssH, position: 'absolute', top: 0, left: 0 }}
         />
       )}
-      <canvas ref={canvasRef} className="pdf-canvas" style={{ width: cssW, height: cssH }} />
+      <canvas ref={canvasRef} className="pdf-canvas" data-drawn={renderedOnce || undefined} style={{ width: cssW, height: cssH }} />
       {renderedOnce && (
         <UnpaintedMarksLayer
           pageIndex={pageIndex}

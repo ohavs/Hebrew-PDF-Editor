@@ -169,7 +169,7 @@ export async function openToolWithPdf(page: Page, tool: string, pages = 3) {
 }
 
 /**
- * Pick a tool from inside the tools panel. Every category is closed to begin
+ * Pick a tool from inside the editor's toolbox. Every category is closed to begin
  * with, so the one holding the tool has to be opened first.
  */
 export async function selectToolInPanel(page: Page, label: string | RegExp) {

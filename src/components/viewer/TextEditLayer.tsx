@@ -144,7 +144,7 @@ export const TextEditLayer: React.FC<Props> = ({ pageIndex, naturalWidth, natura
             top: hover.rect.y * zoom,
             width: hover.rect.width * zoom,
             height: hover.rect.height * zoom,
-            background: 'rgba(37,99,235,0.16)',
+            background: 'rgba(47,138,37,0.18)',
             outline: '1.5px solid var(--color-accent)',
             borderRadius: 2,
             pointerEvents: 'none',

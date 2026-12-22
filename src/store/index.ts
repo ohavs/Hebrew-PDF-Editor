@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { useLibrary } from './library'
 import { subscribeWithSelector } from 'zustand/middleware'
 import { v4 as uuidv4 } from 'uuid'
 import type {
@@ -22,7 +23,7 @@ interface UIState {
   isFullscreen: boolean
   isMobileMenuOpen: boolean
   showDropOverlay: boolean
-  toasts: Array<{ id: string; message: string; type: 'info'|'success'|'error'|'warning' }>
+  toasts: Array<{ id: string; message: string; type: 'info'|'success'|'error'|'warning'; undo?: () => void }>
   toolboxOpen: boolean
   toolboxCategory: string
   settingsOpen: boolean
@@ -40,7 +41,9 @@ interface UIState {
     confirmLabel: string
     cancelLabel: string
     danger: boolean
-    resolve: ((v: boolean) => void) | null
+    /** A second way to go on, besides the main one */
+    other: string
+    resolve: ((v: boolean | 'other') => void) | null
   }
   promptDialog: {
     open: boolean
@@ -98,7 +101,7 @@ interface UIState {
   setFullscreen: (v: boolean) => void
   setMobileMenuOpen: (v: boolean) => void
   setShowDropOverlay: (v: boolean) => void
-  addToast: (message: string, type?: 'info'|'success'|'error'|'warning') => void
+  addToast: (message: string, type?: 'info'|'success'|'error'|'warning', undo?: () => void) => void
   removeToast: (id: string) => void
   setToolboxOpen: (v: boolean) => void
   setToolboxCategory: (cat: string) => void
@@ -119,8 +122,8 @@ interface UIState {
   setSearchActiveIdx: (i: number) => void
   setMergeItems: (items: UIState['mergeItems']) => void
   setMergePageOrder: (keys: string[]) => void
-  confirm: (opts: { title: string; message?: string; confirmLabel?: string; cancelLabel?: string; danger?: boolean }) => Promise<boolean>
-  resolveConfirm: (v: boolean) => void
+  confirm: (opts: { title: string; message?: string; confirmLabel?: string; cancelLabel?: string; danger?: boolean; other?: string }) => Promise<boolean | 'other'>
+  resolveConfirm: (v: boolean | 'other') => void
   /** Ask the user for a text value (e.g. a file name). Resolves null on cancel. */
   promptText: (opts: {
     title: string
@@ -159,7 +162,7 @@ interface UIState {
 export const useUIStore = create<UIState>()((set) => ({
   activeTool: 'select',
   sidePanel: 'thumbnails',
-  rightPanelOpen: true,
+  rightPanelOpen: false,
   darkMode: localStorage.getItem('darkMode') === 'true',
   isFullscreen: false,
   isMobileMenuOpen: false,
@@ -178,7 +181,7 @@ export const useUIStore = create<UIState>()((set) => ({
   mergePageOrder: [],
   confirmDialog: {
     open: false, title: '', message: '', confirmLabel: 'אישור', cancelLabel: 'ביטול',
-    danger: false, resolve: null,
+    danger: false, other: '', resolve: null,
   },
   promptDialog: {
     open: false, title: '', value: '', suffix: '',
@@ -230,18 +233,20 @@ export const useUIStore = create<UIState>()((set) => ({
     document.documentElement.classList.toggle('dark', v)
     // Keep the mobile status bar / PWA chrome in sync with the app theme
     document.querySelectorAll('meta[name="theme-color"]').forEach(m =>
-      m.setAttribute('content', v ? '#0f172a' : '#ffffff'))
+      m.setAttribute('content', v ? '#1e293b' : '#ffffff'))
     return { darkMode: v }
   }),
   setFullscreen: (v) => set({ isFullscreen: v }),
   setMobileMenuOpen: (v) => set({ isMobileMenuOpen: v }),
   setShowDropOverlay: (v) => set({ showDropOverlay: v }),
-  addToast: (message, type = 'info') => {
+  addToast: (message, type = 'info', undo) => {
+    // The result sheet on screen already says that it worked
+    if (type === 'success' && useLibrary.getState().result) return
     const id = uuidv4()
-    set((s) => ({ toasts: [...s.toasts, { id, message, type }] }))
+    set((s) => ({ toasts: [...s.toasts, { id, message, type, undo }].slice(-3) }))
     setTimeout(() => {
       set((s) => ({ toasts: s.toasts.filter(t => t.id !== id) }))
-    }, 3500)
+    }, undo ? 6000 : 3500)
   },
   removeToast: (id) => set((s) => ({ toasts: s.toasts.filter(t => t.id !== id) })),
   setToolboxOpen: (v) => set({ toolboxOpen: v }),
@@ -254,7 +259,9 @@ export const useUIStore = create<UIState>()((set) => ({
   setSearchActiveIdx: (i) => set({ searchActiveIdx: i }),
   setMergeItems: (items) => set({ mergeItems: items }),
   setMergePageOrder: (keys) => set({ mergePageOrder: keys }),
-  confirm: (opts) => new Promise<boolean>((resolve) => {
+  confirm: (opts) => new Promise<boolean | 'other'>((resolve) => {
+    // A question that replaces another answers it with no
+    useUIStore.getState().confirmDialog.resolve?.(false)
     set({
       confirmDialog: {
         open: true,
@@ -263,6 +270,7 @@ export const useUIStore = create<UIState>()((set) => ({
         confirmLabel: opts.confirmLabel || 'אישור',
         cancelLabel: opts.cancelLabel || 'ביטול',
         danger: opts.danger || false,
+        other: opts.other || '',
         resolve,
       }
     })
@@ -379,7 +387,10 @@ interface PDFState {
   isLoading: boolean
   loadingProgress: number
   isSaving: boolean
+  /** Changes the autosave has not put away yet */
   hasUnsavedChanges: boolean
+  /** Work that is kept in the app but is in no file yet */
+  unsaved: boolean
   recentFiles: Array<{ name: string; size: number; lastOpened: number; dataUrl?: string }>
 
   setPdfDoc: (doc: any, bytes: Uint8Array, name: string, pageCount: number) => void
@@ -417,21 +428,27 @@ export const usePDFStore = create<PDFState>()((set, get) => ({
   loadingProgress: 0,
   isSaving: false,
   hasUnsavedChanges: false,
+  unsaved: false,
   recentFiles: JSON.parse(localStorage.getItem('recentFiles') || '[]'),
 
   setPdfDoc: (doc, bytes, name, pageCount) => {
     const order = Array.from({ length: pageCount }, (_, i) => i)
     const infos: PageInfo[] = order.map(i => ({ index: i, width: 595, height: 842, rotation: 0, scale: 1 }))
-    set({ pdfDoc: doc, pdfBytes: bytes, fileName: name, pageCount, pageOrder: order, pageInfos: infos, pageLabels: new Array(pageCount).fill(null), currentPage: 0, hasUnsavedChanges: false })
+    // A watermark or numbering belongs to the document it was put on, and
+    // stays through that document's own rebuilds
+    if (name !== get().fileName) set({ watermark: null, pageNumbers: null })
+    // The same document again: a tool rebuilt it
+    const rebuilt = !!get().pdfDoc && name === get().fileName
+    set({ unsaved: rebuilt, pdfDoc: doc, pdfBytes: bytes, fileName: name, pageCount, pageOrder: order, pageInfos: infos, pageLabels: new Array(pageCount).fill(null), currentPage: 0, hasUnsavedChanges: false })
   },
-  clearPdf: () => set({ pdfDoc: null, pdfBytes: null, fileName: '', pageCount: 0, currentPage: 0, pageOrder: [], pageInfos: [], pageLabels: [], watermark: null, pageNumbers: null, hasUnsavedChanges: false }),
+  clearPdf: () => set({ pdfDoc: null, pdfBytes: null, fileName: '', pageCount: 0, currentPage: 0, pageOrder: [], pageInfos: [], pageLabels: [], watermark: null, pageNumbers: null, hasUnsavedChanges: false, unsaved: false }),
   setCurrentPage: (page) => set({ currentPage: Math.max(0, Math.min(page, get().pageCount - 1)) }),
   setZoom: (zoom) => set({ zoom: Math.max(0.25, Math.min(zoom, 5.0)) }),
   setViewMode: (mode) => set({ viewMode: mode }),
   setPageOrder: (order) => set({ pageOrder: order }),
   setPageLabels: (labels) => set({ pageLabels: labels }),
-  setWatermark: (w) => set({ watermark: w, hasUnsavedChanges: true }),
-  setPageNumbers: (p) => set({ pageNumbers: p, hasUnsavedChanges: true }),
+  setWatermark: (w) => set({ watermark: w, hasUnsavedChanges: true, unsaved: true }),
+  setPageNumbers: (p) => set({ pageNumbers: p, hasUnsavedChanges: true, unsaved: true }),
   setPageInfo: (index, info) => set((s) => {
     const infos = [...s.pageInfos]
     if (infos[index]) infos[index] = { ...infos[index], ...info }
@@ -439,7 +456,7 @@ export const usePDFStore = create<PDFState>()((set, get) => ({
   }),
   setIsLoading: (v, progress = 0) => set({ isLoading: v, loadingProgress: progress }),
   setIsSaving: (v) => set({ isSaving: v }),
-  setHasUnsavedChanges: (v) => set({ hasUnsavedChanges: v }),
+  setHasUnsavedChanges: (v) => set(v ? { hasUnsavedChanges: true, unsaved: true } : { hasUnsavedChanges: false }),
   addRecentFile: (name, size, dataUrl) => {
     const prev = get().recentFiles
     const updated = [
@@ -453,7 +470,7 @@ export const usePDFStore = create<PDFState>()((set, get) => ({
     const order = [...s.pageOrder]
     const [moved] = order.splice(fromIdx, 1)
     order.splice(toIdx, 0, moved)
-    return { pageOrder: order, hasUnsavedChanges: true }
+    return { pageOrder: order, hasUnsavedChanges: true, unsaved: true }
   }),
   rotatePage: (pageIndex, degrees) => set((s) => {
     const infos = [...s.pageInfos]
@@ -470,7 +487,7 @@ export const usePDFStore = create<PDFState>()((set, get) => ({
     // Rotate this page's annotations so they stay glued to the content.
     // For each 90° CW step in old view dims (w,h): (x,y) → (h - y, x)
     rotatePageAnnotations(pageIndex, steps, info.width, info.height)
-    return { pageInfos: infos, hasUnsavedChanges: true }
+    return { pageInfos: infos, hasUnsavedChanges: true, unsaved: true }
   }),
 }))
 
@@ -515,6 +532,8 @@ interface AnnotationsState {
   addAnnotation: (ann: Omit<Annotation, 'id' | 'createdAt'>) => string
   updateAnnotation: (id: string, changes: Partial<Annotation>) => void
   deleteAnnotation: (id: string) => void
+  /** The user's own delete: says so, and offers it back. */
+  removeAnnotation: (id: string) => void
   deleteAllOnPage: (pageIndex: number) => void
   /** Stacking: annotations paint in array order, so this is a reorder. */
   reorderAnnotation: (id: string, to: 'front' | 'back' | 'forward' | 'backward') => void
@@ -564,6 +583,20 @@ export const useAnnotationsStore = create<AnnotationsState>()(subscribeWithSelec
   deleteAnnotation: (id) => {
     set((s) => ({ annotations: s.annotations.filter(a => a.id !== id), selectedId: s.selectedId === id ? null : s.selectedId }))
     usePDFStore.getState().setHasUnsavedChanges(true)
+  },
+
+  removeAnnotation: (id) => {
+    const gone = get().annotations.find(a => a.id === id)
+    if (!gone) return
+    get().pushHistory()
+    get().deleteAnnotation(id)
+    useUIStore.getState().addToast('נמחק מהדף', 'info', () => {
+      const list = get().annotations
+      if (list.some(a => a.id === id)) return
+      get().pushHistory()
+      set({ annotations: [...list, gone] })
+      usePDFStore.getState().setHasUnsavedChanges(true)
+    })
   },
 
   reorderAnnotation: (id, to) => {

@@ -35,6 +35,14 @@ function nativeSide() {
       a.click()
       return name
     },
+    print_file(args) { window.__printed = args },
+    list_printers: () => window.__printers ?? [],
+    print_images(args) { window.__printed = args },
+    is_default_app: () => window.__isDefault ?? false,
+    choose_default_app() { window.__isDefault = true },
+    haptic() {},
+    catch_back({ on }) { window.__catchesBack = on },
+    set_system_bars() {},
     take_opened_file: () => null,
     check_update: () => window.__update ?? null,
     install_update({ progress }) { window.__TAURI_INTERNALS__.runCallback(progress.id, { index: 0, message: 0.4 }) },

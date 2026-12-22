@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 import { PDFDocument, PDFName } from 'pdf-lib'
 import { readFileSync } from 'fs'
 import { deflateSync } from 'zlib'
-import { makePdf, makeColoredPdf, makeDocx, upload, openToolWithPdf, confirmDownload, trackErrors, selectToolInPanel, openToolGroup } from './fixtures'
+import { makePdf, makeColoredPdf, makeDocx, upload, openToolWithPdf, confirmDownload, trackErrors, openToolGroup } from './fixtures'
 
 /** A 1x1 solid PNG of the given colour, built by hand. */
 function colorPng(r: number, g: number, b: number): Buffer {
@@ -34,6 +34,21 @@ function colorPng(r: number, g: number, b: number): Buffer {
 async function loadDownloaded(download: Awaited<ReturnType<typeof confirmDownload>>) {
   const path = await download.path()
   return PDFDocument.load(readFileSync(path!))
+}
+
+/** A document in the editor, with its toolbox open. */
+async function openToolbox(page: import('@playwright/test').Page) {
+  await page.goto('/#/editor', { waitUntil: 'networkidle' })
+  await page.waitForTimeout(500)
+  await upload(page, 'test.pdf', await makePdf(2), 'application/pdf')
+  await expect(page.locator('#page-0 canvas[data-drawn]')).toBeVisible()
+  const toolbox = page.getByRole('button', { name: 'כלי PDF', exact: true })
+  if (await toolbox.isVisible()) await toolbox.click()
+  else {
+    await page.getByRole('button', { name: 'עוד', exact: true }).click()
+    await page.getByRole('button', { name: 'ארגון דפים', exact: true }).click()
+  }
+  await page.waitForTimeout(600)
 }
 
 test.describe('PDF tools', () => {
@@ -152,7 +167,7 @@ test.describe('PDF tools', () => {
     await page.keyboard.type('REPLACED')
     await page.waitForTimeout(500)
 
-    await page.getByRole('button', { name: /^(יצוא כ\.\.\.|הורד)$/ }).first().click()
+    await page.getByRole('button', { name: /^(שמירה|הורד)$/ }).first().click()
     const download = await confirmDownload(page)
     const out = await PDFDocument.load(readFileSync((await download.path())!))
     // The replacement is drawn as artwork over the covered original
@@ -231,7 +246,7 @@ test.describe('PDF tools', () => {
     expect(last[1]).toBeLessThan(120)
   })
 
-  test('the panel tabs underline the tab that is actually active', async ({ page, isMobile }) => {
+  test('the panel tabs mark the tab that is actually active', async ({ page, isMobile }) => {
     test.skip(!!isMobile, 'the side panel is desktop chrome')
     await page.goto('/#/editor', { waitUntil: 'networkidle' })
     await page.waitForTimeout(500)
@@ -241,10 +256,10 @@ test.describe('PDF tools', () => {
     /** Horizontal centre of the active tab and of the underline. */
     const centres = () => page.evaluate(() => {
       const buttons = Array.from(document.querySelectorAll('button'))
-        .filter(b => ['תמונות ממוזערות', 'הערות'].includes((b.textContent || '').trim()))
+        .filter(b => ['דפים', 'הערות'].includes((b.textContent || '').trim()))
       const active = buttons.find(b => getComputedStyle(b).color === getComputedStyle(document.documentElement)
         .getPropertyValue('--color-accent').trim() || false)
-      const bar = buttons[0]?.parentElement?.querySelector('div') as HTMLElement
+      const bar = buttons[0]?.parentElement?.querySelector('.tile') as HTMLElement
       return {
         tabs: buttons.map(b => ({ text: (b.textContent || '').trim(), x: b.getBoundingClientRect().x + b.getBoundingClientRect().width / 2 })),
         bar: bar ? bar.getBoundingClientRect().x + bar.getBoundingClientRect().width / 2 : null,
@@ -252,10 +267,10 @@ test.describe('PDF tools', () => {
       }
     })
 
-    // Thumbnails is the default tab; the underline must sit under it. In RTL
-    // a physical `left` offset put it under the other tab entirely.
+    // Thumbnails is the default tab; the dark tile must be on it. In RTL
+    // a physical `left` offset once put the mark on the other tab entirely.
     const shown = await centres()
-    const thumbs = shown.tabs.find(t => t.text === 'תמונות ממוזערות')!
+    const thumbs = shown.tabs.find(t => t.text === 'דפים')!
     expect(Math.abs(shown.bar! - thumbs.x)).toBeLessThan(20)
 
     // ...and it follows when the other tab is picked
@@ -282,8 +297,9 @@ test.describe('PDF tools', () => {
     await expect(page.locator('[data-merge-page]')).toHaveCount(5)
 
     // The selection survives switching tools
-    await selectToolInPanel(page, /פיצול/)
-    await selectToolInPanel(page, /^מיזוג/)
+    await page.goto('/#/tools/split')
+    await expect(page.getByRole('heading', { name: 'פיצול' })).toBeVisible()
+    await page.goto('/#/tools/merge')
     await page.waitForTimeout(2000)
     await expect(page.locator('[data-merge-page]')).toHaveCount(5)
 
@@ -335,7 +351,7 @@ test.describe('PDF tools', () => {
     await expect(page.locator('[data-merge-page]')).toHaveCount(4)
 
     // Put the next file's pages after page 1 rather than at the end
-    await page.getByRole('button', { name: 'אחרי עמוד' }).click()
+    await page.getByRole('button', { name: 'אחרי', exact: true }).click()
     await page.getByLabel('אחרי עמוד').fill('1')
     await page.locator('input[type="file"][accept=".pdf"]').last().setInputFiles([
       { name: 'extra.pdf', mimeType: 'application/pdf', buffer: await makePdf(2) },
@@ -398,7 +414,7 @@ test.describe('PDF tools', () => {
   })
 
   test('the tool list is grouped, with conversions together', async ({ page }) => {
-    await openToolWithPdf(page, 'organize', 2)
+    await openToolbox(page)
 
     // All three headings are on offer without opening anything
     for (const heading of ['עמודים', 'המרות', 'המסמך']) {
@@ -407,7 +423,7 @@ test.describe('PDF tools', () => {
 
     await openToolGroup(page, 'המרות')
     // Every converter sits under "המרות", including the flipbook
-    for (const tool of ['PDF לתמונה', 'תמונה ל-PDF', 'PDF לוורד', 'וורד ל-PDF', 'PDF לאקסל', 'פליפבוק ל-PDF']) {
+    for (const tool of ['PDF לתמונה', 'תמונה ל-PDF', 'PDF ל-Word', 'Word ל-PDF', 'PDF ל-Excel', 'פליפבוק ל-PDF']) {
       await expect(page.getByRole('button', { name: new RegExp(`^${tool}$`) }).first()).toBeVisible()
     }
     // …and a tool from another category is still put away
@@ -474,7 +490,7 @@ test.describe('PDF tools', () => {
   })
 
   test('every category starts closed and opens on demand', async ({ page }) => {
-    await openToolWithPdf(page, 'organize', 2)
+    await openToolbox(page)
 
     const heading = page.getByRole('button', { name: /^המסמך/ }).first()
     await expect(heading).toBeVisible()
@@ -497,8 +513,9 @@ test.describe('PDF tools', () => {
     await page.goto('/#/tools/organize', { waitUntil: 'networkidle' })
     await page.waitForTimeout(700)
     // No document yet: the chosen tool must still be identifiable
-    await expect(page.getByText('סובב, סדר, מחק ושכפל דפים').first()).toBeVisible()
-    await expect(page.getByText(/בחר קובץ כדי להשתמש ב/)).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'ארגון דפים' })).toBeVisible()
+    await expect(page.getByText('סידור, סיבוב ומחיקה').first()).toBeVisible()
+    await expect(page.getByRole('button', { name: /בחירת קובץ/ })).toBeVisible()
   })
 
   test('watermark: live layer applies once and bakes into every page', async ({ page }) => {
@@ -558,7 +575,7 @@ test.describe('PDF tools', () => {
     for (const tool of ['organize', 'watermark', 'reverse', 'page-numbers', 'compress']) {
       await openToolWithPdf(page, tool, 2)
       await expect(
-        page.getByRole('button', { name: /הורד PDF/ }),
+        page.getByRole('button', { name: tool === 'compress' ? 'דחוס והורד' : /הורד PDF/ }),
         `tool "${tool}" should offer a download`,
       ).toBeVisible()
     }
@@ -573,25 +590,19 @@ test.describe('the tool listings agree', () => {
         .find(e => e.textContent?.trim() === h && e.children.length === 0)
       const group = label?.parentElement
       return Array.from(group?.querySelectorAll('button') || [])
-        .map(b => b.querySelector('span:nth-of-type(2)')?.textContent?.trim() || b.textContent?.trim())
+        .map(b => b.querySelector('b')?.textContent?.trim() || b.textContent?.trim())
     }, heading)
   }
 
-  const CONVERTERS = ['PDF לתמונה', 'תמונה ל-PDF', 'PDF לוורד', 'וורד ל-PDF', 'PDF לאקסל', 'פליפבוק ל-PDF']
+  const CONVERTERS = ['PDF לתמונה', 'תמונה ל-PDF', 'PDF ל-Word', 'Word ל-PDF', 'PDF ל-Excel', 'פליפבוק ל-PDF']
 
-  test('the home page groups its tools the same way the toolbox does', async ({ page }) => {
+  test('the home page offers favourite tools, and the way to all of them', async ({ page }) => {
     await page.goto('/#/', { waitUntil: 'networkidle' })
-    await page.waitForTimeout(600)
-
-    for (const heading of ['עמודים', 'המרות', 'המסמך']) {
-      await expect(page.getByText(heading, { exact: true }).first()).toBeVisible()
+    for (const tool of ['מיזוג PDF', 'הסרת הגנה', 'ארגון דפים']) {
+      await expect(page.getByRole('button', { name: new RegExp(`^${tool}`) }).first()).toBeVisible()
     }
-
-    const inConvert = await underHeading(page, 'המרות')
-    for (const tool of CONVERTERS) expect(inConvert).toContain(tool)
-    // …and nothing that is not a conversion has wandered in
-    expect(inConvert).not.toContain('ארגון דפים')
-    expect(inConvert).not.toContain('הסרת הגנה')
+    await page.getByRole('button', { name: 'כל הכלים' }).first().click()
+    await expect(page.getByRole('heading', { name: 'כל הכלים' })).toBeVisible()
   })
 
   test('the quick-tools hub groups its tools too', async ({ page }) => {

@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
@@ -19,7 +20,12 @@ import android.print.PrintDocumentInfo
 import android.print.PrintManager
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.provider.Settings
+import android.view.HapticFeedbackConstants
 import android.webkit.MimeTypeMap
+import android.webkit.WebView
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
 import app.tauri.PermissionState
@@ -41,12 +47,31 @@ class PathArgs {
 }
 
 @InvokeArg
+class PrintArgs {
+  lateinit var path: String
+  var color: Boolean = true
+  var duplex: Boolean = false
+  var landscape: Boolean = false
+}
+
+@InvokeArg
+class BackArgs {
+  var on: Boolean = false
+}
+
+@InvokeArg
 class BarsArgs {
   lateinit var color: String
   var dark: Boolean = false
 }
 
 private const val STORAGE = "storage"
+
+/** Opened only to be asked which app should open PDF files. */
+private const val SAMPLE = "choose-pdf-app"
+private const val EMPTY_PDF = "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n" +
+  "2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]>>endobj\n" +
+  "trailer<</Root 1 0 R>>\n%%EOF\n"
 
 /** The Android half of `files.rs` and `updates.rs`. */
 @TauriPlugin(permissions = [Permission(strings = [Manifest.permission.WRITE_EXTERNAL_STORAGE], alias = STORAGE)])
@@ -70,7 +95,7 @@ class HostPlugin(private val activity: Activity) : Plugin(activity) {
     @Suppress("DEPRECATION")
     Intent.ACTION_SEND -> intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
     else -> null
-  }?.takeIf { it.scheme == "content" }
+  }?.takeIf { it.scheme == "content" && it.lastPathSegment != "$SAMPLE.pdf" }
 
   /** Run off the main thread, reporting any failure. */
   private fun background(invoke: Invoke, work: () -> JSObject) {
@@ -209,14 +234,86 @@ class HostPlugin(private val activity: Activity) : Plugin(activity) {
 
   @Command
   fun print(invoke: Invoke) {
-    val file = File(invoke.parseArgs(PathArgs::class.java).path)
+    val args = invoke.parseArgs(PrintArgs::class.java)
+    val file = File(args.path)
     activity.runOnUiThread {
       try {
+        // What the printer cannot do, the system's screen changes back
+        val a4 = PrintAttributes.MediaSize.ISO_A4
+        val setup = PrintAttributes.Builder()
+          .setMediaSize(if (args.landscape) a4.asLandscape() else a4)
+          .setColorMode(if (args.color) PrintAttributes.COLOR_MODE_COLOR else PrintAttributes.COLOR_MODE_MONOCHROME)
+          .setDuplexMode(
+            if (!args.duplex) PrintAttributes.DUPLEX_MODE_NONE
+            else if (args.landscape) PrintAttributes.DUPLEX_MODE_SHORT_EDGE
+            else PrintAttributes.DUPLEX_MODE_LONG_EDGE
+          )
+          .build()
         val manager = activity.getSystemService(Context.PRINT_SERVICE) as PrintManager
-        manager.print(file.name, PdfPrintAdapter(file), null)
+        manager.print(file.name, PdfPrintAdapter(file), setup)
         invoke.resolve(JSObject())
       } catch (e: Exception) {
         invoke.reject(e.toString())
+      }
+    }
+  }
+
+  private lateinit var page: WebView
+
+  override fun load(webView: WebView) {
+    super.load(webView)
+    page = webView
+  }
+
+  private val back = object : OnBackPressedCallback(true) {
+    override fun handleOnBackPressed() = page.evaluateJavascript("window.dispatchEvent(new Event('systemback'))", null)
+  }
+
+  /** While a sheet is open, the back button closes it instead of leaving the screen. */
+  @Command
+  fun catchBack(invoke: Invoke) {
+    val on = invoke.parseArgs(BackArgs::class.java).on
+    activity.runOnUiThread {
+      back.remove()
+      // Added last, it is asked first
+      if (on) (activity as ComponentActivity).onBackPressedDispatcher.addCallback(back)
+      invoke.resolve(JSObject())
+    }
+  }
+
+  @Command
+  fun haptic(invoke: Invoke) {
+    activity.runOnUiThread {
+      activity.window.decorView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+      invoke.resolve(JSObject())
+    }
+  }
+
+  private fun viewPdf(uri: Uri) = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/pdf")
+
+  /** The app that opens PDF files; the system itself when it would ask. */
+  private fun opensPdf(): String? = activity.packageManager
+    .resolveActivity(viewPdf(Uri.parse("content://$SAMPLE/a.pdf")), PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
+
+  @Command
+  fun isDefaultApp(invoke: Invoke) =
+    invoke.resolve(JSObject().apply { put("mine", opensPdf() == activity.packageName) })
+
+  /**
+   * Android has no list of PDF apps to choose from. While none is chosen,
+   * opening a file is what asks; when another app was, its own settings are
+   * the only place to undo that.
+   */
+  @Command
+  fun chooseDefaultApp(invoke: Invoke) {
+    val current = opensPdf()
+    val asks = current == null || current == "android" || current.contains("resolver")
+    show(invoke) {
+      if (!asks) Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$current"))
+      else {
+        val sample = File(activity.cacheDir, "$SAMPLE.pdf")
+        sample.writeBytes(EMPTY_PDF.toByteArray())
+        viewPdf(shareable(sample)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
       }
     }
   }

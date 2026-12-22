@@ -6,7 +6,7 @@ import { startPointerDrag } from '../../utils/pointerDrag'
 interface Props { annotation: StampAnnotation; zoom: number }
 
 export const StampOverlay: React.FC<Props> = ({ annotation, zoom }) => {
-  const { updateAnnotation, deleteAnnotation, selectAnnotation, selectedId, pushHistory } = useAnnotationsStore()
+  const { updateAnnotation, removeAnnotation, selectAnnotation, selectedId, pushHistory } = useAnnotationsStore()
   const { activeTool } = useUIStore()
   const isSelected = selectedId === annotation.id
 
@@ -63,7 +63,7 @@ export const StampOverlay: React.FC<Props> = ({ annotation, zoom }) => {
       </span>
       {isSelected && (
         <button
-          onPointerDown={e => { e.stopPropagation(); deleteAnnotation(annotation.id) }}
+          onPointerDown={e => { e.stopPropagation(); removeAnnotation(annotation.id) }}
           style={{
             position: 'absolute', top: -14, right: -14, width: 28, height: 28,
             background: 'var(--color-danger)', color: 'white', border: '2px solid var(--color-surface)',

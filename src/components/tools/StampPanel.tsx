@@ -18,12 +18,12 @@ export const StampPanel: React.FC = () => {
       {/* Language toggle */}
       <div style={{ display: 'flex', gap: 4 }}>
         <button className="btn btn-secondary" style={{ flex: 1, justifyContent: 'center', fontSize: 12,
-          background: stampIsHebrew ? 'rgba(37,99,235,0.12)' : undefined,
+          background: stampIsHebrew ? 'var(--mint)' : undefined,
           color: stampIsHebrew ? 'var(--color-accent)' : undefined,
           borderColor: stampIsHebrew ? 'var(--color-accent)' : undefined }}
           onClick={() => setStampIsHebrew(true)}>עברית</button>
         <button className="btn btn-secondary" style={{ flex: 1, justifyContent: 'center', fontSize: 12,
-          background: !stampIsHebrew ? 'rgba(37,99,235,0.12)' : undefined,
+          background: !stampIsHebrew ? 'var(--mint)' : undefined,
           color: !stampIsHebrew ? 'var(--color-accent)' : undefined,
           borderColor: !stampIsHebrew ? 'var(--color-accent)' : undefined }}
           onClick={() => setStampIsHebrew(false)}>English</button>
@@ -38,7 +38,7 @@ export const StampPanel: React.FC = () => {
               style={{ justifyContent: 'center', fontSize: 13, fontWeight: 700,
                 borderColor: stampText === stamp ? 'var(--color-accent)' : undefined,
                 color: stampText === stamp ? 'var(--color-accent)' : stampColor,
-                background: stampText === stamp ? 'rgba(37,99,235,0.08)' : undefined }}
+                background: stampText === stamp ? 'var(--mint)' : undefined }}
               onClick={() => setStampText(stamp)}>
               {stamp}
             </button>

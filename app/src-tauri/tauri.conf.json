@@ -44,7 +44,7 @@
       }
     ],
     "windows": {
-      "nsis": { "installMode": "currentUser", "languages": ["Hebrew", "English"] }
+      "nsis": { "installMode": "currentUser", "languages": ["Hebrew", "English"], "installerHooks": "installer.nsh" }
     }
   }
 }

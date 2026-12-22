@@ -4,7 +4,7 @@ import { usePDFStore, useUIStore } from '../../../store'
 import { downloadBlob } from '../../../utils/pdfExport'
 import { useEditedBytes } from '../../../hooks/usePageOps'
 import { askFileName } from '../../ui/PromptDialog'
-import { Spinner, EmptyHint, InfoBar, PrimaryButton, parseRanges } from '../toolsShared'
+import { EmptyHint, InfoBar, PrimaryButton, ToolSide, parseRanges } from '../toolsShared'
 
 export const ExtractPanel: React.FC = () => {
   const { pdfDoc, pageCount, fileName } = usePDFStore()
@@ -32,7 +32,7 @@ export const ExtractPanel: React.FC = () => {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <ToolSide>
       <InfoBar text={`הזן אילו דפים לחלץ (1 עד ${pageCount}). לדוגמה: 1-3, 5, 8`} />
       <div>
         <label className="label">טווח דפים</label>
@@ -43,9 +43,9 @@ export const ExtractPanel: React.FC = () => {
           style={{ width: '100%', textAlign: 'center', direction: 'ltr' }}
         />
       </div>
-      <PrimaryButton onClick={extract} disabled={busy || !range.trim()}>
-        {busy ? <><Spinner /> מחלץ…</> : 'חלץ דפים לקובץ חדש'}
+      <PrimaryButton onClick={extract} busy={busy} disabled={busy || !range.trim()}>
+        {busy ? 'מחלץ…' : 'חלץ דפים לקובץ חדש'}
       </PrimaryButton>
-    </div>
+    </ToolSide>
   )
 }

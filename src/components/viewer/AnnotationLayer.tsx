@@ -380,7 +380,7 @@ const HighlightMark: React.FC<{
       )}
       {isSelected && (
         <button
-          onPointerDown={e => { e.stopPropagation(); deleteAnnotation(id) }}
+          onPointerDown={e => { e.stopPropagation(); useAnnotationsStore.getState().removeAnnotation(id) }}
           style={{
             position: 'absolute', top: -14, right: -14, width: 28, height: 28,
             background: 'var(--color-danger)', color: 'white', border: '2px solid white',

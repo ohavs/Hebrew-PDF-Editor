@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react'
+import { Icon, type IconName } from '../../ui/Icon'
 import { usePDFStore, useUIStore } from '../../store'
 import { usePDF } from '../../hooks/usePDF'
 import { usePageOps } from '../../hooks/usePageOps'
@@ -126,7 +127,7 @@ export const ThumbnailPanel: React.FC = () => {
                 position: 'relative', cursor: 'pointer', padding: 6, borderRadius: 8, marginBottom: 6,
                 border: `2px solid ${isCurrent ? 'var(--color-accent)'
                   : reorder.targetIdx === orderIdx && reorder.dragIdx !== null ? '#22c55e' : 'transparent'}`,
-                background: isCurrent ? 'rgba(37,99,235,0.06)' : undefined,
+                background: isCurrent ? 'var(--mint)' : undefined,
                 transform: isDragging
                   ? `translate(${reorder.delta.x}px, ${reorder.delta.y}px) scale(1.03)`
                   : `translate(${shift.x}px, ${shift.y}px)`,
@@ -217,11 +218,11 @@ const PageMenu: React.FC<{
   onAddBlank: () => void
   onDelete: () => void
 }> = ({ menu, onRotate, onDuplicate, onAddBlank, onDelete }) => {
-  const items: Array<{ label: string; icon: string; onClick: () => void; danger?: boolean }> = [
-    { label: 'סובב 90°', icon: '⟳', onClick: onRotate },
-    { label: 'שכפל עמוד', icon: '⧉', onClick: onDuplicate },
-    { label: 'הוסף דף ריק אחרי', icon: '＋', onClick: onAddBlank },
-    { label: 'מחק עמוד', icon: '🗑', onClick: onDelete, danger: true },
+  const items: Array<{ label: string; icon: IconName; onClick: () => void; danger?: boolean }> = [
+    { label: 'סובב 90°', icon: 'rotate', onClick: onRotate },
+    { label: 'שכפל עמוד', icon: 'copy', onClick: onDuplicate },
+    { label: 'הוסף דף ריק אחרי', icon: 'plus', onClick: onAddBlank },
+    { label: 'מחק עמוד', icon: 'trash', onClick: onDelete, danger: true },
   ]
 
   // Keep the menu on screen when the click lands near an edge
@@ -258,7 +259,7 @@ const PageMenu: React.FC<{
           onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.background = 'var(--color-surface-2)' }}
           onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.background = 'transparent' }}
         >
-          <span aria-hidden style={{ width: 16, textAlign: 'center' }}>{item.icon}</span>
+          <Icon name={item.icon} size={18} />
           {item.label}
         </button>
       ))}

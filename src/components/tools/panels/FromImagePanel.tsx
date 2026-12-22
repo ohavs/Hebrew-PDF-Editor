@@ -3,7 +3,7 @@ import { PDFDocument } from 'pdf-lib'
 import { usePDFStore, useUIStore } from '../../../store'
 import { usePDF } from '../../../hooks/usePDF'
 import { downloadBlob } from '../../../utils/pdfExport'
-import { InfoBar, FilePicker, FileRow, PrimaryButton, GhostButton, Spinner } from '../toolsShared'
+import { InfoBar, FilePicker, FileRow, PrimaryButton, ToolSide, GhostButton } from '../toolsShared'
 
 export const FromImagePanel: React.FC = () => {
   const { pdfDoc } = usePDFStore()
@@ -33,7 +33,7 @@ export const FromImagePanel: React.FC = () => {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <div className="panel">
       <InfoBar text="בחר תמונות (PNG / JPG) — כל תמונה תהפוך לדף ב-PDF." />
       <FilePicker accept="image/png,image/jpeg" multiple label="בחר תמונות" onPick={fs => setFiles(prev => [...prev, ...fs])} />
       {files.length > 0 && (
@@ -43,16 +43,16 @@ export const FromImagePanel: React.FC = () => {
           ))}
         </div>
       )}
-      <div style={{ display: 'flex', gap: 10 }}>
-        <PrimaryButton onClick={() => build('new')} disabled={busy || !files.length}>
-          {busy ? <><Spinner /> יוצר…</> : 'צור PDF חדש'}
+      <ToolSide>
+        <PrimaryButton onClick={() => build('new')} busy={busy} disabled={busy || !files.length}>
+          {busy ? 'יוצר…' : 'צור PDF חדש'}
         </PrimaryButton>
         {pdfDoc && (
           <GhostButton onClick={() => build('append')} disabled={busy || !files.length}>
             הוסף למסמך הנוכחי
           </GhostButton>
         )}
-      </div>
+      </ToolSide>
     </div>
   )
 }

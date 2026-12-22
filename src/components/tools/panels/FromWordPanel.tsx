@@ -6,7 +6,7 @@ import { usePDF } from '../../../hooks/usePDF'
 import { downloadBlob } from '../../../utils/pdfExport'
 import { askFileName } from '../../ui/PromptDialog'
 import { parseDocx, renderParagraphsToPages, layoutParagraphsToBoxes } from '../../../utils/wordConvert'
-import { Spinner, InfoBar, FilePicker, FileRow, PrimaryButton, GhostButton } from '../toolsShared'
+import { InfoBar, FilePicker, FileRow, PrimaryButton, ToolSide, GhostButton } from '../toolsShared'
 
 /** Both conversion paths fail the same way — say which way in Hebrew. */
 function conversionError(e: any): string {
@@ -44,7 +44,7 @@ export const FromWordPanel: React.FC = () => {
       for (let i = 0; i < pageCount; i++) doc.addPage([595, 842])
       const saved = await doc.save()
       const name = file.name.replace(/\.docx?$/i, '') + '.pdf'
-      const loaded = await loadPDF(saved.buffer as ArrayBuffer, { name })
+      const loaded = await loadPDF(saved.buffer as ArrayBuffer, { name, made: true })
       if (!loaded) return
 
       const { addAnnotation } = useAnnotationsStore.getState()
@@ -108,18 +108,18 @@ export const FromWordPanel: React.FC = () => {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <div className="panel">
       <InfoBar text="״פתח לעריכה״ הופך כל פסקה לטקסט חי בעורך — אפשר לערוך מילים, להזיז ולעצב, ממש כמו בוורד. ״הורד PDF״ מייצר קובץ סופי בפריסה קבועה." />
       <FilePicker accept=".docx" label="בחר קובץ Word" onPick={fs => setFile(fs[0] || null)} />
       {file && <FileRow name={file.name} size={file.size} onRemove={() => setFile(null)} />}
-      <div style={{ display: 'flex', gap: 10 }}>
-        <PrimaryButton onClick={convertToEditable} disabled={busy || !file}>
-          {busy ? <><Spinner /> ממיר…</> : 'המר ופתח לעריכה'}
+      <ToolSide>
+        <PrimaryButton onClick={convertToEditable} busy={busy} disabled={busy || !file}>
+          {busy ? 'ממיר…' : 'המר ופתח לעריכה'}
         </PrimaryButton>
         <GhostButton onClick={convertToDownload} disabled={busy || !file}>
           הורד PDF
         </GhostButton>
-      </div>
+      </ToolSide>
     </div>
   )
 }

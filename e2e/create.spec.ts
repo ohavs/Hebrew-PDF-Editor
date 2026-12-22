@@ -36,7 +36,7 @@ async function dropImageOnPage(page: import('@playwright/test').Page, dataUrl: s
  * opens on request — deliberately, so picking a tool does not cover the page.
  */
 async function closePropertiesPanel(page: import('@playwright/test').Page) {
-  const grip = page.locator('.mobile-props-grip')
+  const grip = page.locator('.grab')
   if (await grip.count() && await grip.isVisible()) {
     await grip.click()
     await page.waitForTimeout(500)
@@ -61,7 +61,7 @@ test.describe('PDF authoring', () => {
     await expect(page.locator('#page-2')).toBeVisible()
 
     // ...and the result is a genuine PDF with the pages that were asked for
-    await page.getByRole('button', { name: /^(יצוא כ\.\.\.|הורד)$/ }).first().click()
+    await page.getByRole('button', { name: /^(שמירה|הורד)$/ }).first().click()
     const download = await confirmDownload(page)
     const doc = await PDFDocument.load(readFileSync((await download.path())!))
     expect(doc.getPageCount()).toBe(3)
@@ -90,7 +90,7 @@ test.describe('PDF authoring', () => {
     expect(after.x).not.toBeCloseTo(before.x, 0)
 
     // ...and it is really in the exported PDF, as an image XObject
-    await page.getByRole('button', { name: /^(יצוא כ\.\.\.|הורד)$/ }).first().click()
+    await page.getByRole('button', { name: /^(שמירה|הורד)$/ }).first().click()
     const download = await confirmDownload(page)
     const out = await PDFDocument.load(readFileSync((await download.path())!))
     const xobjects = out.getPage(0).node.Resources()?.lookup(PDFName.of('XObject')) as any
@@ -158,7 +158,7 @@ test.describe('PDF authoring', () => {
     // ...and the document still exports cleanly with the text baked in.
     // The drawer covers the header on a phone, so put it away first.
     await closePropertiesPanel(page)
-    await page.getByRole('button', { name: /^(יצוא כ\.\.\.|הורד)$/ }).first().click()
+    await page.getByRole('button', { name: /^(שמירה|הורד)$/ }).first().click()
     const download = await confirmDownload(page)
     const out = await PDFDocument.load(readFileSync((await download.path())!))
     const xobjects = out.getPage(0).node.Resources()?.lookup(PDFName.of('XObject')) as any
@@ -172,14 +172,14 @@ test.describe('PDF authoring', () => {
     await dropImageOnPage(page, RED_SQUARE_PNG)
     await expect(page.locator('[data-image-object]')).toHaveCount(1)
 
-    await page.getByRole('button', { name: '＋ הוסף עמוד' }).click()
+    await page.getByRole('button', { name: 'הוסף עמוד', exact: true }).click()
     await page.waitForTimeout(3500)
 
     // Two pages now — and the picture is still a live object, not baked flat
     await expect(page.locator('#page-1')).toBeVisible()
     await expect(page.locator('[data-image-object]')).toHaveCount(1)
 
-    await page.getByRole('button', { name: /^(יצוא כ\.\.\.|הורד)$/ }).first().click()
+    await page.getByRole('button', { name: /^(שמירה|הורד)$/ }).first().click()
     const download = await confirmDownload(page)
     const out = await PDFDocument.load(readFileSync((await download.path())!))
     expect(out.getPageCount()).toBe(2)

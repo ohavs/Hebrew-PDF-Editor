@@ -8,7 +8,7 @@ interface Props { annotation: SignatureAnnotation; zoom: number }
 const IS_COARSE = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches
 
 export const SignatureOverlay: React.FC<Props> = ({ annotation, zoom }) => {
-  const { updateAnnotation, deleteAnnotation, selectAnnotation, selectedId, pushHistory } = useAnnotationsStore()
+  const { updateAnnotation, removeAnnotation, selectAnnotation, selectedId, pushHistory } = useAnnotationsStore()
   const { activeTool } = useUIStore()
   const isSelected = selectedId === annotation.id
 
@@ -94,7 +94,7 @@ export const SignatureOverlay: React.FC<Props> = ({ annotation, zoom }) => {
             }} />
           </div>
           <button
-            onPointerDown={e => { e.stopPropagation(); deleteAnnotation(annotation.id) }}
+            onPointerDown={e => { e.stopPropagation(); removeAnnotation(annotation.id) }}
             style={{
               position: 'absolute', top: -14, right: -14, width: 28, height: 28,
               background: 'var(--color-danger)', color: 'white', border: '2px solid var(--color-surface)',

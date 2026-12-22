@@ -56,17 +56,18 @@ adb shell dumpsys package com.google.android.webview | grep -m1 versionName
 adb logcat -c
 
 adb shell monkey -p "$app" -c android.intent.category.LAUNCHER 1 >/dev/null
-see 'צור PDF חדש' 40
+see 'מה פותחים היום' 40
 see 'עדכון לגרסה 99.0.0'
 shot 1-home
 echo "home page, and it knows about an update"
 
-tap '[^"]*צור PDF חדש'
+tap 'קבצים'
+tap 'מסמך חדש'
 see 'מספר עמודים'
 adb shell input swipe 500 1600 500 500 # the button may be below the fold
 sleep 1
 tap '[^"]*צור מסמך[^"]*'
-see 'עמ׳ 1/'
+see '1 מתוך 1'
 shot 2-editor
 tap 'הורד'
 see 'שם הקובץ להורדה'
@@ -78,6 +79,16 @@ id=$(grep -oE '_id=[0-9]+' <<<"$saved" | head -1 | cut -d= -f2)
 [ -n "$id" ] || fail "nothing was saved to Downloads"
 echo "saved to Downloads"
 
+tap 'עוד'
+see 'שתף'
+shot 2b-more
+adb shell input keyevent BACK
+sleep 2
+see '1 מתוך 1'
+grep -q '"שתף"' android-ui.xml && fail "the back button did not close the sheet"
+echo "back closes a sheet and stays in the document"
+
+tap 'עוד'
 tap 'שתף'
 see 'שם הקובץ להורדה'
 tap 'הורד'
@@ -86,12 +97,18 @@ shot 3-share
 adb shell input keyevent BACK
 echo "share screen"
 
+tap 'עוד'
 tap 'הדפס'
+see 'דף נייר אחד'
+sleep 2
+shot 3b-printing
+tap 'המשך לבחירת מדפסת'
 see 'package="com.android.printspooler"' 30
 sleep 4
 shot 4-print
 adb shell input keyevent BACK
-see 'עמ׳ 1/'
+tap 'חזור'
+see '1 מתוך 1'
 echo "print screen"
 
 # Several cold starts, each still there a moment later: one launch once vanished
@@ -99,16 +116,23 @@ for n in $(seq 8); do
   adb shell am force-stop "$app"
   adb shell am start -a android.intent.action.VIEW -t application/pdf \
     -d "content://media/external/downloads/$id" -n "$app/.MainActivity"
-  see 'עמ׳ 1/' 40
+  see '1 מתוך 1' 40
   sleep 3
-  see 'עמ׳ 1/' 5
+  see '1 מתוך 1' 5
   echo "cold start $n"
 done
 why_it_ended
 shot 5-opened
 echo "opened a file from outside"
 
+tap 'עוד'
 tap 'דף הבית'
+tap 'הגדרות'
+see 'פתיחת קובצי PDF כאן'
+sleep 2
+shot 5b-settings
+echo "opens PDF files by default: $(grep -oE 'זו אפליקציית ברירת המחדל|פותחים קובץ, בוחרים[^"]*' android-ui.xml | head -1)"
+tap 'בית'
 adb shell appops set "$app" REQUEST_INSTALL_PACKAGES allow
 before=$(updated)
 tap 'עדכון לגרסה 99.0.0'
