@@ -26,11 +26,11 @@ export const OrganizePanel: React.FC = () => {
     <div className="panel">
       <InfoBar text={`${pageCount} דפים. גרור מהידית לשינוי סדר, או השתמש בכפתורי השורה.`} />
       <div className="row" style={{ flexWrap: 'wrap' }}>
-        <button className="pill grow" disabled={busy}
+        <button className="pill" style={{ flex: '1 0 auto' }} disabled={busy}
           onClick={run(rotateAllPages)}><Icon name="rotate" />סובב הכל</button>
-        <button className="pill grow" disabled={busy}
+        <button className="pill" style={{ flex: '1 0 auto' }} disabled={busy}
           onClick={run(() => addBlankAfter(displayPos, info ? [info.width, info.height] : undefined))}><Icon name="plus" />דף ריק</button>
-        <button className="pill grow" disabled={busy} title="אחרי הדף הנוכחי"
+        <button className="pill" style={{ flex: '1 0 auto' }} disabled={busy} title="אחרי הדף הנוכחי"
           onClick={() => other.current?.click()}><Icon name="open" />דפים מקובץ אחר</button>
         <input ref={other} type="file" accept=".pdf,application/pdf" hidden aria-label="קובץ להוספה"
           onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) run(() => addFromFile(file, displayPos))() }} />

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { makePdf, upload } from './fixtures'
+import { makePdf, upload, openToolWithPdf } from './fixtures'
 
 async function openEditor(page: import('@playwright/test').Page) {
   await page.goto('/#/editor', { waitUntil: 'networkidle' })
@@ -132,6 +132,25 @@ test.describe('mobile interaction', () => {
       await page.waitForTimeout(500)
       expect(await wide()).toEqual([])
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
+    }
+  })
+
+  test('with a document open, no button of a tool is too narrow for its words', async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'a narrow screen')
+    await page.setViewportSize({ width: 360, height: 740 })
+    await openToolWithPdf(page, 'organize', 3)
+    const cut = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.view button')].filter(b => {
+      const box = b.getBoundingClientRect(), words = document.createRange()
+      words.selectNodeContents(b)
+      const inside = words.getBoundingClientRect()
+      // Names of files end in three dots
+      return box.width > 0 && b.innerText.trim() && !b.querySelector('.el') && (inside.left < box.left - 1 || inside.right > box.right + 1 || inside.left < -1 || inside.right > 361)
+    }).map(b => `${location.hash} ${b.innerText}`))
+    for (const tool of ['organize', 'merge', 'split', 'extract', 'reverse', 'page-numbers', 'to-image', 'to-word', 'to-excel', 'protect', 'compress', 'watermark', 'compare', 'marks']) {
+      await page.evaluate(to => { location.hash = to }, `#/tools/${tool}`)
+      await expect(page.locator('.view')).toHaveCount(1)
+      await page.waitForTimeout(400)
+      expect(await cut()).toEqual([])
     }
   })
 })
