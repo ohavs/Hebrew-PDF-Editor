@@ -4,8 +4,10 @@
 use std::collections::VecDeque;
 use std::collections::HashMap;
 use std::fs;
-use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::io::{Read, Seek, SeekFrom, Write};
+#[cfg(desktop)]
+use std::path::Path;
+use std::path::PathBuf;
 use std::sync::Mutex;
 
 use base64::prelude::{Engine as _, BASE64_STANDARD};
@@ -13,6 +15,7 @@ use serde::Serialize;
 use tauri::http::{header, Request, Response, StatusCode};
 use tauri::{AppHandle, Manager, State, UriSchemeContext, UriSchemeResponder, Wry};
 
+use crate::device::Listed;
 use crate::{blocking, Failure, Outcome};
 
 /// Files the interface may refer to, by a name it cannot make up.
@@ -22,6 +25,8 @@ pub struct Files {
     /// What the app was asked to open, until the interface comes for it.
     #[cfg(desktop)]
     waiting: Mutex<VecDeque<PathBuf>>,
+    /// The PDF files of the device. Unlike the others, these may be read again.
+    pub listed: Mutex<Listed>,
 }
 
 impl Files {
@@ -169,13 +174,26 @@ pub fn open_another(app: &AppHandle, args: Vec<String>, folder: String) {
     }
 }
 
-/// `opened://localhost/<id>` → the file's bytes, once.
+/// `<id>` → the whole file, `<id>/<from>/<to>` → a part of it.
+fn read_asked(files: &Files, asked: &str) -> Outcome<Vec<u8>> {
+    let mut asked = asked.trim_matches('/').split('/');
+    let id = asked.next().unwrap_or_default();
+    let listed = files.listed.lock().unwrap().get(id);
+    let path = listed.unwrap_or_else(|| files.remove(id))?;
+    let (Some(from), Some(to)) = (asked.next(), asked.next()) else { return Ok(fs::read(path)?) };
+    let (from, to): (u64, u64) = (from.parse()?, to.parse()?);
+    let mut file = fs::File::open(path)?;
+    file.seek(SeekFrom::Start(from))?;
+    let mut bytes = Vec::new();
+    file.take(to.saturating_sub(from)).read_to_end(&mut bytes)?;
+    Ok(bytes)
+}
+
+/// `opened://localhost/<id>` → the file's bytes. Once, unless it is one of the device's.
 pub fn serve_opened(ctx: UriSchemeContext<'_, Wry>, request: Request<Vec<u8>>, responder: UriSchemeResponder) {
     let app = ctx.app_handle().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let id = request.uri().path().trim_matches('/');
-        let bytes = app.state::<Files>().remove(id).and_then(|path| Ok(fs::read(path)?));
-        let (status, body) = match bytes {
+        let (status, body) = match read_asked(&app.state::<Files>(), request.uri().path()) {
             Ok(bytes) => (StatusCode::OK, bytes),
             Err(e) => (StatusCode::NOT_FOUND, e.0.into_bytes()),
         };
@@ -297,6 +315,21 @@ mod tests {
         assert_eq!(safe_name(".pdf"), "מסמך.pdf");
         let long = safe_name(&format!("{}.pdf", "א".repeat(300)));
         assert!(long.len() <= 200 && long.ends_with("א.pdf"));
+    }
+
+    #[test]
+    fn a_file_is_read_whole_once_or_in_parts() {
+        let path = std::env::temp_dir().join(format!("hebrew-pdf-parts-{}.pdf", std::process::id()));
+        fs::write(&path, "0123456789").unwrap();
+        let files = Files::default();
+        let (id, _) = files.add(|_| path.clone());
+        assert_eq!(read_asked(&files, &format!("/{id}/2/5")).unwrap(), b"234");
+        assert!(read_asked(&files, &format!("/{id}")).is_err());
+        let (id, _) = files.add(|_| path.clone());
+        assert_eq!(read_asked(&files, &format!("/{id}")).unwrap(), b"0123456789");
+        assert!(read_asked(&files, "/d0").is_err());
+        assert!(read_asked(&files, "/../../etc/passwd").is_err());
+        fs::remove_file(path).unwrap();
     }
 
     #[test]

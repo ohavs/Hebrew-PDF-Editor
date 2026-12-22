@@ -1,6 +1,6 @@
 # Status
 
-Updated 2026-12-22. Work happens on `claude/native-apps`. 0.3.1 (the user's comments on 0.3.0, the new editing engine in `src/edit/`, most of the reader, several open documents) was approved by the user on 2026-12-22 and is published by the CI once everything passes. The approval was for 0.3.1 only: ask before raising the version again. **0.4.0, the reader, is in progress, see the last section**.
+Updated 2026-12-22. Work happens on `claude/native-apps`. 0.3.1 (the user's comments on 0.3.0, the new editing engine in `src/edit/`, most of the reader, several open documents) was approved by the user on 2026-12-22 and is published by the CI once everything passes. The approval was for 0.3.1 only: ask before raising the version again. **0.4.0, the reader, is built and tested but not released: the version is still 0.3.1, and releasing waits for the user's word** (see "Folders, tags and the files of the device").
 
 ## Where we are: the whole product as an app, redesigned in 0.3.0
 
@@ -26,8 +26,8 @@ How to release: see CLAUDE.md.
 ### What CI proves on every build
 
 - The website's whole browser suite passes on the app's bundle, under the app's security policy.
-- Windows: installs, opens a PDF it was launched with, saves to Downloads, then updates itself from a locally served signed copy and reopens.
-- Android emulator: creates a document, saves, shares, prints, opens a PDF from outside, then installs a signed update over itself.
+- Windows: installs, opens a PDF it was launched with, saves to Downloads, finds a file in Documents in the list of the computer's files and opens it, then updates itself from a locally served signed copy and reopens.
+- Android emulator: creates a document, saves, shares, prints, opens a PDF from outside, is given access to files and opens one from the list, then installs a signed update over itself.
 
 ### Waiting for the user
 
@@ -97,6 +97,15 @@ The user approved the design on 2026-12-22: https://claude.ai/artifact/RS8phpGVo
 - Windows: `tauri-plugin-single-instance`. A second double click hands its file to the running window (`files::open_another`, event `file-waiting`), and the smoke test checks it.
 - `src/shell/Finder.tsx`: Ctrl+K, and the magnifying glass on the phone. Other words for tools are in `ALSO`.
 
+### Folders, tags and the files of the device (0.4.0)
+
+- The user approved Android's "access to all files" on 2026-12-22. Google Play restricts this permission to apps whose main purpose needs it, so putting the app in the store later means applying for it, or leaving this list out of the store's version. It is asked for only on the list's own page, with an explanation, and everything else works without it.
+- **The list** (`device.rs`, `HostPlugin.kt`). Android: from the system's own list of files (MediaStore), which also covers memory cards. Windows: a walk over the person's folder and then the other fixed drives, without hidden, system and program folders, and without following links. One batch per place.
+- **The interface reads only files that were listed**, by an id it got from the native side (`d<n>`), whole or in parts (`opened://…/<id>/<from>/<to>`). It never gets or sends a path to read.
+- `src/native/device.ts` holds the list and the names of places. `src/native/looks.ts` draws the first page of one file at a time, reads only the parts it needs from a big one, and keeps the picture in IndexedDB. A file that is only in the cloud is not read for a picture. pdf.js never settles a document that is destroyed while it loads: without the race in `draw`, one missing file stopped all the pictures after it.
+- **Folders and tags** (`src/store/filing.ts`, `src/shell/Filing.tsx`) are for the app's own documents and are kept on the device by document id, as the stars are. A document is in one folder at most, and a document in a folder is still in every list. A tag exists while some document has it. Deleting a folder deletes no document, and can be undone.
+- Opening a file of the device makes it a document of the app, as opening any other file does. The file itself is never changed.
+
 ### The brief
 
 - One design line for both apps, in the existing colours (white, `#e5e7eb`, black, mint `#d1ffca`, yellow for marks). Heebo. Line icons, no emoji.
@@ -115,12 +124,12 @@ Each version is complete and keeps all 17 tools. Every "engine" item needs phase
 |---|---|
 | **0.3.0** | The whole new design on the existing tools; print page; follow-use blocks; favourites; default PDF app; resume at the last page |
 | **0.3.1** | The user's comments on 0.3.0: new editing engine, heavy files, forms in place, opening straight into the document; most of the reader; several open documents; Ctrl+K; and the fix for unsaved work that was replaced |
-| 0.4.0, reader | Done, out with 0.3.1: select and copy, search with a result list, contents, bookmarks, links, reading modes (night, warm, page by page, two pages, continuous), text only, zoom to the width of the words, several open documents, one search for everything (Ctrl+K). Left: all PDFs on the device; folders and tags |
+| 0.4.0, reader | Done, out with 0.3.1: select and copy, search with a result list, contents, bookmarks, links, reading modes (night, warm, page by page, two pages, continuous), text only, zoom to the width of the words, several open documents, one search for everything (Ctrl+K). Built since, not released: all PDFs on the device; folders and tags |
 | 0.5.0, tools | Merge chosen pages; insert pages from another file; crop and resize pages; add a password; share straight into a tool; several actions in a row; one action on many files; rename and document details |
 | 0.6.0, engine | Edit existing text in the file itself; true redaction; links; save over the original; earlier versions; remove protection and compress without turning pages into pictures |
 | 0.7.0, camera | Scan with straightening and cropping; OCR in Hebrew and English on the device |
 | 0.8.0 | Sync between PC and phone through the user's Google Drive; Android widget; stylus with palm rejection; signing with a certificate |
 
-The order is mine, the list is the user's; they may reorder it. Check before promising: "all PDFs on the device" needs a broad storage permission that Google Play restricts, and OCR and certificate signing need a library chosen.
+The order is mine, the list is the user's; they may reorder it. Check before promising: OCR and certificate signing need a library chosen.
 
 **Declined for now, do not build:** read aloud, auto-scroll, shapes, ready-made stamps, measuring, creating forms, Bates numbering, attachments inside a PDF, backgrounds and headers, PDF/A, AI summary.

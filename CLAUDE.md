@@ -27,7 +27,12 @@ cargo run -p engine --example showcase -- /tmp   # tricky Hebrew, to check by ey
 
 In the cloud container set `CHROMIUM_PATH=/opt/pw-browsers/chromium` for the browser tests, and split them with `--shard` and separate `--output` folders.
 
-Linux builds need `libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev`. Installers for Windows and Android come from the "Native apps" workflow; the Android SDK is not available in the cloud container.
+Linux builds need `libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev`. Installers for Windows and Android come from the "Native apps" workflow.
+
+To check native code in the cloud container before pushing:
+
+- Windows: `apt-get install mingw-w64`, then `cargo check -p hebrew-pdf --tests --target x86_64-pc-windows-gnu`.
+- Android: the command line tools, platform and NDK can be downloaded from `dl.google.com`; then `scripts/android_project.sh` and `npx tauri android build --apk --debug --target aarch64 --ci` in `app/`. The script writes extra icons into `app/src-tauri/icons`: do not commit them. When Maven Central answers 429, a Gradle init script can point to Google's copy, `https://maven-central.storage-download.googleapis.com/maven2`.
 
 ## Releasing
 

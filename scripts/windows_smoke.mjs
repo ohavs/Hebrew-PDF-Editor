@@ -4,7 +4,7 @@
  * Usage: windows_smoke.mjs <folder with the installer and latest.json>
  */
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -45,6 +45,9 @@ const doc = await PDFDocument.create()
 doc.addPage([595, 842]).drawText('PAGE 1', { x: 180, y: 420, size: 56, font: await doc.embedFont(StandardFonts.Helvetica) })
 const sample = join(mkdtempSync(join(tmpdir(), 'pdf-')), 'חוזה.pdf')
 writeFileSync(sample, await doc.save())
+const kept = join(homedir(), 'Documents', 'חוזים')
+mkdirSync(kept, { recursive: true })
+writeFileSync(join(kept, 'שכירות.pdf'), await doc.save())
 
 // The debugging port, asked for in both ways the web view knows
 for (const hive of ['HKCU', 'HKLM']) {
@@ -108,6 +111,19 @@ try {
   console.log('printers:', await page.getByLabel('מדפסת').locator('option').allTextContents().catch(() => []))
   await page.getByRole('button', { name: 'חזור', exact: true }).click()
 
+  await page.getByRole('button', { name: 'דף ראשי', exact: true }).click()
+  await page.locator('.side').getByRole('button', { name: 'קבצים במחשב', exact: true }).click()
+  const looking = Date.now()
+  const found = page.locator('[data-doc]').filter({ hasText: 'שכירות.pdf' })
+  await found.locator('img').waitFor()
+  console.log(`a file in Documents, with its picture, after ${Date.now() - looking} ms`)
+  await until('the whole computer being looked through', () => page.locator('.found-count').filter({ hasNotText: 'מחפש' }).count(), 120)
+  console.log('on the computer:', await page.locator('.found-count').textContent(), `after ${Date.now() - looking} ms`)
+  screenshot('windows-1d-device')
+  await found.locator('.open').click()
+  await page.getByText('שכירות.pdf', { exact: true }).filter({ visible: true }).first().waitFor()
+  await page.locator('canvas.pdf-canvas[data-drawn]').first().waitFor()
+  console.log('opened it from the list')
   await page.getByRole('button', { name: 'דף ראשי', exact: true }).click()
   // The editor, with a settings button of its own, is still on its way out
   await page.locator('.side').getByRole('button', { name: 'הגדרות', exact: true }).click()

@@ -34,7 +34,7 @@ export const ToolPage: React.FC<{ tool: Tool; path: string }> = ({ tool, path })
   const sign = () => { useLibrary.getState().setSign(true); navigate('/editor') }
 
   return (
-    <Frame path={path} back>
+    <Frame path={path} back="/tools">
       <div className="tool-head"><span className="grow"><h1>{tool.label}</h1><p className="lead">{tool.desc}</p></span><Art name={tool.id} size={phone ? 104 : 120} play /></div>
       <div className="toolpage" style={{ '--i': 2 } as React.CSSProperties}>
         {isLoading && !own ? <Loading /> : !ready ? <Choose /> : (

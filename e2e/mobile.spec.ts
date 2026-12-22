@@ -124,7 +124,10 @@ test.describe('mobile interaction', () => {
       const { overflowX } = getComputedStyle(el)
       return overflowX === 'auto' || overflowX === 'scroll'
     }).map(el => `${location.hash} ${el.tagName}.${el.className}`))
-    for (const path of ['/', '/files', '/tools', '/settings', '/bin', '/create', '/tools/merge', '/tools/organize', '/tools/watermark', '/tools/compress', '/tools/page-numbers', '/tools/split']) {
+    await page.addInitScript(() => localStorage.setItem('filing', JSON.stringify({
+      folders: ['דירה', 'מסמכים לסידור עם רואה החשבון של העסק', 'c', 'd', 'e', 'f', 'g'].map((name, id) => ({ id: String(id), name })), of: {},
+    })))
+    for (const path of ['/', '/files', '/device', '/folder/1', '/tools', '/settings', '/bin', '/create', '/tools/merge', '/tools/organize', '/tools/watermark', '/tools/compress', '/tools/page-numbers', '/tools/split']) {
       await page.goto('/#' + path)
       await page.waitForTimeout(500)
       expect(await wide()).toEqual([])

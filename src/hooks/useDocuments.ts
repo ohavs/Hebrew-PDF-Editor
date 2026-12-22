@@ -63,7 +63,7 @@ function documents(navigate: NavigateFunction) {
     else startAnew()
     usePDFStore.getState().setIsLoading(true, 0)
     if (to) navigate(to)
-    const loaded = await load()
+    const loaded = await load().catch(e => { console.error(e); useUIStore.getState().addToast('לא ניתן לפתוח את הקובץ', 'error'); return false })
     if (!loaded) {
       usePDFStore.getState().setIsLoading(false)
       useLibrary.getState().setHero(null)

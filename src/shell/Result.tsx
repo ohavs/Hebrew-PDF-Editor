@@ -11,7 +11,7 @@ import { Icon, iconPath } from '../ui/Icon'
 import { Sheet } from '../ui/Sheet'
 import { tap, touch } from '../ui/motion'
 
-const size = (n: number) => n < 1024 * 1024 ? `${Math.ceil(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`
+export const size = (n: number) => n < 1024 * 1024 ? `${Math.ceil(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`
 
 /** A finished job: what came out, and what to do with it next. */
 export const ResultSheet: React.FC = () => {

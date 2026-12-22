@@ -2,6 +2,7 @@ package io.github.ohavs.hebrewpdf
 
 import android.Manifest
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -35,6 +36,7 @@ import app.tauri.annotation.Permission
 import app.tauri.annotation.PermissionCallback
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
+import app.tauri.plugin.JSArray
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import java.io.File
@@ -66,6 +68,7 @@ class BarsArgs {
 }
 
 private const val STORAGE = "storage"
+private const val READING = "reading"
 
 /** Opened only to be asked which app should open PDF files. */
 private const val SAMPLE = "choose-pdf-app"
@@ -74,7 +77,10 @@ private const val EMPTY_PDF = "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>end
   "trailer<</Root 1 0 R>>\n%%EOF\n"
 
 /** The Android half of `files.rs` and `updates.rs`. */
-@TauriPlugin(permissions = [Permission(strings = [Manifest.permission.WRITE_EXTERNAL_STORAGE], alias = STORAGE)])
+@TauriPlugin(permissions = [
+  Permission(strings = [Manifest.permission.WRITE_EXTERNAL_STORAGE], alias = STORAGE),
+  Permission(strings = [Manifest.permission.READ_EXTERNAL_STORAGE], alias = READING),
+])
 class HostPlugin(private val activity: Activity) : Plugin(activity) {
   /** A file another app sent, until the interface asks for it. */
   private var waiting: Uri? = null
@@ -184,6 +190,55 @@ class HostPlugin(private val activity: Activity) : Plugin(activity) {
       .first { !it.exists() }
     file.copyTo(target)
     return target.name
+  }
+
+  /** Since Android 11 this is a switch in the system's settings; before it, an ordinary question. */
+  private fun seesFiles(): Boolean =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Environment.isExternalStorageManager()
+    else getPermissionState(READING) == PermissionState.GRANTED
+
+  @Command
+  fun askForDevicePdfs(invoke: Invoke) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+      if (seesFiles()) invoke.resolve(JSObject()) else requestPermissionForAlias(READING, invoke, "readingAnswered")
+      return
+    }
+    activity.runOnUiThread {
+      try {
+        try {
+          activity.startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${activity.packageName}")))
+        } catch (e: ActivityNotFoundException) {
+          // Some phones have only the list of all apps
+          activity.startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+        }
+        invoke.resolve(JSObject())
+      } catch (e: Exception) {
+        invoke.reject(e.toString())
+      }
+    }
+  }
+
+  /** The interface looks again by itself, whatever the answer was. */
+  @PermissionCallback
+  fun readingAnswered(invoke: Invoke) = invoke.resolve(JSObject())
+
+  /** Android's own list of files, on the phone and on its memory card. */
+  @Command
+  fun devicePdfs(invoke: Invoke) = background(invoke) {
+    @Suppress("DEPRECATION")
+    val root = Environment.getExternalStorageDirectory().path
+    val result = JSObject().apply { put("root", root); put("allowed", seesFiles()) }
+    if (seesFiles()) {
+      @Suppress("DEPRECATION")
+      val path = MediaStore.Files.FileColumns.DATA
+      val paths = JSArray()
+      activity.contentResolver.query(
+        MediaStore.Files.getContentUri("external"), arrayOf(path),
+        "${MediaStore.Files.FileColumns.MIME_TYPE} = ? OR $path LIKE ?", arrayOf("application/pdf", "%.pdf"), null
+      )?.use { while (it.moveToNext()) it.getString(0)?.let(paths::put) }
+      result.put("paths", paths)
+    }
+    result
   }
 
   private fun mimeType(file: File) =
