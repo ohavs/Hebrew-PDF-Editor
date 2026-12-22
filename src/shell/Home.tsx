@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { AnimatePresence } from 'motion/react'
 import * as m from 'motion/react-m'
-import { useUIStore } from '../store'
+import { useUIStore, usePick } from '../store'
 import { useLibrary, favouriteTools } from '../store/library'
 import { useIsMobile } from '../hooks/useIsMobile'
 import type { SessionMeta } from '../utils/sessions'
@@ -51,7 +51,7 @@ const DeskHome: React.FC<{ path: string; starred: boolean }> = ({ path, starred 
   const navigate = useNavigate()
   const { documents, starred: stars, query, loaded } = useLibrary()
   const act = useDocActions()
-  const { addToast, setMergeItems, setMergePageOrder } = useUIStore()
+  const { addToast, setMergeItems, setMergePageOrder } = usePick(useUIStore, 'addToast', 'setMergeItems', 'setMergePageOrder')
   const [cards, setCards] = useState(() => localStorage.getItem('docsView') !== 'list')
   const [chosen, setChosen] = useState<string[]>([])
   const view = (v: boolean) => { setCards(v); localStorage.setItem('docsView', v ? 'cards' : 'list') }

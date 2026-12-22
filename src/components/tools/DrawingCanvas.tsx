@@ -1,5 +1,5 @@
 import React, { useRef, useEffect, useCallback, useMemo } from 'react'
-import { useAnnotationsStore, useUIStore } from '../../store'
+import { useAnnotationsStore, useUIStore, usePick } from '../../store'
 import type { Point, DrawAnnotation } from '../../store/types'
 
 interface Props {
@@ -18,8 +18,8 @@ export const DrawingCanvas: React.FC<Props> = ({ pageIndex, width, height, zoom 
   const savedCanvasRef = useRef<HTMLCanvasElement>(null)
   const isDrawingRef = useRef(false)
   const pointsRef = useRef<Point[]>([])
-  const { drawColor, drawWidth, drawOpacity, activeTool, authorName } = useUIStore()
-  const { addAnnotation, annotations, pushHistory } = useAnnotationsStore()
+  const { drawColor, drawWidth, drawOpacity, activeTool, authorName } = usePick(useUIStore, 'drawColor', 'drawWidth', 'drawOpacity', 'activeTool', 'authorName')
+  const { addAnnotation, annotations, pushHistory } = usePick(useAnnotationsStore, 'addAnnotation', 'annotations', 'pushHistory')
 
   const isActive = activeTool === 'draw'
 

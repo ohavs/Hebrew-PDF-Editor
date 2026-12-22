@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react'
-import { usePDFStore, useUIStore, type PageNumberSettings } from '../../../store'
+import { usePDFStore, useUIStore, type PageNumberSettings, usePick } from '../../../store'
 import { STAMP_DEFAULTS, stampConfig, stampText, type DateFormat } from '../../../utils/pageStamp'
 import { EmptyHint, InfoBar, PrimaryButton, ToolSide, GhostButton } from '../toolsShared'
 
@@ -35,8 +35,8 @@ const HORIZONTALS = [
  * made only on the way out to a file.
  */
 export const PageNumbersPanel: React.FC = () => {
-  const { pdfDoc, pageNumbers, setPageNumbers, pageCount, pageOrder } = usePDFStore()
-  const { addToast } = useUIStore()
+  const { pdfDoc, pageNumbers, setPageNumbers, pageCount, pageOrder } = usePick(usePDFStore, 'pdfDoc', 'pageNumbers', 'setPageNumbers', 'pageCount', 'pageOrder')
+  const { addToast } = usePick(useUIStore, 'addToast')
 
   const initial = pageNumbers ? stampConfig(pageNumbers) : null
   const [template, setTemplate] = useState(initial?.template ?? STAMP_DEFAULTS.template)

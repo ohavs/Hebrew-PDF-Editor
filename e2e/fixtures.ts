@@ -22,7 +22,7 @@ export async function makePdf(pages = 3): Promise<Buffer> {
 export async function makeStampedPdf(
   pages = 2,
   text = 'DEMO VERSION',
-  opts: { leadingLink?: boolean } = {},
+  opts: { leadingLink?: boolean; subtype?: string } = {},
 ): Promise<Buffer> {
   const doc = await PDFDocument.create()
   const font = await doc.embedFont(StandardFonts.Helvetica)
@@ -30,7 +30,7 @@ export async function makeStampedPdf(
     const page = doc.addPage([595, 842])
     page.drawText(`REAL TEXT ${p}`, { x: 60, y: 120, size: 18, font })
     const stamp = doc.context.register(doc.context.obj({
-      Type: 'Annot', Subtype: 'FreeText',
+      Type: 'Annot', Subtype: opts.subtype ?? 'Stamp',
       Rect: [100, 500, 500, 570],
       Contents: PDFString.of(text),
       DA: PDFString.of('/Helv 44 Tf 0 g'),

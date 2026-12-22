@@ -5,23 +5,12 @@ import { VitePWA } from 'vite-plugin-pwa'
 import fs from 'fs'
 import path from 'path'
 
+/** What pdf.js fetches while it reads a file: character maps, fonts, image decoders, colours. */
 function copyPdfjsAssets() {
   const copy = () => {
-    const cmapSrc = path.resolve('node_modules/pdfjs-dist/cmaps')
-    const cmapDest = path.resolve('public/cmaps')
-    if (fs.existsSync(cmapSrc) && !fs.existsSync(cmapDest)) {
-      fs.mkdirSync(cmapDest, { recursive: true })
-      fs.readdirSync(cmapSrc).forEach(f =>
-        fs.copyFileSync(path.join(cmapSrc, f), path.join(cmapDest, f))
-      )
-    }
-    const sfSrc = path.resolve('node_modules/pdfjs-dist/standard_fonts')
-    const sfDest = path.resolve('public/standard_fonts')
-    if (fs.existsSync(sfSrc) && !fs.existsSync(sfDest)) {
-      fs.mkdirSync(sfDest, { recursive: true })
-      fs.readdirSync(sfSrc).forEach(f =>
-        fs.copyFileSync(path.join(sfSrc, f), path.join(sfDest, f))
-      )
+    for (const dir of ['cmaps', 'standard_fonts', 'wasm', 'iccs']) {
+      const dest = path.resolve('public', dir)
+      if (!fs.existsSync(dest)) fs.cpSync(path.resolve('node_modules/pdfjs-dist', dir), dest, { recursive: true })
     }
   }
   return { name: 'copy-pdfjs-assets', buildStart: copy, configureServer: copy }
@@ -42,13 +31,11 @@ function nativeApp(): Plugin {
         alias: [
           // Phones may carry an older web view than any current browser
           { find: /^pdfjs-dist$/, replacement: 'pdfjs-dist/legacy/build/pdf.mjs' },
+          { find: /^pdfjs-dist\/build\/pdf\.worker\.mjs/, replacement: 'pdfjs-dist/legacy/build/pdf.worker.mjs' },
         ],
       },
     }),
     transform(code, id) {
-      if (id.includes('/src/hooks/usePDF')) {
-        return code.replace('pdfjs-dist/build/pdf.worker.mjs', 'pdfjs-dist/legacy/build/pdf.worker.mjs')
-      }
       if (id.includes('@fontsource') && id.endsWith('.css')) {
         return code.replace(/, url\([^)]*\.woff\) format\('woff'\)/g, '')
       }
@@ -100,7 +87,7 @@ export default defineConfig(({ mode }) => ({
           {
             // pdf.js cMaps + standard fonts — without these cached, Hebrew
             // PDFs with cMap-encoded fonts fail to render offline
-            urlPattern: /\/(cmaps|standard_fonts)\//,
+            urlPattern: /\/(cmaps|standard_fonts|wasm|iccs)\//,
             handler: 'CacheFirst',
             options: {
               cacheName: 'pdfjs-assets',

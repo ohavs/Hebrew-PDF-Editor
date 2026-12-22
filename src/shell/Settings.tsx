@@ -1,5 +1,5 @@
 import React from 'react'
-import { useUIStore } from '../store'
+import { useUIStore, usePick } from '../store'
 import { Icon } from '../ui/Icon'
 import { Seg, Toggle } from '../ui/controls'
 import { InstallButton } from '../components/ui/InstallButton'
@@ -13,7 +13,7 @@ export const SettingsBody: React.FC = () => {
   const {
     darkMode, toggleDarkMode, authorName, setAuthorName, autoSaveInterval, setAutoSaveInterval,
     dateFormat, setDateFormat, savedSignatures, removeSavedSignature, confirm,
-  } = useUIStore()
+  } = usePick(useUIStore, 'darkMode', 'toggleDarkMode', 'authorName', 'setAuthorName', 'autoSaveInterval', 'setAutoSaveInterval', 'dateFormat', 'setDateFormat', 'savedSignatures', 'removeSavedSignature', 'confirm')
   return (
     <div className="stack" style={{ maxWidth: 640, gap: 10 }}>
       <div className="f"><Icon name="moon" size={24} /><span className="grow"><b>מצב כהה</b></span><Toggle label="מצב כהה" checked={darkMode} onChange={toggleDarkMode} /></div>

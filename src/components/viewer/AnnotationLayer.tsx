@@ -1,5 +1,5 @@
 import React, { useRef, useState, useEffect } from 'react'
-import { useAnnotationsStore, useUIStore } from '../../store'
+import { useAnnotationsStore, useUIStore, usePick } from '../../store'
 import type { Point, Rect, TextBoxAnnotation, StampAnnotation, HighlightAnnotation, ShapeAnnotation, StickyAnnotation } from '../../store/types'
 import { DrawingCanvas } from '../tools/DrawingCanvas'
 import { TextBox } from '../tools/TextBox'
@@ -19,10 +19,10 @@ interface Props {
 
 export const AnnotationLayer: React.FC<Props> = ({ pageIndex, naturalWidth, naturalHeight, zoom }) => {
   const layerRef = useRef<HTMLDivElement>(null)
-  const { annotations, addAnnotation, deleteAnnotation, selectedId, selectAnnotation, pushHistory } = useAnnotationsStore()
+  const { annotations, addAnnotation, deleteAnnotation, selectedId, selectAnnotation, pushHistory } = usePick(useAnnotationsStore, 'annotations', 'addAnnotation', 'deleteAnnotation', 'selectedId', 'selectAnnotation', 'pushHistory')
   const { activeTool, highlightColor, highlightOpacity, stampText, stampColor, stampIsHebrew,
           textFont, textSize, textBold, textItalic, textUnderline, textColor, textAlign, textDirection,
-          shapeType, shapeFill, shapeStroke, shapeWidth } = useUIStore()
+          shapeType, shapeFill, shapeStroke, shapeWidth } = usePick(useUIStore, 'activeTool', 'highlightColor', 'highlightOpacity', 'stampText', 'stampColor', 'stampIsHebrew', 'textFont', 'textSize', 'textBold', 'textItalic', 'textUnderline', 'textColor', 'textAlign', 'textDirection', 'shapeType', 'shapeFill', 'shapeStroke', 'shapeWidth')
 
   const [isDrawing, setIsDrawing] = useState(false)
   const [drawStart, setDrawStart] = useState<Point | null>(null)
@@ -351,8 +351,8 @@ export const AnnotationLayer: React.FC<Props> = ({ pageIndex, naturalWidth, natu
 const HighlightMark: React.FC<{
   id: string; rect: Rect; color: string; opacity: number; type: string; isSelected: boolean
 }> = ({ id, rect, color, opacity, type, isSelected }) => {
-  const { deleteAnnotation, selectAnnotation } = useAnnotationsStore()
-  const { activeTool } = useUIStore()
+  const { deleteAnnotation, selectAnnotation } = usePick(useAnnotationsStore, 'deleteAnnotation', 'selectAnnotation')
+  const { activeTool } = usePick(useUIStore, 'activeTool')
 
   const isHighlight = type === 'highlight'
   const isUnderline = type === 'underline'

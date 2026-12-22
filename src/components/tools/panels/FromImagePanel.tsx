@@ -1,13 +1,13 @@
 import React, { useState } from 'react'
 import { PDFDocument } from 'pdf-lib'
-import { usePDFStore, useUIStore } from '../../../store'
+import { usePDFStore, useUIStore, usePick } from '../../../store'
 import { usePDF } from '../../../hooks/usePDF'
 import { downloadBlob } from '../../../utils/pdfExport'
 import { InfoBar, FilePicker, FileRow, PrimaryButton, ToolSide, GhostButton } from '../toolsShared'
 
 export const FromImagePanel: React.FC = () => {
-  const { pdfDoc } = usePDFStore()
-  const { addToast } = useUIStore()
+  const { pdfDoc } = usePick(usePDFStore, 'pdfDoc')
+  const { addToast } = usePick(useUIStore, 'addToast')
   const { loadPDF } = usePDF()
   const [files, setFiles] = useState<File[]>([])
   const [busy, setBusy] = useState(false)

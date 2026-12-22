@@ -1,7 +1,7 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
-import { usePDFStore, useUIStore } from '../../store'
-import { usePDF } from '../../hooks/usePDF'
+import { usePDFStore, useUIStore, usePick } from '../../store'
+import { renderThumbnail } from '../../hooks/usePDF'
 import { usePageOps } from '../../hooks/usePageOps'
 
 const EASE = 'cubic-bezier(0.23,1,0.32,1)'
@@ -14,8 +14,8 @@ const THUMB_RES = 260 // render width — crisp when the card scales it
  * mobile pages sheet; the grid reflows from 2 to 4 columns by container width.
  */
 export const PageListPanel: React.FC<{ onNavigate?: () => void }> = ({ onNavigate }) => {
-  const { pdfDoc, currentPage, setCurrentPage, pageOrder, pageInfos, pageLabels, rotatePage } = usePDFStore()
-  const { addToast } = useUIStore()
+  const { pdfDoc, currentPage, setCurrentPage, pageOrder, pageInfos, pageLabels, rotatePage } = usePick(usePDFStore, 'pdfDoc', 'currentPage', 'setCurrentPage', 'pageOrder', 'pageInfos', 'pageLabels', 'rotatePage')
+  const { addToast } = usePick(useUIStore, 'addToast')
   const { deletePage, duplicatePage } = usePageOps()
   const [busy, setBusy] = useState(false)
   const [previewIdx, setPreviewIdx] = useState<number | null>(null)
@@ -280,7 +280,6 @@ const CardBtn: React.FC<{ label: string; danger?: boolean; onClick: () => void; 
 /** Thumbnail that renders only when scrolled into view, once per rotation. */
 const PageThumbLazy: React.FC<{ pdfDoc: any; pageIndex: number; rotation: number }> = ({ pdfDoc, pageIndex, rotation }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const { renderThumbnail } = usePDF()
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -300,7 +299,7 @@ const PageThumbLazy: React.FC<{ pdfDoc: any; pageIndex: number; rotation: number
     }, { rootMargin: '300px' })
     observer.observe(canvas)
     return () => observer.disconnect()
-  }, [pdfDoc, pageIndex, rotation, renderThumbnail])
+  }, [pdfDoc, pageIndex, rotation])
 
   return (
     <canvas
@@ -326,7 +325,6 @@ const PagePreviewModal: React.FC<{
   onClose: () => void
 }> = ({ pdfDoc, pageIndex, pageOrder, rotation, onStep, onRotate, onGoToPage, onClose }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const { renderThumbnail } = usePDF()
   const [ready, setReady] = useState(false)
 
   const pos = pageOrder.indexOf(pageIndex)
@@ -345,7 +343,7 @@ const PagePreviewModal: React.FC<{
       if (!cancelled) setReady(true)
     })
     return () => { cancelled = true }
-  }, [pdfDoc, pageIndex, rotation, renderThumbnail])
+  }, [pdfDoc, pageIndex, rotation])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

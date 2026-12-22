@@ -1,11 +1,11 @@
 import React, { useState } from 'react'
-import { usePDFStore } from '../../store'
+import { usePDFStore, usePick } from '../../store'
 import { Icon } from '../../ui/Icon'
 import { useAuthoringPages } from '../../hooks/useAuthoringPages'
 
 /** Sits under the last page: one press adds another page of the same size. */
 export const AddPageBar: React.FC = () => {
-  const { pdfDoc, currentPage } = usePDFStore()
+  const { pdfDoc, currentPage } = usePick(usePDFStore, 'pdfDoc', 'currentPage')
   const { addBlankPage } = useAuthoringPages()
   const [busy, setBusy] = useState(false)
 

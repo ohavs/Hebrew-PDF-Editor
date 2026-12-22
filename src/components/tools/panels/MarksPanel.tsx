@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react'
-import { usePDFStore, useUIStore } from '../../../store'
+import { usePDFStore, useUIStore, usePick } from '../../../store'
 import { usePDF } from '../../../hooks/usePDF'
 import { downloadBlob } from '../../../utils/pdfExport'
 import { askFileName } from '../../ui/PromptDialog'
-import { marksOf, removeMarks, markLabel, type DocumentMark } from '../../../utils/documentMarks'
+import { readMarks, removeMarks, markLabel, type DocumentMark } from '../../../utils/documentMarks'
 import { describePage, explainPage } from '../../../utils/pageInspect'
 import { InfoBar, PrimaryButton, ToolSide, GhostButton, Spinner } from '../toolsShared'
 
@@ -17,8 +17,8 @@ import { InfoBar, PrimaryButton, ToolSide, GhostButton, Spinner } from '../tools
  * and taken out.
  */
 export const MarksPanel: React.FC = () => {
-  const { pdfDoc, pdfBytes, fileName } = usePDFStore()
-  const { addToast } = useUIStore()
+  const { pdfDoc, pdfBytes, fileName } = usePick(usePDFStore, 'pdfDoc', 'pdfBytes', 'fileName')
+  const { addToast } = usePick(useUIStore, 'addToast')
   const { loadPDF } = usePDF()
   const [marks, setMarks] = useState<DocumentMark[] | null>(null)
   const [chosen, setChosen] = useState<Set<string>>(new Set())
@@ -29,7 +29,7 @@ export const MarksPanel: React.FC = () => {
     if (!pdfDoc || !pdfBytes) { setMarks([]); return }
     ;(async () => {
       try {
-        const found = await marksOf(pdfDoc, pdfBytes)
+        const found = await readMarks(pdfDoc)
         if (!live) return
         setMarks(found)
         setChosen(new Set(found.map(key)))
@@ -169,7 +169,7 @@ const key = (m: DocumentMark) => `${m.pageIndex}:${m.ref}`
  * page that is really a picture.
  */
 const PageDiagnosis: React.FC = () => {
-  const { pdfDoc, currentPage } = usePDFStore()
+  const { pdfDoc, currentPage } = usePick(usePDFStore, 'pdfDoc', 'currentPage')
   const [lines, setLines] = useState<string[] | null>(null)
 
   useEffect(() => {

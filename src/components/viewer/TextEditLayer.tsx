@@ -1,7 +1,7 @@
 import React, { useCallback, useRef, useState } from 'react'
-import { usePDFStore, useUIStore, useAnnotationsStore } from '../../store'
+import { usePDFStore, useUIStore, useAnnotationsStore, usePick } from '../../store'
 import { findEditableLineAt, sampleLineColors, type EditableLine } from '../../utils/textEdit'
-import { marksOf, markLabel } from '../../utils/documentMarks'
+import { pageMarks, markLabel } from '../../utils/documentMarks'
 import type { TextBoxAnnotation } from '../../store/types'
 
 interface Props {
@@ -21,8 +21,8 @@ interface Props {
  * on top. From there it edits, moves and exports like any other text.
  */
 export const TextEditLayer: React.FC<Props> = ({ pageIndex, naturalWidth, naturalHeight, zoom }) => {
-  const { pdfDoc } = usePDFStore()
-  const { activeTool, addToast, setTool } = useUIStore()
+  const { pdfDoc } = usePick(usePDFStore, 'pdfDoc')
+  const { activeTool, addToast, setTool } = usePick(useUIStore, 'activeTool', 'addToast', 'setTool')
   const [hover, setHover] = useState<EditableLine | null>(null)
   const busy = useRef(false)
   const lastPoint = useRef({ x: 0, y: 0 })
@@ -52,8 +52,7 @@ export const TextEditLayer: React.FC<Props> = ({ pageIndex, naturalWidth, natura
     const hit = await locate(e.clientX, e.clientY, e.currentTarget as HTMLElement)
     // A stamp or watermark that came with the file is not page text at all, so
     // no amount of aiming will find it. Say which tool does own it.
-    const mark = (await marksOf(pdfDoc, usePDFStore.getState().pdfBytes)).find(m =>
-      m.pageIndex === pageIndex &&
+    const mark = (await pageMarks(pdfDoc, pageIndex)).find(m =>
       lastPoint.current.x >= m.rect.x && lastPoint.current.x <= m.rect.x + m.rect.width &&
       lastPoint.current.y >= m.rect.y && lastPoint.current.y <= m.rect.y + m.rect.height)
     if (mark && hit.kind !== 'line') {

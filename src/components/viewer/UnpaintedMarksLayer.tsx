@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { usePDFStore } from '../../store'
-import { marksOf, type DocumentMark } from '../../utils/documentMarks'
+import { pageMarks, type DocumentMark } from '../../utils/documentMarks'
 
 interface Props {
   pageIndex: number
@@ -10,7 +10,7 @@ interface Props {
 }
 
 /** Marks worth standing in for: ones meant to be read, not little note icons. */
-const DRAWN_SUBTYPES = new Set(['FreeText', 'Stamp', 'Watermark'])
+const DRAWN_SUBTYPES = new Set(['Stamp', 'Watermark'])
 
 /**
  * Marks the file asks for but supplies no drawing of.
@@ -26,28 +26,20 @@ const DRAWN_SUBTYPES = new Set(['FreeText', 'Stamp', 'Watermark'])
  * is never mistaken for page content. Removing it is the marks tool's job.
  */
 export const UnpaintedMarksLayer: React.FC<Props> = ({ pageIndex, naturalWidth, naturalHeight, zoom }) => {
-  const { pdfDoc, pdfBytes } = usePDFStore()
+  const pdfDoc = usePDFStore(s => s.pdfDoc)
   const [marks, setMarks] = useState<DocumentMark[]>([])
 
   useEffect(() => {
     let live = true
-    if (!pdfDoc) { setMarks([]); return }
-    ;(async () => {
-      try {
-        const all = await marksOf(pdfDoc, pdfBytes)
-        if (!live) return
-        setMarks(all.filter(m =>
-          m.pageIndex === pageIndex &&
-          !m.hasAppearance &&
-          DRAWN_SUBTYPES.has(m.subtype) &&
-          m.contents.length > 0 &&
-          m.rect.width > 4 && m.rect.height > 4))
-      } catch {
-        if (live) setMarks([]) // a file whose annotations will not parse just shows none
-      }
-    })()
+    pageMarks(pdfDoc, pageIndex).then(all => {
+      if (live) setMarks(all.filter(m =>
+        !m.hasAppearance &&
+        DRAWN_SUBTYPES.has(m.subtype) &&
+        m.contents.length > 0 &&
+        m.rect.width > 4 && m.rect.height > 4))
+    }).catch(() => {}) // a file whose annotations will not parse just shows none
     return () => { live = false }
-  }, [pdfDoc, pdfBytes, pageIndex])
+  }, [pdfDoc, pageIndex])
 
   if (!marks.length) return null
 

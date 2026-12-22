@@ -45,6 +45,19 @@ test.describe('marks that came with the file', () => {
     expect(errors).toEqual([])
   })
 
+  test('a text box without a drawing of its own is written once, by the page', async ({ page }) => {
+    await page.goto('/#/editor', { waitUntil: 'networkidle' })
+    await upload(page, 'demo.pdf', await makeStampedPdf(1, 'DEMO', { subtype: 'FreeText' }), 'application/pdf')
+    await expect(page.locator('#page-0 canvas[data-drawn]')).toBeVisible()
+    const ink = await page.evaluate(() => {
+      const c = document.querySelector('#page-0 canvas.pdf-canvas') as HTMLCanvasElement
+      const d = c.getContext('2d')!.getImageData(0, Math.floor(c.height * 0.31), c.width, Math.floor(c.height * 0.1)).data
+      return d.some((v, i) => i % 4 === 0 && v < 128)
+    })
+    expect(ink).toBe(true)
+    await expect(page.locator('[data-unpainted-marks]')).toHaveCount(0)
+  })
+
   test('the tool lists what the file carries, and removes only what is chosen', async ({ page }) => {
     await openMarksTool(page, await makeStampedPdf(2))
 
@@ -111,7 +124,7 @@ test.describe('marks that came with the file', () => {
       .map((r: any) => out.context.lookup(r))
       .map((d: any) => d.get(PDFName.of('Subtype')).asString())
     // The stamp is gone; the link and the note are untouched
-    expect(subtypes).not.toContain('/FreeText')
+    expect(subtypes).not.toContain('/Stamp')
     expect(subtypes).toContain('/Link')
     expect(subtypes).toContain('/Text')
   })

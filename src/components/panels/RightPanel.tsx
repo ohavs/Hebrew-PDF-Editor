@@ -1,7 +1,7 @@
 import React from 'react'
 import { AnimatePresence } from 'motion/react'
 import * as m from 'motion/react-m'
-import { useAnnotationsStore, useUIStore } from '../../store'
+import { useAnnotationsStore, useUIStore, usePick } from '../../store'
 import { IconButton } from '../../ui/controls'
 import { glide } from '../../ui/motion'
 import { PropertiesPanel } from './PropertiesPanel'
@@ -12,8 +12,8 @@ import { ObjectActions } from './ObjectActions'
  * beside it: choosing an object must not move the page under the pointer.
  */
 export const RightPanel: React.FC = () => {
-  const { rightPanelOpen, setRightPanelOpen, activeTool, setTool } = useUIStore()
-  const { selectedId, selectAnnotation } = useAnnotationsStore()
+  const { rightPanelOpen, setRightPanelOpen, activeTool, setTool } = usePick(useUIStore, 'rightPanelOpen', 'setRightPanelOpen', 'activeTool', 'setTool')
+  const { selectedId, selectAnnotation } = usePick(useAnnotationsStore, 'selectedId', 'selectAnnotation')
   const needed = activeTool === 'shapes' || activeTool === 'stamp'
   const close = () => { setRightPanelOpen(false); selectAnnotation(null); if (needed) setTool('select') }
   return (

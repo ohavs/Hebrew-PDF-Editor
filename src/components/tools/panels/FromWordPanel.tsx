@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { PDFDocument } from 'pdf-lib'
-import { useUIStore, useAnnotationsStore } from '../../../store'
+import { useUIStore, useAnnotationsStore, usePick } from '../../../store'
 import type { TextBoxAnnotation } from '../../../store/types'
 import { usePDF } from '../../../hooks/usePDF'
 import { downloadBlob } from '../../../utils/pdfExport'
@@ -18,7 +18,7 @@ function conversionError(e: any): string {
 }
 
 export const FromWordPanel: React.FC = () => {
-  const { addToast } = useUIStore()
+  const { addToast } = usePick(useUIStore, 'addToast')
   const { loadPDF } = usePDF()
   const [file, setFile] = useState<File | null>(null)
   const [busy, setBusy] = useState(false)

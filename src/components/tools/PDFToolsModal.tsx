@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { usePDFStore } from '../../store'
+import { usePDFStore, usePick } from '../../store'
 import { useLibrary } from '../../store/library'
 import { useDownloadDocument } from '../../hooks/usePageOps'
 import { TOOLS, GROUP_LABELS, toolById, type ToolGroup, type ToolId } from '../../tools/catalog'
@@ -82,7 +82,7 @@ export const PDFToolsContent: React.FC<{ onClose: () => void; initial?: ToolId }
 
 /** The document with everything done to it, saved or shared from right here. */
 export const DownloadFooter: React.FC = () => {
-  const { pdfDoc } = usePDFStore()
+  const { pdfDoc } = usePick(usePDFStore, 'pdfDoc')
   const { download, share } = useDownloadDocument()
   const [busy, setBusy] = useState(false)
   if (!pdfDoc) return null

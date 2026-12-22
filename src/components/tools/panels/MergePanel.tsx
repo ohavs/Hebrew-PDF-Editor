@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { PDFDocument } from 'pdf-lib'
 import * as pdfjsLib from 'pdfjs-dist'
-import { usePDFStore, useUIStore } from '../../../store'
-import { usePDF } from '../../../hooks/usePDF'
+import { usePDFStore, useUIStore, usePick } from '../../../store'
+import { renderThumbnail, usePDF } from '../../../hooks/usePDF'
 import { useEditedBytes } from '../../../hooks/usePageOps'
 import { useGridReorder, moveItem, moveMany } from '../../../hooks/useGridReorder'
 import { downloadBlob } from '../../../utils/pdfExport'
@@ -32,8 +32,8 @@ const splitKey = (key: string) => {
  * interleaved across files — not just whole files reordered.
  */
 export const MergePanel: React.FC = () => {
-  const { pdfDoc, fileName } = usePDFStore()
-  const { addToast, mergeItems, setMergeItems, mergePageOrder, setMergePageOrder } = useUIStore()
+  const { pdfDoc, fileName } = usePick(usePDFStore, 'pdfDoc', 'fileName')
+  const { addToast, mergeItems, setMergeItems, mergePageOrder, setMergePageOrder } = usePick(useUIStore, 'addToast', 'mergeItems', 'setMergeItems', 'mergePageOrder', 'setMergePageOrder')
   const { loadPDF } = usePDF()
   const [busy, setBusy] = useState(false)
   const [counts, setCounts] = useState<Record<string, number>>({})
@@ -506,7 +506,6 @@ const chipStyle = (danger = false): React.CSSProperties => ({ minHeight: 38, ...
 /** Lazily rendered page thumbnail for a merge source. */
 const MergeThumb: React.FC<{ doc: any; pageIndex: number }> = ({ doc, pageIndex }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const { renderThumbnail } = usePDF()
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -523,7 +522,7 @@ const MergeThumb: React.FC<{ doc: any; pageIndex: number }> = ({ doc, pageIndex 
     }, { rootMargin: '300px' })
     observer.observe(canvas)
     return () => observer.disconnect()
-  }, [doc, pageIndex, renderThumbnail])
+  }, [doc, pageIndex])
 
   return <canvas ref={canvasRef} style={{ display: 'block', width: '100%', height: '100%', objectFit: 'contain' }} />
 }

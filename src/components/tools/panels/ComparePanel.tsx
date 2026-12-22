@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import * as pdfjsLib from 'pdfjs-dist'
 import { PDFDocument, rgb } from 'pdf-lib'
-import { usePDFStore, useUIStore } from '../../../store'
+import { usePDFStore, useUIStore, usePick } from '../../../store'
 import { downloadBlob } from '../../../utils/pdfExport'
 import { useEditedBytes } from '../../../hooks/usePageOps'
 import { askFileName } from '../../ui/PromptDialog'
@@ -14,8 +14,8 @@ import {
 const RENDER_SCALE = 1.5 // enough detail to spot a changed word, cheap enough for long documents
 
 export const ComparePanel: React.FC = () => {
-  const { pdfDoc, fileName } = usePDFStore()
-  const { addToast } = useUIStore()
+  const { pdfDoc, fileName } = usePick(usePDFStore, 'pdfDoc', 'fileName')
+  const { addToast } = usePick(useUIStore, 'addToast')
   const getEdited = useEditedBytes()
   const [other, setOther] = useState<File | null>(null)
   const [busy, setBusy] = useState(false)

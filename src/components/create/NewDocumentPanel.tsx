@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { usePDF } from '../../hooks/usePDF'
-import { useUIStore, useAnnotationsStore } from '../../store'
+import { useUIStore, useAnnotationsStore, usePick } from '../../store'
 import { Cta, Seg } from '../../ui/controls'
 import { PAGE_PRESETS, createBlankPdf, mmToPoints, pointsToMm } from '../../utils/blankDoc'
 
@@ -18,7 +18,7 @@ const BACKGROUNDS: Array<{ id: string; label: string; hex: string }> = [
  */
 export const NewDocumentPanel: React.FC = () => {
   const { loadPDF } = usePDF()
-  const { addToast } = useUIStore()
+  const { addToast } = usePick(useUIStore, 'addToast')
   const [presetId, setPresetId] = useState('a4')
   const [landscape, setLandscape] = useState(false)
   const [count, setCount] = useState('1')

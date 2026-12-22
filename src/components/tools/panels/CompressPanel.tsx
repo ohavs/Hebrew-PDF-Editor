@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { PDFDocument } from 'pdf-lib'
-import { usePDFStore, useUIStore } from '../../../store'
+import { usePDFStore, useUIStore, usePick } from '../../../store'
 import { downloadBlob } from '../../../utils/pdfExport'
 import { useEditedBytes } from '../../../hooks/usePageOps'
 import { Options } from '../../../ui/controls'
@@ -8,8 +8,8 @@ import { askFileName } from '../../ui/PromptDialog'
 import { EmptyHint, InfoBar, PrimaryButton, ToolSide, renderPageCanvas, loadEditedForRender } from '../toolsShared'
 
 export const CompressPanel: React.FC = () => {
-  const { pdfDoc, fileName } = usePDFStore()
-  const { addToast } = useUIStore()
+  const { pdfDoc, fileName } = usePick(usePDFStore, 'pdfDoc', 'fileName')
+  const { addToast } = usePick(useUIStore, 'addToast')
   const [quality, setQuality] = useState(0.6)
   const [busy, setBusy] = useState(false)
   const getEdited = useEditedBytes()

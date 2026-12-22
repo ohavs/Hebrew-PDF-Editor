@@ -1,5 +1,5 @@
 import { PDFDocument, degrees } from 'pdf-lib'
-import { usePDFStore, useAnnotationsStore, useUIStore } from '../store'
+import { usePDFStore, useAnnotationsStore, useUIStore, usePick } from '../store'
 import { usePDF } from './usePDF'
 import { persistCurrentSession } from './useSessions'
 import { embedAnnotationsIntoPdf, shareOrDownload, downloadBlob } from '../utils/pdfExport'
@@ -13,11 +13,10 @@ import { askFileName } from '../components/ui/PromptDialog'
  * bake them, or they would duplicate on the next save.
  */
 export function useEditedBytes() {
-  const { pdfBytes, pageInfos, pageOrder } = usePDFStore()
-  const { annotations, formFields } = useAnnotationsStore()
   return async (opts?: { withDecorations?: boolean }): Promise<Uint8Array> => {
+    const { pdfBytes, pageInfos, pageOrder, watermark, pageNumbers } = usePDFStore.getState()
+    const { annotations, formFields } = useAnnotationsStore.getState()
     if (!pdfBytes) throw new Error('no pdf')
-    const { watermark, pageNumbers } = usePDFStore.getState()
     const decorations = opts?.withDecorations ? { watermark, pageNumbers } : undefined
     const hasRotation = pageInfos.some(i => (i?.rotation || 0) % 360 !== 0)
     const isIdentity = pageOrder.every((n, i) => n === i)
@@ -41,8 +40,8 @@ export function useEditedBytes() {
 const savedToFile = () => { usePDFStore.setState({ unsaved: false }); void persistCurrentSession() }
 
 export function useDownloadDocument() {
-  const { fileName, pdfDoc } = usePDFStore()
-  const { addToast } = useUIStore()
+  const { fileName, pdfDoc } = usePick(usePDFStore, 'fileName', 'pdfDoc')
+  const { addToast } = usePick(useUIStore, 'addToast')
   const getEdited = useEditedBytes()
 
   const finish = async (mode: 'download' | 'share', opts?: { suffix?: string }): Promise<boolean> => {
@@ -83,8 +82,8 @@ export function useDownloadDocument() {
  * pageOrder), since getEdited() bakes the display order into the bytes.
  */
 export function usePageOps() {
-  const { fileName, pageCount } = usePDFStore()
-  const { addToast, confirm } = useUIStore()
+  const { fileName, pageCount } = usePick(usePDFStore, 'fileName', 'pageCount')
+  const { addToast, confirm } = usePick(useUIStore, 'addToast', 'confirm')
   const { loadPDF } = usePDF()
   const getEdited = useEditedBytes()
 

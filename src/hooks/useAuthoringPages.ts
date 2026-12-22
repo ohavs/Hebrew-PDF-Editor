@@ -1,6 +1,6 @@
 import { useCallback } from 'react'
 import { PDFDocument } from 'pdf-lib'
-import { usePDFStore, useAnnotationsStore, useUIStore } from '../store'
+import { usePDFStore, useAnnotationsStore, useUIStore, usePick } from '../store'
 import { usePDF } from './usePDF'
 
 /**
@@ -13,7 +13,7 @@ import { usePDF } from './usePDF'
  */
 export function useAuthoringPages() {
   const { loadPDF } = usePDF()
-  const { addToast } = useUIStore()
+  const { addToast } = usePick(useUIStore, 'addToast')
 
   const addBlankPage = useCallback(async (after: number | 'end'): Promise<boolean> => {
     const { pdfBytes, pageOrder, pageCount, fileName } = usePDFStore.getState()

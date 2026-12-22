@@ -1,5 +1,5 @@
 import React from 'react'
-import { useUIStore } from '../store'
+import { useUIStore, usePick } from '../store'
 import { useLibrary } from '../store/library'
 import { daysLeft, type SessionMeta } from '../utils/sessions'
 import { Icon } from '../ui/Icon'
@@ -10,7 +10,7 @@ import { Thumb } from './Docs'
 /** The recycle bin: every deleted document, until its time is up. */
 export const Bin: React.FC = () => {
   const { bin, loaded, restore, destroy } = useLibrary()
-  const { confirm, addToast } = useUIStore()
+  const { confirm, addToast } = usePick(useUIStore, 'confirm', 'addToast')
 
   const back = async (d: SessionMeta) => {
     try {

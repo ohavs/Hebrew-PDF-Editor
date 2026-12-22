@@ -1,4 +1,4 @@
-import { PDFDocument, PDFName, PDFArray, PDFDict, PDFRef, PDFString, PDFHexString } from 'pdf-lib'
+import { PDFDocument, PDFName, PDFArray, PDFRef } from 'pdf-lib'
 
 /**
  * Marks that arrived inside the file: stamps, watermarks, notes and the like.
@@ -33,7 +33,7 @@ export interface DocumentMark {
   subtype: string
   /** The note's own text, when it carries any. */
   contents: string
-  /** Whether the file supplies something to draw. Without it, nothing shows. */
+  /** Whether anything draws it. Without that, it is in the file and not on the page. */
   hasAppearance: boolean
   /** Rect in display coordinates: CSS px at zoom 1, origin top-left. */
   rect: { x: number; y: number; width: number; height: number }
@@ -63,45 +63,42 @@ const HUMAN_SUBTYPE: Record<string, string> = {
 export const markLabel = (m: DocumentMark) => HUMAN_SUBTYPE[m.subtype] || m.subtype
 
 /**
- * Every mark the document carries, page by page.
- *
- * Form fields and links are left out: they are machinery, not marks, and the
- * forms tool already owns them.
+ * The marks on one page. Form fields and links are left out: they are
+ * machinery, not marks, and the forms tool already owns them.
  */
+export async function pageMarks(pdfDoc: any, pageIndex: number): Promise<DocumentMark[]> {
+  const page = await pdfDoc.getPage(pageIndex + 1)
+  const viewport = page.getViewport({ scale: 1 })
+  // A damaged annotation list is not a reason to fail
+  const annots: any[] = await page.getAnnotations({ intent: 'display' }).catch(() => [])
+  const marks: DocumentMark[] = []
+  for (const a of annots) {
+    if (FORM_SUBTYPES.has(a.subtype)) continue
+    // Without a reference there is no safe way to address it for removal
+    if (typeof a.id !== 'string' || !/^\d+R\d*$/.test(a.id)) continue
+    const [x0, y0, x1, y1] = viewport.convertToViewportRectangle(a.rect)
+    marks.push({
+      pageIndex,
+      ref: a.id,
+      subtype: a.subtype || 'Annot',
+      contents: (a.contentsObj?.str || a.titleObj?.str || '').trim(),
+      // pdf.js draws the words of a text box by itself when the file does not
+      hasAppearance: Boolean(a.hasAppearance || (a.subtype === 'FreeText' && a.contentsObj?.str)),
+      rect: {
+        x: Math.min(x0, x1),
+        y: Math.min(y0, y1),
+        width: Math.abs(x1 - x0),
+        height: Math.abs(y1 - y0),
+      },
+    })
+  }
+  return marks
+}
+
+/** Every mark the document carries, for the tool that lists them. */
 export async function readMarks(pdfDoc: any): Promise<DocumentMark[]> {
   const marks: DocumentMark[] = []
-  for (let pageIndex = 0; pageIndex < pdfDoc.numPages; pageIndex++) {
-    const page = await pdfDoc.getPage(pageIndex + 1)
-    const rotation = ((page.rotate || 0) % 360 + 360) % 360
-    const viewport = page.getViewport({ scale: 1, rotation })
-    let annots: any[] = []
-    try {
-      annots = await page.getAnnotations({ intent: 'display' })
-    } catch {
-      annots = [] // a damaged annotation list is not a reason to fail the scan
-    }
-    page.cleanup?.()
-
-    for (const a of annots) {
-      if (FORM_SUBTYPES.has(a.subtype)) continue
-      // Without a reference there is no safe way to address it for removal
-      if (typeof a.id !== 'string' || !/^\d+R\d*$/.test(a.id)) continue
-      const [x0, y0, x1, y1] = viewport.convertToViewportRectangle(a.rect)
-      marks.push({
-        pageIndex,
-        ref: a.id,
-        subtype: a.subtype || 'Annot',
-        contents: (a.contents || a.titleObj?.str || '').trim(),
-        hasAppearance: Boolean(a.hasAppearance),
-        rect: {
-          x: Math.min(x0, x1),
-          y: Math.min(y0, y1),
-          width: Math.abs(x1 - x0),
-          height: Math.abs(y1 - y0),
-        },
-      })
-    }
-  }
+  for (let i = 0; i < pdfDoc.numPages; i++) marks.push(...await pageMarks(pdfDoc, i))
   return marks
 }
 
@@ -116,11 +113,6 @@ const refMatches = (entry: unknown, ref: string): boolean => {
   return Boolean(
     want && entry instanceof PDFRef &&
     entry.objectNumber === want.num && entry.generationNumber === want.gen)
-}
-
-const readText = (v: any): string => {
-  if (v instanceof PDFString || v instanceof PDFHexString) return v.decodeText()
-  return ''
 }
 
 /**
@@ -169,60 +161,4 @@ export async function removeMarks(
   }
 
   return doc.save()
-}
-
-/**
- * Every mark in a document, read once.
- *
- * Scanning walks every page and then loads the file a second time with pdf-lib
- * to recover the text pdf.js omits — far too much to repeat for each page as
- * it scrolls into view, so the answer is kept for as long as the document is.
- */
-const markCache = new WeakMap<object, Promise<DocumentMark[]>>()
-
-export function marksOf(pdfDoc: any, bytes: Uint8Array | null): Promise<DocumentMark[]> {
-  if (!pdfDoc) return Promise.resolve([])
-  const cached = markCache.get(pdfDoc)
-  if (cached) return cached
-  const scan = (async () => {
-    const found = await readMarks(pdfDoc)
-    return bytes ? enrichContents(bytes, found) : found
-  })().catch(() => [] as DocumentMark[])
-  markCache.set(pdfDoc, scan)
-  return scan
-}
-
-/**
- * What the raw file says about each mark, for the cases pdf.js glosses over.
- *
- * pdf.js reports no `contents` for some annotations that plainly carry text,
- * so the text shown in the list is taken from the file itself where possible.
- */
-export async function enrichContents(
-  bytes: Uint8Array,
-  marks: DocumentMark[],
-): Promise<DocumentMark[]> {
-  let doc: PDFDocument
-  try {
-    doc = await PDFDocument.load(bytes, { ignoreEncryption: true })
-  } catch {
-    return marks
-  }
-  return marks.map(m => {
-    if (m.contents) return m
-    const annots = pageAnnots(doc, m.pageIndex)
-    if (!annots) return m
-    let dict: PDFDict | null = null
-    for (let i = 0; i < annots.size(); i++) {
-      if (refMatches(annots.get(i), m.ref)) {
-        const looked = annots.lookup(i)
-        if (looked instanceof PDFDict) dict = looked
-        break
-      }
-    }
-    if (!dict) return m
-    const contents = readText(dict.get(PDFName.of('Contents')))
-      || readText(dict.get(PDFName.of('T')))
-    return contents ? { ...m, contents } : m
-  })
 }

@@ -6,41 +6,13 @@ import { useUIStore } from '../store'
 import { detectFormFields } from '../utils/formFields'
 import { lastPage } from '../store/library'
 import { askPassword } from '../components/ui/PromptDialog'
+import { parserBoot, sourceOptions } from '../render/source'
+import { applySizes, belongs, drawPage, openForDrawing } from '../render/renderer'
 
-// Set worker.
-//
-// pdf.js v5 calls Map.prototype.getOrInsertComputed, which Safari and
-// slightly-older Chrome don't have. main.tsx patches the page's realm, but
-// the worker is a separate one — parsing a document with an AcroForm or
-// standard fonts hits the missing method there and every page render fails
-// to an endless skeleton. So the worker script is loaded through a tiny
-// module that installs the polyfill first (the same blob-wrapper trick
-// pdf.js itself uses for cross-origin workers).
-const workerUrl = new URL('pdfjs-dist/build/pdf.worker.mjs', import.meta.url).toString()
-const workerBootstrap = `
-for (const p of [Map.prototype, WeakMap.prototype]) {
-  if (!p.getOrInsertComputed) {
-    p.getOrInsertComputed = function (k, cb) { if (!this.has(k)) this.set(k, cb(k)); return this.get(k) }
-  }
-  if (!p.getOrInsert) {
-    p.getOrInsert = function (k, v) { if (!this.has(k)) this.set(k, v); return this.get(k) }
-  }
-}
-await import(${JSON.stringify(workerUrl)});
-`
-pdfjsLib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(
-  new Blob([workerBootstrap], { type: 'text/javascript' })
-)
+pdfjsLib.GlobalWorkerOptions.workerSrc = parserBoot()
 
-// Track the in-flight pdf.js render per canvas so a newer render can cancel
-// the older one instead of throwing "same canvas during multiple render()".
-const renderTasks = new WeakMap<HTMLCanvasElement, any>()
-// ...and a per-canvas promise chain, because cancelling isn't enough on its
-// own: two calls could both get past the cancel check while awaiting getPage,
-// and pdf.js then refuses to draw twice on one canvas. That error left the
-// page stuck under its skeleton forever — resuming a session on a phone hit
-// it every time, since the fit-to-width zoom lands right on top of the first
-// render.
+// pdf.js refuses to draw twice on one canvas at a time, so whatever is drawn
+// here waits for what came before it on the same canvas
 const renderChains = new WeakMap<HTMLCanvasElement, Promise<unknown>>()
 
 /** Run `job` only once whatever else is drawing on this canvas is done. */
@@ -55,9 +27,9 @@ const IS_COARSE = typeof window !== 'undefined' && window.matchMedia?.('(pointer
 const MAX_CANVAS_AREA = 16_000_000
 
 export function usePDF() {
-  const { setPdfDoc, setIsLoading, addRecentFile } = usePDFStore()
-  const { loadFromStorage } = useAnnotationsStore()
-  const { addToast } = useUIStore()
+  const { setPdfDoc, setIsLoading, addRecentFile } = usePDFStore.getState()
+  const { loadFromStorage } = useAnnotationsStore.getState()
+  const { addToast } = useUIStore.getState()
 
   const loadPDF = useCallback(async (
     source: File | string | ArrayBuffer,
@@ -72,9 +44,6 @@ export function usePDF() {
       let name = opts?.name || 'document.pdf'
 
       if (source instanceof File) {
-        if (source.size > 50 * 1024 * 1024) {
-          addToast('הקובץ גדול מ-50MB. הביצועים עלולים להיות איטיים.', 'warning')
-        }
         data = await source.arrayBuffer()
         if (!opts?.name) name = source.name
       } else if (typeof source === 'string') {
@@ -93,19 +62,11 @@ export function usePDF() {
       const bytes = new Uint8Array(data)
       setIsLoading(true, 30)
 
-      const base = import.meta.env.BASE_URL || '/'
-      const loadingTask = pdfjsLib.getDocument({
-        data: bytes.slice(),
-        cMapUrl: `${base}cmaps/`,
-        cMapPacked: true,
-        standardFontDataUrl: `${base}standard_fonts/`,
-        // Path-based glyph rendering: draws embedded font outlines directly by
-        // glyph index (like Adobe), instead of routing through browser @font-face.
-        // This is the reliable fix for Hebrew PDFs with custom font encodings
-        // that render garbled when the browser tries to match glyphs.
-        disableFontFace: true,
-        useSystemFonts: false,
-      })
+      // Opened twice at once: here for its text and structure, and in the worker
+      // that draws the pages
+      let drawn = openForDrawing(bytes.slice().buffer)
+      let password = ''
+      const loadingTask = pdfjsLib.getDocument({ ...sourceOptions(), data: bytes.slice() })
       loadingTask.onProgress = (p: { loaded: number; total: number }) => {
         if (p.total > 0) setIsLoading(true, 30 + Math.round((p.loaded / p.total) * 60))
       }
@@ -118,7 +79,7 @@ export function usePDF() {
       // is never coming.
       loadingTask.onPassword = (updatePassword: (pw: string) => void, reason: number) => {
         askPassword(reason === 2).then(pw => {
-          if (pw) { updatePassword(pw); return }
+          if (pw) { password = pw; updatePassword(pw); return }
           // Nothing here can reject the load, so the task is destroyed and the
           // pending promise rejects on its own; the flag says the rejection
           // was asked for and needs no error shouted about it
@@ -128,6 +89,8 @@ export function usePDF() {
       }
 
       const pdfDoc = await loadingTask.promise
+      if (password) drawn = openForDrawing(bytes.slice().buffer, password)
+      belongs(pdfDoc, drawn)
       setIsLoading(true, 95)
 
       const fileSize = source instanceof File ? source.size : data.byteLength
@@ -137,6 +100,7 @@ export function usePDF() {
       addRecentFile(name, fileSize)
       // Back to where reading stopped
       usePDFStore.getState().setCurrentPage(Math.min(lastPage(name), pdfDoc.numPages - 1))
+      applySizes()
       setIsLoading(false)
 
       // Scan for AcroForm widgets in the background — it walks every page,
@@ -168,107 +132,79 @@ export function usePDF() {
     }
   }, [])
 
-  const renderPage = useCallback((
-    pdfDoc: any,
-    pageIndex: number,
-    canvas: HTMLCanvasElement,
-    zoom: number,
-    rotation: number = 0
-  ) => {
-    // Cut the current render short right away — synchronously, before any
-    // await, so a burst of zoom changes doesn't queue full renders
-    try { renderTasks.get(canvas)?.cancel() } catch { /* already settled */ }
+  return { loadPDF }
+}
 
-    const run = async () => {
-      try {
-        const page = await pdfDoc.getPage(pageIndex + 1)
-        // Compose with the page's intrinsic /Rotate instead of overriding it
-        const totalRotation = (((page.rotate || 0) + rotation) % 360 + 360) % 360
-        const dpr = window.devicePixelRatio || 1
+/** Draws on this thread, for the pages the worker cannot do. */
+function drawHere(pdfDoc: any, pageIndex: number, canvas: HTMLCanvasElement, scale: number, rotation: number, signal: AbortSignal): Promise<boolean> {
+  return queueOnCanvas(canvas, async () => {
+    if (signal.aborted) return false
+    const page = await pdfDoc.getPage(pageIndex + 1)
+    if (signal.aborted) return false
+    const viewport = page.getViewport({ scale, rotation: turn(page.rotate + rotation) })
+    canvas.width = Math.round(viewport.width)
+    canvas.height = Math.round(viewport.height)
+    const task = page.render({ canvas: null, canvasContext: canvas.getContext('2d', { alpha: false })!, viewport, background: 'white' })
+    const stop = () => task.cancel()
+    signal.addEventListener('abort', stop)
+    try { await task.promise } finally { signal.removeEventListener('abort', stop); page.cleanup() }
+    return true
+  })
+}
 
-        // Supersampling factor for crisp path-based glyphs, capped so phone
-        // canvases stay within safe memory limits (iOS silently fails above
-        // ~16.7M pixels and blanks the page).
-        let outputScale = Math.min(dpr * 2, IS_COARSE ? 2.5 : 4)
-        const naturalViewport = page.getViewport({ scale: 1, rotation: totalRotation })
-        const naturalW = naturalViewport.width
-        const naturalH = naturalViewport.height
-        const areaAtScale = (s: number) => naturalW * zoom * s * naturalH * zoom * s
-        while (outputScale > 1 && areaAtScale(outputScale) > MAX_CANVAS_AREA) {
-          outputScale = Math.max(1, outputScale - 0.5)
-        }
+const turn = (deg: number) => ((deg || 0) % 360 + 360) % 360
 
-        const viewport = page.getViewport({ scale: zoom * outputScale, rotation: totalRotation })
+function show(bitmap: ImageBitmap, canvas: HTMLCanvasElement) {
+  canvas.width = bitmap.width
+  canvas.height = bitmap.height
+  canvas.getContext('2d', { alpha: false })!.drawImage(bitmap, 0, 0)
+  bitmap.close()
+}
 
-        // Round to integer CSS pixels to prevent subpixel blurring
-        const cssW = Math.round(viewport.width / outputScale)
-        const cssH = Math.round(viewport.height / outputScale)
-
-        // Backing store only — display size is owned by the component's CSS
-        canvas.width = Math.round(cssW * outputScale)
-        canvas.height = Math.round(cssH * outputScale)
-
-        const ctx = canvas.getContext('2d', { alpha: false })!
-        ctx.imageSmoothingEnabled = false
-
-        const task = page.render({
-          canvasContext: ctx,
-          viewport,
-          background: 'white',
-        })
-        renderTasks.set(canvas, task)
-        await task.promise
-        renderTasks.delete(canvas)
-        page.cleanup()
-
-        return {
-          width: cssW,
-          height: cssH,
-          naturalWidth: naturalW,
-          naturalHeight: naturalH,
-        }
-      } catch (e: any) {
-        if (e?.name !== 'RenderingCancelledException') console.error('renderPage failed', e)
-        return null
-      }
-    }
-
-    // Queue behind whatever is already drawing on this canvas, whether it
-    // finished, failed or was cancelled
-    return queueOnCanvas(canvas, run)
-  }, [])
-
-  const renderThumbnail = useCallback(async (
-    pdfDoc: any,
-    pageIndex: number,
-    canvas: HTMLCanvasElement,
-    thumbWidth: number = 150,
-    rotation: number = 0
-  ) => {
-    // Same serialization as the page canvases: rotating or reordering pages
-    // re-renders a thumbnail that may still be drawing, and a second render
-    // on one canvas leaves it permanently blank.
-    return queueOnCanvas(canvas, async () => {
-      try {
-        const page = await pdfDoc.getPage(pageIndex + 1)
-        const totalRotation = (((page.rotate || 0) + rotation) % 360 + 360) % 360
-        const viewport = page.getViewport({ scale: 1, rotation: totalRotation })
-        const scale = thumbWidth / viewport.width
-        const scaledViewport = page.getViewport({ scale, rotation: totalRotation })
-
-        // Bitmap size only — CSS sizing belongs to the caller's layout.
-        // (Forcing pixel width/height here clipped thumbnails inside sized boxes.)
-        canvas.width = scaledViewport.width
-        canvas.height = scaledViewport.height
-
-        const ctx = canvas.getContext('2d')!
-        await page.render({ canvasContext: ctx, viewport: scaledViewport }).promise
-        page.cleanup()
-      } catch (e: any) {
-        if (e?.name !== 'RenderingCancelledException') console.warn('thumbnail render failed', e)
-      }
+/**
+ * Draws a page to fill `cssWidth` sharply. Resolves true once it is on the
+ * canvas, false if it was called off; `onPart` is told when a long page shows
+ * something on its way.
+ */
+export async function renderPage(pdfDoc: any, pageIndex: number, canvas: HTMLCanvasElement, { zoom, rotation = 0, rank = 0, signal, onPart }: {
+  zoom: number; rotation?: number; rank?: number; signal: AbortSignal; onPart?: () => void
+}): Promise<boolean> {
+  try {
+    const page = await pdfDoc.getPage(pageIndex + 1)
+    if (signal.aborted) return false
+    const { width, height } = page.getViewport({ scale: 1, rotation: turn(page.rotate + rotation) })
+    usePDFStore.getState().setPageSizes(pageIndex, [{ width, height }], true)
+    // Two dots of the drawing for each dot of an ordinary screen keeps small
+    // print crisp; past that only memory grows
+    const dots = Math.min(Math.max(window.devicePixelRatio || 1, 2), IS_COARSE ? 2.5 : 3)
+    const scale = Math.min(zoom * dots, Math.sqrt(MAX_CANVAS_AREA / (width * height)))
+    const got = await drawPage(pdfDoc, pageIndex, scale, rotation, rank, signal, part => {
+      if (signal.aborted) return part.close()
+      show(part, canvas)
+      onPart?.()
     })
-  }, [])
+    if (got === 'cancelled') return false
+    if (got === 'cannot') return await drawHere(pdfDoc, pageIndex, canvas, scale, rotation, signal)
+    if (signal.aborted) { got.close(); return false }
+    show(got, canvas)
+    return true
+  } catch (e: any) {
+    if (!signal.aborted && e?.name !== 'RenderingCancelledException') console.error('page not drawn', e)
+    return false
+  }
+}
 
-  return { loadPDF, renderPage, renderThumbnail }
+const none = new AbortController().signal
+
+/** A small picture of a page. Bitmap only: its size on screen is the caller's. */
+export async function renderThumbnail(pdfDoc: any, pageIndex: number, canvas: HTMLCanvasElement, width = 150, rotation = 0, signal: AbortSignal = none): Promise<void> {
+  try {
+    const page = await pdfDoc.getPage(pageIndex + 1)
+    const scale = width / page.getViewport({ scale: 1, rotation: turn(page.rotate + rotation) }).width
+    const got = await drawPage(pdfDoc, pageIndex, scale, rotation, 5, signal)
+    if (got === 'cannot') await drawHere(pdfDoc, pageIndex, canvas, scale, rotation, signal)
+    else if (got !== 'cancelled') show(got, canvas)
+  } catch (e: any) {
+    if (e?.name !== 'RenderingCancelledException') console.warn('thumbnail not drawn', e)
+  }
 }

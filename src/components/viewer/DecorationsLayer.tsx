@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { stampConfig, stampText, stampApplies } from '../../utils/pageStamp'
-import { usePDFStore, useUIStore } from '../../store'
+import { usePDFStore, useUIStore, usePick } from '../../store'
 import { startPointerDrag } from '../../utils/pointerDrag'
 
 interface Props {
@@ -16,8 +16,8 @@ interface Props {
  * tools panel — and baked into the file only on save/export.
  */
 export const DecorationsLayer: React.FC<Props> = ({ pageIndex, naturalWidth, naturalHeight, zoom }) => {
-  const { watermark, pageNumbers, setWatermark, setPageNumbers, pageOrder } = usePDFStore()
-  const { activeTool } = useUIStore()
+  const { watermark, pageNumbers, setWatermark, setPageNumbers, pageOrder } = usePick(usePDFStore, 'watermark', 'pageNumbers', 'setWatermark', 'setPageNumbers', 'pageOrder')
+  const { activeTool } = usePick(useUIStore, 'activeTool')
   const [hovered, setHovered] = useState<'wm' | 'pn' | null>(null)
 
   if (!watermark && !pageNumbers) return null

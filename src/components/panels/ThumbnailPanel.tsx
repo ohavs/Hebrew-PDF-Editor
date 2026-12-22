@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react'
 import { Icon, type IconName } from '../../ui/Icon'
-import { usePDFStore, useUIStore } from '../../store'
-import { usePDF } from '../../hooks/usePDF'
+import { usePDFStore, useUIStore, usePick } from '../../store'
+import { renderThumbnail } from '../../hooks/usePDF'
 import { usePageOps } from '../../hooks/usePageOps'
 import { useGridReorder } from '../../hooks/useGridReorder'
 
@@ -16,9 +16,8 @@ interface MenuState { x: number; y: number; orderIdx: number; pageIdx: number }
  * no trip through the tools panel.
  */
 export const ThumbnailPanel: React.FC = () => {
-  const { pdfDoc, pageOrder, currentPage, setCurrentPage, reorderPages, pageInfos, rotatePage } = usePDFStore()
-  const { addToast } = useUIStore()
-  const { renderThumbnail } = usePDF()
+  const { pdfDoc, pageOrder, currentPage, setCurrentPage, reorderPages, pageInfos, rotatePage } = usePick(usePDFStore, 'pdfDoc', 'pageOrder', 'currentPage', 'setCurrentPage', 'reorderPages', 'pageInfos', 'rotatePage')
+  const { addToast } = usePick(useUIStore, 'addToast')
   const { deletePage, duplicatePage, addBlankAfter } = usePageOps()
   const [menu, setMenu] = useState<MenuState | null>(null)
   const [busy, setBusy] = useState(false)
@@ -34,7 +33,7 @@ export const ThumbnailPanel: React.FC = () => {
     if (!canvas) return
     renderedRef.current.add(pageIdx)
     await renderThumbnail(pdfDoc, pageIdx, canvas, 140)
-  }, [pdfDoc, renderThumbnail])
+  }, [pdfDoc])
 
   // Lazy rendering. Everything is dropped when the document is rebuilt, or
   // the rail would keep showing the pages of the document that just went away.

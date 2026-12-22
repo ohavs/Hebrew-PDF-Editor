@@ -1,5 +1,5 @@
 import React from 'react'
-import { useAnnotationsStore, usePDFStore } from '../../store'
+import { useAnnotationsStore, usePDFStore, usePick } from '../../store'
 import type { Annotation } from '../../store/types'
 import { format } from 'date-fns'
 
@@ -16,8 +16,8 @@ const ANNOTATION_TYPE_LABELS: Record<string, string> = {
 }
 
 export const AnnotationsPanel: React.FC = () => {
-  const { annotations, removeAnnotation, selectAnnotation, selectedId, deleteAllOnPage } = useAnnotationsStore()
-  const { currentPage, setCurrentPage } = usePDFStore()
+  const { annotations, removeAnnotation, selectAnnotation, selectedId, deleteAllOnPage } = usePick(useAnnotationsStore, 'annotations', 'removeAnnotation', 'selectAnnotation', 'selectedId', 'deleteAllOnPage')
+  const { currentPage, setCurrentPage } = usePick(usePDFStore, 'currentPage', 'setCurrentPage')
 
   if (!annotations.length) {
     return (

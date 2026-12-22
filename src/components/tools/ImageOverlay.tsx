@@ -1,5 +1,5 @@
 import React from 'react'
-import { useAnnotationsStore, useUIStore } from '../../store'
+import { useAnnotationsStore, useUIStore, usePick } from '../../store'
 import type { ImageAnnotation } from '../../store/types'
 import { startPointerDrag } from '../../utils/pointerDrag'
 import { useSnapDrag } from '../../hooks/useSnapDrag'
@@ -17,8 +17,8 @@ type Corner = 'nw' | 'ne' | 'se' | 'sw'
  * is the behaviour every layout tool has and the one people expect.
  */
 export const ImageOverlay: React.FC<Props> = ({ annotation, zoom }) => {
-  const { updateAnnotation, removeAnnotation, selectAnnotation, selectedId, pushHistory } = useAnnotationsStore()
-  const { activeTool } = useUIStore()
+  const { updateAnnotation, removeAnnotation, selectAnnotation, selectedId, pushHistory } = usePick(useAnnotationsStore, 'updateAnnotation', 'removeAnnotation', 'selectAnnotation', 'selectedId', 'pushHistory')
+  const { activeTool } = usePick(useUIStore, 'activeTool')
   const { snapRect, clearGuides } = useSnapDrag()
   const isSelected = selectedId === annotation.id
   const canInteract = activeTool === 'select' || activeTool === 'image'

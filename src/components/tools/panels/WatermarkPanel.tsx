@@ -1,10 +1,10 @@
 import React, { useState } from 'react'
-import { usePDFStore, useUIStore } from '../../../store'
+import { usePDFStore, useUIStore, usePick } from '../../../store'
 import { EmptyHint, InfoBar, PrimaryButton, ToolSide, GhostButton } from '../toolsShared'
 
 export const WatermarkPanel: React.FC = () => {
-  const { pdfDoc, watermark, setWatermark } = usePDFStore()
-  const { addToast } = useUIStore()
+  const { pdfDoc, watermark, setWatermark } = usePick(usePDFStore, 'pdfDoc', 'watermark', 'setWatermark')
+  const { addToast } = usePick(useUIStore, 'addToast')
   const [text, setText] = useState(watermark?.text ?? 'טיוטה')
   const [opacity, setOpacity] = useState(watermark?.opacity ?? 0.2)
   const [fontSize, setFontSize] = useState(watermark?.fontSize ?? 80)

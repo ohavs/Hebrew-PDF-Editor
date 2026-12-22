@@ -1,14 +1,14 @@
 import React, { useState } from 'react'
 import { PDFDocument } from 'pdf-lib'
-import { usePDFStore, useUIStore } from '../../../store'
+import { usePDFStore, useUIStore, usePick } from '../../../store'
 import { downloadBlob } from '../../../utils/pdfExport'
 import { useEditedBytes } from '../../../hooks/usePageOps'
 import { askFileName } from '../../ui/PromptDialog'
 import { EmptyHint, InfoBar, PrimaryButton, ToolSide, parseRanges } from '../toolsShared'
 
 export const ExtractPanel: React.FC = () => {
-  const { pdfDoc, pageCount, fileName } = usePDFStore()
-  const { addToast } = useUIStore()
+  const { pdfDoc, pageCount, fileName } = usePick(usePDFStore, 'pdfDoc', 'pageCount', 'fileName')
+  const { addToast } = usePick(useUIStore, 'addToast')
   const [range, setRange] = useState('')
   const [busy, setBusy] = useState(false)
   const getEdited = useEditedBytes()

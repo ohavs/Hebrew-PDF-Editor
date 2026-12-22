@@ -1,5 +1,5 @@
 import React from 'react'
-import { useAnnotationsStore, useUIStore } from '../../store'
+import { useAnnotationsStore, useUIStore, usePick } from '../../store'
 import type { FormField } from '../../store/types'
 import { radioSiblings } from '../../utils/formFields'
 
@@ -18,8 +18,8 @@ interface Props {
  * would hide what was typed.
  */
 export const FormFieldsLayer: React.FC<Props> = ({ pageIndex, zoom }) => {
-  const { formFields, updateFormField } = useAnnotationsStore()
-  const { activeTool } = useUIStore()
+  const { formFields, updateFormField } = usePick(useAnnotationsStore, 'formFields', 'updateFormField')
+  const { activeTool } = usePick(useUIStore, 'activeTool')
 
   const pageFields = formFields.filter(f => f.pageIndex === pageIndex)
   if (!pageFields.length) return null

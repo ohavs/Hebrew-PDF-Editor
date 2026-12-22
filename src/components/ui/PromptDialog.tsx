@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { useUIStore } from '../../store'
+import { useUIStore, usePick } from '../../store'
 import { Sheet } from '../../ui/Sheet'
 
 /**
@@ -7,7 +7,7 @@ import { Sheet } from '../../ui/Sheet'
  * ConfirmDialog, driven by useUIStore().promptText().
  */
 export const PromptDialog: React.FC = () => {
-  const { promptDialog, resolvePrompt } = useUIStore()
+  const { promptDialog, resolvePrompt } = usePick(useUIStore, 'promptDialog', 'resolvePrompt')
   const { open, title, value, suffix, password, confirmLabel, hint } = promptDialog
   const [text, setText] = useState(value)
   const inputRef = useRef<HTMLInputElement>(null)

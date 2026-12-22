@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { usePDFStore, useAnnotationsStore, useUIStore } from '../../store'
+import { usePDFStore, useAnnotationsStore, useUIStore, usePick } from '../../store'
 import { useMayLeave } from '../../hooks/useLeave'
 import { useInsertImage } from '../../hooks/useInsertImage'
 import { useDownloadDocument } from '../../hooks/usePageOps'
@@ -20,9 +20,9 @@ export const EditorTop: React.FC = () => {
   const navigate = useNavigate()
   const back = useBack()
   const may = useMayLeave()
-  const { pdfDoc, fileName, zoom, setZoom, currentPage, setCurrentPage, pageCount, viewMode, setViewMode, unsaved } = usePDFStore()
-  const { past, future, undo, redo } = useAnnotationsStore()
-  const { activeTool, setTool, toolboxOpen, setToolboxOpen, searchOpen, setSearchOpen, setSettingsOpen, rightPanelOpen, setRightPanelOpen } = useUIStore()
+  const { pdfDoc, fileName, zoom, setZoom, currentPage, setCurrentPage, pageCount, viewMode, setViewMode, unsaved } = usePick(usePDFStore, 'pdfDoc', 'fileName', 'zoom', 'setZoom', 'currentPage', 'setCurrentPage', 'pageCount', 'viewMode', 'setViewMode', 'unsaved')
+  const { past, future, undo, redo } = usePick(useAnnotationsStore, 'past', 'future', 'undo', 'redo')
+  const { activeTool, setTool, toolboxOpen, setToolboxOpen, searchOpen, setSearchOpen, setSettingsOpen, rightPanelOpen, setRightPanelOpen } = usePick(useUIStore, 'activeTool', 'setTool', 'toolboxOpen', 'setToolboxOpen', 'searchOpen', 'setSearchOpen', 'setSettingsOpen', 'rightPanelOpen', 'setRightPanelOpen')
   const { insertImageFiles } = useInsertImage()
   const { download, share } = useDownloadDocument()
   const [busy, setBusy] = useState(false)

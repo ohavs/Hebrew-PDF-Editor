@@ -1,5 +1,5 @@
 import React, { useRef, useEffect, useState, useCallback } from 'react'
-import { useAnnotationsStore, useUIStore } from '../../store'
+import { useAnnotationsStore, useUIStore, usePick } from '../../store'
 import type { TextBoxAnnotation } from '../../store/types'
 import { getFirstCharDirection } from '../../utils/textUtils'
 import { startPointerDrag } from '../../utils/pointerDrag'
@@ -11,9 +11,9 @@ interface Props { annotation: TextBoxAnnotation; zoom: number }
 const IS_COARSE = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches
 
 export const TextBox: React.FC<Props> = ({ annotation, zoom }) => {
-  const { updateAnnotation, removeAnnotation, selectAnnotation, selectedId, pushHistory } = useAnnotationsStore()
+  const { updateAnnotation, removeAnnotation, selectAnnotation, selectedId, pushHistory } = usePick(useAnnotationsStore, 'updateAnnotation', 'removeAnnotation', 'selectAnnotation', 'selectedId', 'pushHistory')
   const { snapRect, clearGuides } = useSnapDrag()
-  const { activeTool } = useUIStore()
+  const { activeTool } = usePick(useUIStore, 'activeTool')
   const isSelected = selectedId === annotation.id
   const contentRef = useRef<HTMLDivElement>(null)
   const hasMoved = useRef(false)

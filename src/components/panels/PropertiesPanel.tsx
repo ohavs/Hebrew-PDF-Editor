@@ -1,11 +1,11 @@
 import React, { useState } from 'react'
-import { useUIStore, usePDFStore, useAnnotationsStore } from '../../store'
+import { useUIStore, usePDFStore, useAnnotationsStore, usePick } from '../../store'
 import { textBoxStyle } from '../../utils/textRaster'
 import { HEBREW_FONTS, FONT_SIZES } from '../../utils/textUtils'
 import { StampPanel } from '../tools/StampPanel'
 
 export const PropertiesPanel: React.FC = () => {
-  const { activeTool } = useUIStore()
+  const { activeTool } = usePick(useUIStore, 'activeTool')
 
   switch (activeTool) {
     case 'text': return <TextProperties />
@@ -29,8 +29,8 @@ const ALIGN_LABELS: Record<string, string> = {
 
 const TextProperties: React.FC = () => {
   const { textFont, textSize, textBold, textItalic, textUnderline, textColor, textAlign, textDirection,
-          setTextFont, setTextSize, setTextBold, setTextItalic, setTextUnderline, setTextColor, setTextAlign, setTextDirection } = useUIStore()
-  const { annotations, updateAnnotation, selectedId } = useAnnotationsStore()
+          setTextFont, setTextSize, setTextBold, setTextItalic, setTextUnderline, setTextColor, setTextAlign, setTextDirection } = usePick(useUIStore, 'textFont', 'textSize', 'textBold', 'textItalic', 'textUnderline', 'textColor', 'textAlign', 'textDirection', 'setTextFont', 'setTextSize', 'setTextBold', 'setTextItalic', 'setTextUnderline', 'setTextColor', 'setTextAlign', 'setTextDirection')
+  const { annotations, updateAnnotation, selectedId } = usePick(useAnnotationsStore, 'annotations', 'updateAnnotation', 'selectedId')
 
   // If a textbox is selected, use its properties
   const selectedBox = selectedId
@@ -199,7 +199,7 @@ const MARKUP_LABELS: Record<string, string> = {
 }
 
 const MarkupProperties: React.FC = () => {
-  const { activeTool, highlightColor, highlightOpacity, setHighlightColor, setHighlightOpacity } = useUIStore()
+  const { activeTool, highlightColor, highlightOpacity, setHighlightColor, setHighlightOpacity } = usePick(useUIStore, 'activeTool', 'highlightColor', 'highlightOpacity', 'setHighlightColor', 'setHighlightOpacity')
 
   const COLORS = [
     { color: 'rgba(255,235,59,0.45)', label: 'צהוב' },
@@ -240,8 +240,8 @@ const MarkupProperties: React.FC = () => {
 
 // Draw properties
 const DrawProperties: React.FC = () => {
-  const { drawColor, drawWidth, drawOpacity, setDrawColor, setDrawWidth, setDrawOpacity } = useUIStore()
-  const { annotations, deleteAnnotation, pushHistory } = useAnnotationsStore()
+  const { drawColor, drawWidth, drawOpacity, setDrawColor, setDrawWidth, setDrawOpacity } = usePick(useUIStore, 'drawColor', 'drawWidth', 'drawOpacity', 'setDrawColor', 'setDrawWidth', 'setDrawOpacity')
+  const { annotations, deleteAnnotation, pushHistory } = usePick(useAnnotationsStore, 'annotations', 'deleteAnnotation', 'pushHistory')
 
   const COLORS = ['#ef4444','#f97316','#eab308','#22c55e','#3b82f6','#8b5cf6','#ec4899','#000000']
 
@@ -301,7 +301,7 @@ const DrawProperties: React.FC = () => {
 
 // Shape properties
 const ShapeProperties: React.FC = () => {
-  const { shapeType, shapeFill, shapeStroke, shapeWidth, setShapeType, setShapeFill, setShapeStroke, setShapeWidth } = useUIStore()
+  const { shapeType, shapeFill, shapeStroke, shapeWidth, setShapeType, setShapeFill, setShapeStroke, setShapeWidth } = usePick(useUIStore, 'shapeType', 'shapeFill', 'shapeStroke', 'shapeWidth', 'setShapeType', 'setShapeFill', 'setShapeStroke', 'setShapeWidth')
 
   return (
     <div style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -349,7 +349,7 @@ const ShapeProperties: React.FC = () => {
 
 // Default / select tool
 const DefaultProperties: React.FC = () => {
-  const { pdfDoc, fileName, pageCount } = usePDFStore()
+  const { pdfDoc, fileName, pageCount } = usePick(usePDFStore, 'pdfDoc', 'fileName', 'pageCount')
   if (!pdfDoc) return (
     <div style={{ padding: 16, color: 'var(--color-text-muted)', fontSize: 13, textAlign: 'center' }}>
       <p>פתח קובץ PDF להתחלה</p>

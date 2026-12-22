@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { usePDFStore, useUIStore } from '../../../store'
+import { usePDFStore, useUIStore, usePick } from '../../../store'
 import { triggerDownload } from '../../../utils/pdfExport'
 import { useEditedBytes } from '../../../hooks/usePageOps'
 import { askFileName } from '../../ui/PromptDialog'
@@ -7,8 +7,8 @@ import { extractTables, buildXlsx } from '../../../utils/excelExport'
 import { EmptyHint, InfoBar, PrimaryButton, ToolSide, loadEditedForRender } from '../toolsShared'
 
 export const ToExcelPanel: React.FC = () => {
-  const { pdfDoc, fileName } = usePDFStore()
-  const { addToast } = useUIStore()
+  const { pdfDoc, fileName } = usePick(usePDFStore, 'pdfDoc', 'fileName')
+  const { addToast } = usePick(useUIStore, 'addToast')
   const [busy, setBusy] = useState(false)
   const getEdited = useEditedBytes()
 

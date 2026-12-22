@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { usePDFStore, useUIStore } from '../store'
+import { usePDFStore, useUIStore, usePick } from '../store'
 import { Icon } from '../ui/Icon'
 import { persistCurrentSession } from '../hooks/useSessions'
 import { checkForUpdate, installUpdate, isAndroid, type UpdateInfo } from './host'
@@ -12,7 +12,7 @@ let launchCheck: Promise<UpdateInfo | null> | undefined
  * available" by itself; a failed quiet check (no network) says nothing.
  */
 export const UpdateButton: React.FC<{ quiet?: boolean; className?: string; wide?: boolean }> = ({ quiet, className = 'pill', wide }) => {
-  const { addToast, confirm } = useUIStore()
+  const { addToast, confirm } = usePick(useUIStore, 'addToast', 'confirm')
   const [update, setUpdate] = useState<UpdateInfo | null>(null)
   const [busy, setBusy] = useState<'checking' | number | null>(null)
 

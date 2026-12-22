@@ -1,14 +1,14 @@
 import React from 'react'
 import { AnimatePresence } from 'motion/react'
 import * as m from 'motion/react-m'
-import { useUIStore } from '../../store'
+import { useUIStore, usePick } from '../../store'
 import { useLibrary } from '../../store/library'
 import { useIsMobile } from '../../hooks/useIsMobile'
 import { touch } from '../../ui/motion'
 import { Icon } from '../../ui/Icon'
 
 export const ToastContainer: React.FC = () => {
-  const { toasts, removeToast } = useUIStore()
+  const { toasts, removeToast } = usePick(useUIStore, 'toasts', 'removeToast')
   // The result sheet already says that it worked
   const quiet = useLibrary(s => !!s.result)
   const from = useIsMobile() ? -30 : 30

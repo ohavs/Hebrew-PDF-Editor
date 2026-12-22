@@ -2,7 +2,7 @@ import React, { useLayoutEffect, useRef } from 'react'
 import { useNavigate, type Location } from 'react-router-dom'
 import { AnimatePresence, useIsPresent } from 'motion/react'
 import * as m from 'motion/react-m'
-import { useUIStore, usePDFStore } from '../store'
+import { useUIStore, usePDFStore, usePick } from '../store'
 import { useLibrary } from '../store/library'
 import { useDocuments } from '../hooks/useDocuments'
 import { useIsMobile } from '../hooks/useIsMobile'
@@ -95,7 +95,7 @@ const Nav: React.FC<{ path: string }> = ({ path }) => {
 
 const Side: React.FC<{ path: string }> = ({ path }) => {
   const navigate = useNavigate()
-  const { darkMode, toggleDarkMode } = useUIStore()
+  const { darkMode, toggleDarkMode } = usePick(useUIStore, 'darkMode', 'toggleDarkMode')
   const at = toolIn(path)
   const main = ['merge', 'unlock', 'organize']
   const now = at ? (main.includes(at) ? `/tools/${at}` : '/tools') : path

@@ -1,13 +1,13 @@
 import React, { useState } from 'react'
 import { PDFDocument } from 'pdf-lib'
-import { usePDFStore, useUIStore } from '../../../store'
+import { usePDFStore, useUIStore, usePick } from '../../../store'
 import { usePDF } from '../../../hooks/usePDF'
 import { useEditedBytes } from '../../../hooks/usePageOps'
 import { EmptyHint, InfoBar, PrimaryButton, ToolSide } from '../toolsShared'
 
 export const ReversePanel: React.FC = () => {
-  const { pdfDoc, pageCount, fileName } = usePDFStore()
-  const { addToast } = useUIStore()
+  const { pdfDoc, pageCount, fileName } = usePick(usePDFStore, 'pdfDoc', 'pageCount', 'fileName')
+  const { addToast } = usePick(useUIStore, 'addToast')
   const { loadPDF } = usePDF()
   const [busy, setBusy] = useState(false)
   const getEdited = useEditedBytes()

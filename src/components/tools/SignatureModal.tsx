@@ -1,6 +1,6 @@
 import React, { useRef, useState, useEffect } from 'react'
 import { isNative } from '../../native/host'
-import { useUIStore } from '../../store'
+import { useUIStore, usePick } from '../../store'
 import { placeSignature } from '../../utils/placeSignature'
 import { Cta, Seg, Toggle } from '../../ui/controls'
 import { Sheet } from '../../ui/Sheet'
@@ -15,7 +15,7 @@ const CURSIVE_FONTS = ['Dancing Script', 'Pacifico', 'Satisfy', 'Great Vibes', '
 export const SignatureModal: React.FC<Props> = ({ onClose }) => {
   const sigPadRef = useRef<SignatureCanvas>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const { addToast, savedSignatures, addSavedSignature } = useUIStore()
+  const { addToast, savedSignatures, addSavedSignature } = usePick(useUIStore, 'addToast', 'savedSignatures', 'addSavedSignature')
   const [mode, setMode] = useState<Mode>('draw')
   const [typedName, setTypedName] = useState('')
   const [typedFont, setTypedFont] = useState(`'Caveat', cursive`)

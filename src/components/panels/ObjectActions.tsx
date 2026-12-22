@@ -1,5 +1,5 @@
 import React from 'react'
-import { useAnnotationsStore } from '../../store'
+import { useAnnotationsStore, usePick } from '../../store'
 import { Icon, type IconName } from '../../ui/Icon'
 
 /**
@@ -8,7 +8,7 @@ import { Icon, type IconName } from '../../ui/Icon'
  * offers them from the keyboard is a layout tool half the users can't use.
  */
 export const ObjectActions: React.FC = () => {
-  const { selectedId, reorderAnnotation, duplicateAnnotation, removeAnnotation, pushHistory, annotations } = useAnnotationsStore()
+  const { selectedId, reorderAnnotation, duplicateAnnotation, removeAnnotation, pushHistory, annotations } = usePick(useAnnotationsStore, 'selectedId', 'reorderAnnotation', 'duplicateAnnotation', 'removeAnnotation', 'pushHistory', 'annotations')
   if (!selectedId) return null
   const selected = annotations.find(a => a.id === selectedId)
   if (!selected) return null

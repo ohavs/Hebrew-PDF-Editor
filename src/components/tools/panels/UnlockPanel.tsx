@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import * as pdfjsLib from 'pdfjs-dist'
 import { PDFDocument } from 'pdf-lib'
-import { useUIStore } from '../../../store'
+import { useUIStore, usePick } from '../../../store'
 import { usePDF } from '../../../hooks/usePDF'
 import { downloadBlob } from '../../../utils/pdfExport'
 import { askFileName } from '../../ui/PromptDialog'
@@ -15,7 +15,7 @@ const RENDER_SCALE = 2
 type Status = { kind: 'idle' | 'needs-password' | 'wrong-password' }
 
 export const UnlockPanel: React.FC = () => {
-  const { addToast } = useUIStore()
+  const { addToast } = usePick(useUIStore, 'addToast')
   const { loadPDF } = usePDF()
   const [file, setFile] = useState<File | null>(null)
   const [password, setPassword] = useState('')

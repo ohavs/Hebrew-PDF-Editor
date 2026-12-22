@@ -1,6 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react'
 import { PDFDocument } from 'pdf-lib'
-import { useUIStore } from '../../../store'
+import { useUIStore, usePick } from '../../../store'
 import { usePDF } from '../../../hooks/usePDF'
 import { downloadBlob } from '../../../utils/pdfExport'
 import { isNative } from '../../../native/host'
@@ -24,7 +24,7 @@ const naturally = new Intl.Collator(undefined, { numeric: true, sensitivity: 'ba
  * tedious by hand.
  */
 export const FlipbookPanel: React.FC = () => {
-  const { addToast } = useUIStore()
+  const { addToast } = usePick(useUIStore, 'addToast')
   const { loadPDF } = usePDF()
   const [files, setFiles] = useState<File[]>([])
   const [fetched, setFetched] = useState<FlipbookPage[]>([])

@@ -1,4 +1,5 @@
-import { create } from 'zustand'
+import { create, type StoreApi, type UseBoundStore } from 'zustand'
+import { useShallow } from 'zustand/react/shallow'
 import { useLibrary } from './library'
 import { subscribeWithSelector } from 'zustand/middleware'
 import { v4 as uuidv4 } from 'uuid'
@@ -8,6 +9,19 @@ import type {
 } from './types'
 import { ensureAnnotationFonts } from '../utils/textUtils'
 import type { Guide } from '../utils/snapping'
+
+/**
+ * Some fields of a store. A component that takes the whole store is drawn again
+ * at every change in it, which with a page's worth of objects is what makes
+ * dragging one of them crawl.
+ */
+export function usePick<S, K extends keyof S>(store: UseBoundStore<StoreApi<S>>, ...keys: K[]): Pick<S, K> {
+  return store(useShallow((s: S) => {
+    const some = {} as Pick<S, K>
+    for (const k of keys) some[k] = s[k]
+    return some
+  }))
+}
 
 const MAX_HISTORY = 50
 const MAX_RECENT = 10
@@ -402,7 +416,8 @@ interface PDFState {
   setPageLabels: (labels: (string | null)[]) => void
   setWatermark: (w: WatermarkSettings | null) => void
   setPageNumbers: (p: PageNumberSettings | null) => void
-  setPageInfo: (index: number, info: Partial<PageInfo>) => void
+  /** `turned`: the sizes already count the rotation the user gave the page. */
+  setPageSizes: (from: number, sizes: Array<{ width: number; height: number }>, turned?: boolean) => void
   setIsLoading: (v: boolean, progress?: number) => void
   setIsSaving: (v: boolean) => void
   setHasUnsavedChanges: (v: boolean) => void
@@ -449,14 +464,25 @@ export const usePDFStore = create<PDFState>()((set, get) => ({
   setPageLabels: (labels) => set({ pageLabels: labels }),
   setWatermark: (w) => set({ watermark: w, hasUnsavedChanges: true, unsaved: true }),
   setPageNumbers: (p) => set({ pageNumbers: p, hasUnsavedChanges: true, unsaved: true }),
-  setPageInfo: (index, info) => set((s) => {
-    const infos = [...s.pageInfos]
-    if (infos[index]) infos[index] = { ...infos[index], ...info }
-    return { pageInfos: infos }
+  setPageSizes: (from, sizes, turned = false) => set((s) => {
+    let infos: PageInfo[] | null = null
+    sizes.forEach((size, i) => {
+      const info = s.pageInfos[from + i]
+      if (!info) return
+      const flip = !turned && info.rotation % 180 !== 0
+      const width = flip ? size.height : size.width, height = flip ? size.width : size.height
+      if (info.width === width && info.height === height) return
+      infos ??= [...s.pageInfos]
+      infos[from + i] = { ...info, width, height }
+    })
+    return infos ? { pageInfos: infos } : s
   }),
   setIsLoading: (v, progress = 0) => set({ isLoading: v, loadingProgress: progress }),
   setIsSaving: (v) => set({ isSaving: v }),
-  setHasUnsavedChanges: (v) => set(v ? { hasUnsavedChanges: true, unsaved: true } : { hasUnsavedChanges: false }),
+  // Called for every step of a drag: it must cost nothing once it is so
+  setHasUnsavedChanges: (v) => set(s => v
+    ? s.hasUnsavedChanges && s.unsaved ? s : { hasUnsavedChanges: true, unsaved: true }
+    : { hasUnsavedChanges: false }),
   addRecentFile: (name, size, dataUrl) => {
     const prev = get().recentFiles
     const updated = [

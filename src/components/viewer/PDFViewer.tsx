@@ -1,7 +1,8 @@
-import React, { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react'
-import { usePDFStore, useUIStore, useAnnotationsStore } from '../../store'
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } from 'react'
+import { usePDFStore, useUIStore, useAnnotationsStore, usePick } from '../../store'
 import { PDFPage } from './PDFPage'
 import { useDocuments } from '../../hooks/useDocuments'
+import { useIsMobile } from '../../hooks/useIsMobile'
 import { useLibrary, rememberPage } from '../../store/library'
 import { DocRow } from '../../shell/Docs'
 import { isNative } from '../../native/host'
@@ -10,10 +11,32 @@ import { Art } from '../../ui/Art'
 import { calm } from '../../ui/motion'
 import { SPREAD_GAP } from '../../utils/fitZoom'
 
+export const MIN_ZOOM = 0.25
+export const MAX_ZOOM = 5
+const clampZoom = (z: number) => Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, z))
+
+/** A spot on the paper, to be put back under the same finger after the zoom. */
+interface Anchor { page: HTMLElement; fx: number; fy: number; x: number; y: number }
+function anchorAt(el: HTMLElement, x: number, y: number, toX = x, toY = y): Anchor | null {
+  let best: HTMLElement | null = null, near = Infinity
+  for (const page of el.querySelectorAll<HTMLElement>('[id^="page-"]')) {
+    const r = page.getBoundingClientRect()
+    const d = Math.max(r.top - y, y - r.bottom, 0) + Math.max(r.left - x, x - r.right, 0)
+    if (d < near) { near = d; best = page }
+    if (!d) break
+  }
+  if (!best) return null
+  const r = best.getBoundingClientRect()
+  return { page: best, fx: (x - r.left) / r.width, fy: (y - r.top) / r.height, x: toX, y: toY }
+}
+
 export const PDFViewer: React.FC<{ emptyState?: React.ReactNode; footer?: React.ReactNode }> = ({ emptyState, footer }) => {
-  const { pdfDoc, pageCount, currentPage, setCurrentPage, zoom, setZoom, viewMode, pageOrder, isLoading, loadingProgress } = usePDFStore()
+  const { pdfDoc, pageCount, currentPage, setCurrentPage, zoom, setZoom, viewMode, pageOrder, isLoading, loadingProgress } =
+    usePick(usePDFStore, 'pdfDoc', 'pageCount', 'currentPage', 'setCurrentPage', 'zoom', 'setZoom', 'viewMode', 'pageOrder', 'isLoading', 'loadingProgress')
   const showDropOverlay = useUIStore(s => s.showDropOverlay)
+  const phone = useIsMobile()
   const containerRef = useRef<HTMLDivElement>(null)
+  const pagesRef = useRef<HTMLDivElement>(null)
   const [visiblePages, setVisiblePages] = useState<Set<number>>(new Set([0]))
 
   // On mobile, fit zoom to screen width from the document's TRUE natural page
@@ -21,15 +44,16 @@ export const PDFViewer: React.FC<{ emptyState?: React.ReactNode; footer?: React.
   const fitToWidth = async () => {
     if (!pdfDoc || window.innerWidth >= 768) return
     try {
-      const firstDisplayed = (usePDFStore.getState().pageOrder[0] ?? 0) + 1
-      const page = await pdfDoc.getPage(firstDisplayed)
-      const rotation = ((page.rotate || 0) % 360 + 360) % 360
+      const { pageOrder, pageInfos, viewMode } = usePDFStore.getState()
+      const first = pageOrder[0] ?? 0
+      const page = await pdfDoc.getPage(first + 1)
+      const rotation = (((page.rotate || 0) + (pageInfos[first]?.rotation || 0)) % 360 + 360) % 360
       const naturalW = page.getViewport({ scale: 1, rotation }).width
       const cw = containerRef.current?.clientWidth || window.innerWidth
       // A spread is two pages plus the gap between them
-      const perSpread = usePDFStore.getState().viewMode === 'two-page' ? 2 : 1
+      const perSpread = viewMode === 'two-page' ? 2 : 1
       const available = cw - 16 - (perSpread - 1) * SPREAD_GAP
-      const fit = Math.max(0.25, Math.min(available / (naturalW * perSpread), 1.5))
+      const fit = Math.max(MIN_ZOOM, Math.min(available / (naturalW * perSpread), 1.5))
       fitZoomRef.current = fit
       setZoom(fit)
     } catch { /* keep current zoom */ }
@@ -66,90 +90,87 @@ export const PDFViewer: React.FC<{ emptyState?: React.ReactNode; footer?: React.
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
   }, [pdfDoc]) // eslint-disable-line react-hooks/exhaustive-deps
-  // ── Anchored zoom: keep the point under the fingers/cursor stationary ────
-  const pendingAnchor = useRef<{ ax: number; ay: number; ratio: number; scrollTop: number; scrollLeft: number } | null>(null)
 
-  const applyZoom = useCallback((newZoom: number, anchorClientX?: number, anchorClientY?: number) => {
+  // ── Anchored zoom: keep the point under the fingers/cursor stationary ────
+  const pendingAnchor = useRef<Anchor | null>(null)
+
+  /** Zoom so that what is at (x, y) now ends up at (toX, toY). */
+  const applyZoom = useCallback((newZoom: number, x?: number, y?: number, toX?: number, toY?: number) => {
     const el = containerRef.current
-    const old = usePDFStore.getState().zoom
-    const clamped = Math.max(0.25, Math.min(3, Math.round(newZoom * 100) / 100))
-    if (!el || clamped === old) return
-    const rect = el.getBoundingClientRect()
-    const ax = (anchorClientX ?? rect.left + rect.width / 2) - rect.left
-    const ay = (anchorClientY ?? rect.top + rect.height / 2) - rect.top
-    pendingAnchor.current = { ax, ay, ratio: clamped / old, scrollTop: el.scrollTop, scrollLeft: el.scrollLeft }
-    setZoom(clamped)
+    const next = clampZoom(newZoom)
+    if (!el || next === usePDFStore.getState().zoom) return
+    const r = el.getBoundingClientRect()
+    pendingAnchor.current = anchorAt(el, x ?? r.left + r.width / 2, y ?? r.top + r.height / 2, toX, toY)
+    setZoom(next)
   }, [setZoom])
 
   useLayoutEffect(() => {
-    const p = pendingAnchor.current
-    const el = containerRef.current
-    if (!p || !el) return
+    const a = pendingAnchor.current, el = containerRef.current
+    if (!a || !el) return
     pendingAnchor.current = null
-    el.scrollTop = (p.scrollTop + p.ay) * p.ratio - p.ay
-    el.scrollLeft = (p.scrollLeft + p.ax) * p.ratio - p.ax
+    const r = a.page.getBoundingClientRect()
+    el.scrollTop += r.top + a.fy * r.height - a.y
+    el.scrollLeft += r.left + a.fx * r.width - a.x
   }, [zoom])
 
-  // ── Stepped pinch-to-zoom + double-tap ────────────────────────────────────
-  // Pinch snaps to 10% increments (same steps as the +/- buttons) so the
-  // gesture feels controlled instead of jittery. Double-tap toggles between
-  // fit-width and 2× around the tap point (select mode only).
+  // ── Pinch and double-tap ──────────────────────────────────────────────────
+  // The pages follow the two fingers exactly, as a picture; what is left at the
+  // end is drawn anew. Double-tap goes between the page's width and 2× there.
   const fitZoomRef = useRef(1)
   const lastTapRef = useRef<{ t: number; x: number; y: number } | null>(null)
 
   useEffect(() => {
     const el = containerRef.current
     if (!el || !pdfDoc) return
+    let pinch: { dist: number; x: number; y: number; zoom: number; to: number; nowX: number; nowY: number } | null = null
+    let frame = 0
 
-    let pinch: { startDist: number; startZoom: number; lastStepped: number } | null = null
-
-    const midpoint = (e: TouchEvent) => ({
-      x: (e.touches[0].clientX + e.touches[1].clientX) / 2,
-      y: (e.touches[0].clientY + e.touches[1].clientY) / 2,
-    })
-
-    const onTouchStart = (e: TouchEvent) => {
-      if (e.touches.length === 2) {
-        e.preventDefault()
-        const dist = Math.hypot(
-          e.touches[0].clientX - e.touches[1].clientX,
-          e.touches[0].clientY - e.touches[1].clientY
-        )
-        const z = usePDFStore.getState().zoom
-        pinch = { startDist: dist, startZoom: z, lastStepped: z }
-      }
+    const read = (e: TouchEvent) => {
+      const [a, b] = [e.touches[0], e.touches[1]]
+      return { dist: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 }
     }
-
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 2) return
+      e.preventDefault()
+      const at = read(e), zoom = usePDFStore.getState().zoom
+      pinch = { ...at, zoom, to: zoom, nowX: at.x, nowY: at.y }
+      const r = pagesRef.current!.getBoundingClientRect()
+      pagesRef.current!.style.transformOrigin = `${at.x - r.left}px ${at.y - r.top}px`
+    }
     const onTouchMove = (e: TouchEvent) => {
       if (!pinch || e.touches.length !== 2) return
       e.preventDefault()
-      const dist = Math.hypot(
-        e.touches[0].clientX - e.touches[1].clientX,
-        e.touches[0].clientY - e.touches[1].clientY
-      )
-      const raw = pinch.startZoom * (dist / pinch.startDist)
-      // Snap to 10% steps — controlled, never "goes crazy"
-      const stepped = Math.max(0.25, Math.min(3, Math.round(raw * 10) / 10))
-      if (stepped !== pinch.lastStepped) {
-        pinch.lastStepped = stepped
-        const m = midpoint(e)
-        applyZoom(stepped, m.x, m.y)
-      }
+      const at = read(e)
+      Object.assign(pinch, { to: clampZoom(pinch.zoom * at.dist / pinch.dist), nowX: at.x, nowY: at.y })
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        if (pinch) pagesRef.current!.style.transform = `translate(${pinch.nowX - pinch.x}px, ${pinch.nowY - pinch.y}px) scale(${pinch.to / pinch.zoom})`
+      })
     }
-
     const onTouchEnd = (e: TouchEvent) => {
-      if (pinch) { if (e.touches.length < 2) pinch = null; return }
+      if (pinch) {
+        if (e.touches.length >= 2) return
+        const p = pinch
+        pinch = null
+        cancelAnimationFrame(frame)
+        pagesRef.current!.style.transform = ''
+        lastTapRef.current = null
+        // Close to the width of the screen means the width of the screen
+        const to = Math.abs(p.to / fitZoomRef.current - 1) < 0.06 ? fitZoomRef.current : p.to
+        if (to !== p.zoom) applyZoom(to, p.x, p.y, p.nowX, p.nowY)
+        else { el.scrollTop -= p.nowY - p.y; el.scrollLeft -= p.nowX - p.x }
+        return
+      }
       // Double-tap to zoom (select mode only — tools use taps for editing)
-      if (useUIStore.getState().activeTool !== 'select') return
+      if (useUIStore.getState().activeTool !== 'select' || (e.target as Element).closest?.('[data-object], input, textarea, button')) return
       if (e.changedTouches.length !== 1 || e.touches.length !== 0) return
       const t = e.changedTouches[0]
       const now = Date.now()
       const last = lastTapRef.current
       if (last && now - last.t < 300 && Math.hypot(t.clientX - last.x, t.clientY - last.y) < 30) {
         lastTapRef.current = null
-        const z = usePDFStore.getState().zoom
-        const target = Math.abs(z - fitZoomRef.current) < 0.05 ? Math.min(3, fitZoomRef.current * 2) : fitZoomRef.current
-        applyZoom(target, t.clientX, t.clientY)
+        const z = usePDFStore.getState().zoom, fit = fitZoomRef.current
+        applyZoom(Math.abs(z - fit) < 0.05 ? fit * 2 : fit, t.clientX, t.clientY)
       } else {
         lastTapRef.current = { t: now, x: t.clientX, y: t.clientY }
       }
@@ -158,10 +179,13 @@ export const PDFViewer: React.FC<{ emptyState?: React.ReactNode; footer?: React.
     el.addEventListener('touchstart', onTouchStart, { passive: false })
     el.addEventListener('touchmove', onTouchMove, { passive: false })
     el.addEventListener('touchend', onTouchEnd)
+    el.addEventListener('touchcancel', onTouchEnd)
     return () => {
+      cancelAnimationFrame(frame)
       el.removeEventListener('touchstart', onTouchStart)
       el.removeEventListener('touchmove', onTouchMove)
       el.removeEventListener('touchend', onTouchEnd)
+      el.removeEventListener('touchcancel', onTouchEnd)
     }
   }, [pdfDoc, applyZoom])
 
@@ -190,12 +214,13 @@ export const PDFViewer: React.FC<{ emptyState?: React.ReactNode; footer?: React.
         else intersectingRef.current.delete(idx)
       })
 
-      // Render what's on screen plus one page of buffer on each side
+      // Render what's on screen plus one page of buffer on each side, in the
+      // order the pages are shown
       const next = new Set<number>()
+      const order = usePDFStore.getState().pageOrder
       intersectingRef.current.forEach(idx => {
-        next.add(idx)
-        if (idx > 0) next.add(idx - 1)
-        if (idx < pageCount - 1) next.add(idx + 1)
+        const at = order.indexOf(idx)
+        for (const i of [at, at - 1, at + 1]) if (order[i] !== undefined) next.add(order[i])
       })
       // Never end up with nothing rendered (e.g. mid-layout with no entries yet)
       if (next.size === 0) next.add(usePDFStore.getState().currentPage)
@@ -217,12 +242,9 @@ export const PDFViewer: React.FC<{ emptyState?: React.ReactNode; footer?: React.
       }
     }, { root: container, threshold: [0.01, 0.25, 0.5, 0.75, 1] })
 
-    const timer = setTimeout(() => {
-      document.querySelectorAll('[id^="page-"]').forEach(el => observer.observe(el))
-    }, 100)
-
-    return () => { observer.disconnect(); clearTimeout(timer) }
-  }, [pdfDoc, pageCount, viewMode, pageOrder])
+    container.querySelectorAll('[id^="page-"]').forEach(el => observer.observe(el))
+    return () => observer.disconnect()
+  }, [pdfDoc, pageCount, viewMode, pageOrder, setCurrentPage])
 
   // Scroll to current page on explicit navigation (not scroll-derived sync)
   useEffect(() => {
@@ -232,26 +254,24 @@ export const PDFViewer: React.FC<{ emptyState?: React.ReactNode; footer?: React.
     el?.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'start' })
   }, [currentPage])
 
-  // Ctrl+wheel zoom, anchored at cursor
-  const handleWheel = useCallback((e: WheelEvent) => {
-    if (e.ctrlKey || e.metaKey) {
-      e.preventDefault()
-      const delta = e.deltaY < 0 ? 0.1 : -0.1
-      const z = usePDFStore.getState().zoom
-      applyZoom(Math.round((z + delta) * 10) / 10, e.clientX, e.clientY)
-    }
-  }, [applyZoom])
-
+  // Ctrl+wheel, and pinching a touchpad, which arrives as the same thing in
+  // finer steps. Anchored at the cursor.
   useEffect(() => {
     const el = containerRef.current
     if (!el) return
-    el.addEventListener('wheel', handleWheel, { passive: false })
-    return () => el.removeEventListener('wheel', handleWheel)
-  }, [handleWheel])
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return
+      e.preventDefault()
+      const by = Math.max(-100, Math.min(100, e.deltaY))
+      applyZoom(usePDFStore.getState().zoom * Math.exp(-by * 0.0012 * (Math.abs(by) < 30 ? 6 : 1)), e.clientX, e.clientY)
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [applyZoom])
 
-  const renderPages = () => {
+  const pages = useMemo(() => {
     if (!pdfDoc) return null
-    const pages = viewMode === 'two-page'
+    const groups = viewMode === 'two-page'
       ? pageOrder.reduce<number[][]>((acc, idx, i) => {
           if (i % 2 === 0) acc.push([idx])
           else acc[acc.length - 1].push(idx)
@@ -259,37 +279,38 @@ export const PDFViewer: React.FC<{ emptyState?: React.ReactNode; footer?: React.
         }, [])
       : pageOrder.map(idx => [idx])
 
-    return pages.map((group, gi) => (
-      <div
-        key={gi}
-        className="pdf-page-group"
-        style={{
-          display: 'flex',
-          justifyContent: 'center',
-          gap: 16,
-        }}
-      >
+    return groups.map((group, gi) => (
+      <div key={gi} className="pdf-page-group" style={{ display: 'flex', justifyContent: 'center', gap: SPREAD_GAP }}>
         {group.map(pageIdx => (
-          <PDFPage
-            key={pageIdx}
-            pageIndex={pageIdx}
-            isVisible={visiblePages.has(pageIdx)}
-            isCurrent={pageIdx === currentPage}
-          />
+          <PDFPage key={pageIdx} pageIndex={pageIdx} isVisible={visiblePages.has(pageIdx)} isCurrent={pageIdx === currentPage} />
         ))}
       </div>
     ))
-  }
+  }, [pdfDoc, viewMode, pageOrder, visiblePages, currentPage])
+
+  // Sideways only when the page really is wider than the screen: otherwise a
+  // finger going down drags everything along with it
+  const [sideways, setSideways] = useState(false)
+  useLayoutEffect(() => {
+    const el = containerRef.current
+    if (!el || !phone) return setSideways(false)
+    const check = () => setSideways(!!pdfDoc && pagesRef.current!.scrollWidth > el.clientWidth + 1)
+    check()
+    const watch = new ResizeObserver(check)
+    watch.observe(el)
+    watch.observe(pagesRef.current!)
+    return () => watch.disconnect()
+  }, [phone, pdfDoc, zoom, viewMode])
 
   return (
     <div
       ref={containerRef}
-      className="flex-1 overflow-auto relative pdf-scroll-container"
+      className="flex-1 relative pdf-scroll-container"
       style={{
         background: 'var(--canvas)',
-        position: 'relative',
+        overflow: phone && !sideways ? 'hidden auto' : 'auto',
         // Browser handles panning; two-finger pinch reaches our JS handler
-        touchAction: 'pan-x pan-y',
+        touchAction: phone && !sideways ? 'pan-y' : 'pan-x pan-y',
       }}
       // Click on empty space (canvas / background) deselects. In select mode
       // the annotation layer is pointer-transparent, so this is the only
@@ -322,6 +343,7 @@ export const PDFViewer: React.FC<{ emptyState?: React.ReactNode; footer?: React.
 
       {/* Pages */}
       <div
+        ref={pagesRef}
         className="pdf-pages-container"
         style={{
           display: 'flex',
@@ -330,7 +352,7 @@ export const PDFViewer: React.FC<{ emptyState?: React.ReactNode; footer?: React.
           minHeight: '100%'
         }}
       >
-        {renderPages()}
+        {pages}
         {pdfDoc && footer}
       </div>
     </div>

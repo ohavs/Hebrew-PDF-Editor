@@ -3,7 +3,7 @@ import * as m from 'motion/react-m'
 import { Icon } from '../../ui/Icon'
 import { IconButton } from '../../ui/controls'
 import { glide } from '../../ui/motion'
-import { usePDFStore, useUIStore } from '../../store'
+import { usePDFStore, useUIStore, usePick } from '../../store'
 import { searchDocument } from '../../utils/search'
 import { documentTextStatus, explainEmptySearch, type TextStatus } from '../../utils/pageInspect'
 
@@ -12,8 +12,8 @@ import { documentTextStatus, explainEmptySearch, type TextStatus } from '../../u
  * pages; prev/next jump between matches (navigating to their pages).
  */
 export const SearchBar: React.FC = () => {
-  const { pdfDoc, setCurrentPage } = usePDFStore()
-  const { searchOpen, setSearchOpen, searchMatches, setSearchMatches, searchActiveIdx, setSearchActiveIdx } = useUIStore()
+  const { pdfDoc, setCurrentPage } = usePick(usePDFStore, 'pdfDoc', 'setCurrentPage')
+  const { searchOpen, setSearchOpen, searchMatches, setSearchMatches, searchActiveIdx, setSearchActiveIdx } = usePick(useUIStore, 'searchOpen', 'setSearchOpen', 'searchMatches', 'setSearchMatches', 'searchActiveIdx', 'setSearchActiveIdx')
   const [query, setQuery] = useState('')
   const [busy, setBusy] = useState(false)
   const [textStatus, setTextStatus] = useState<TextStatus | null>(null)

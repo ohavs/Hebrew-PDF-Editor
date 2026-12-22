@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { AnimatePresence } from 'motion/react'
 import * as m from 'motion/react-m'
-import { usePDFStore, useAnnotationsStore, useUIStore } from '../../store'
+import { usePDFStore, useAnnotationsStore, useUIStore, usePick } from '../../store'
 import { useMayLeave } from '../../hooks/useLeave'
 import { useInsertImage } from '../../hooks/useInsertImage'
 import { useDownloadDocument } from '../../hooks/usePageOps'
@@ -31,8 +31,8 @@ export function useBack() {
 
 export const EditorHeader: React.FC<{ title: string }> = ({ title }) => {
   const back = useBack()
-  const { pdfDoc, fileName } = usePDFStore()
-  const { past, undo } = useAnnotationsStore()
+  const { pdfDoc, fileName } = usePick(usePDFStore, 'pdfDoc', 'fileName')
+  const { past, undo } = usePick(useAnnotationsStore, 'past', 'undo')
   const { download } = useDownloadDocument()
   const [busy, setBusy] = useState(false)
   const [more, setMore] = useState(false)
@@ -57,7 +57,7 @@ const BAR: ToolType[] = ['signature', 'text', 'highlight', 'draw', 'redact']
 const NAMES: Partial<Record<ToolType, string>> = { highlight: 'סימון', draw: 'עט' }
 
 export const EditorBar: React.FC<{ onSettings: () => void }> = ({ onSettings }) => {
-  const { activeTool, setTool } = useUIStore()
+  const { activeTool, setTool } = usePick(useUIStore, 'activeTool', 'setTool')
   const selected = useAnnotationsStore(s => s.selectedId)
   const pdfDoc = usePDFStore(s => s.pdfDoc)
   const row = activeTool !== 'select' || !!selected
@@ -93,8 +93,8 @@ const REST: ToolType[] = ['edit-text', 'eraser', 'image', 'comment', 'shapes', '
 
 const MoreSheet: React.FC<{ open: boolean; onClose: () => void; title: string }> = ({ open, onClose, title }) => {
   const navigate = useNavigate()
-  const { pdfDoc, pageCount } = usePDFStore()
-  const { setTool, setSearchOpen, setSettingsOpen, setToolboxOpen, setToolboxCategory } = useUIStore()
+  const { pdfDoc, pageCount } = usePick(usePDFStore, 'pdfDoc', 'pageCount')
+  const { setTool, setSearchOpen, setSettingsOpen, setToolboxOpen, setToolboxCategory } = usePick(useUIStore, 'setTool', 'setSearchOpen', 'setSettingsOpen', 'setToolboxOpen', 'setToolboxCategory')
   const { insertImageFiles } = useInsertImage()
   const { share } = useDownloadDocument()
   const may = useMayLeave()

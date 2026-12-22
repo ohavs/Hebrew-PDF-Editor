@@ -1,13 +1,13 @@
 import React, { useState } from 'react'
 import { PDFDocument } from 'pdf-lib'
-import { usePDFStore, useUIStore } from '../../../store'
+import { usePDFStore, useUIStore, usePick } from '../../../store'
 import { downloadBlob } from '../../../utils/pdfExport'
 import { useEditedBytes } from '../../../hooks/usePageOps'
 import { EmptyHint, InfoBar, SegmentedControl, PrimaryButton, ToolSide, parseRanges } from '../toolsShared'
 
 export const SplitPanel: React.FC = () => {
-  const { pdfDoc, pageCount, fileName } = usePDFStore()
-  const { addToast } = useUIStore()
+  const { pdfDoc, pageCount, fileName } = usePick(usePDFStore, 'pdfDoc', 'pageCount', 'fileName')
+  const { addToast } = usePick(useUIStore, 'addToast')
   const [busy, setBusy] = useState(false)
   const [splitMode, setSplitMode] = useState<'each' | 'ranges'>('each')
   const [splitRanges, setSplitRanges] = useState('')

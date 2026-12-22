@@ -1,9 +1,9 @@
 import React, { useEffect } from 'react'
-import { useUIStore } from '../../store'
+import { useUIStore, usePick } from '../../store'
 import { Sheet } from '../../ui/Sheet'
 
 export const ConfirmDialog: React.FC = () => {
-  const { confirmDialog, resolveConfirm } = useUIStore()
+  const { confirmDialog, resolveConfirm } = usePick(useUIStore, 'confirmDialog', 'resolveConfirm')
   const { open, title, message, confirmLabel, cancelLabel, danger, other } = confirmDialog
 
   return (

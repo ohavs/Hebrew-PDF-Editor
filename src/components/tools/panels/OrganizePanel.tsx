@@ -1,12 +1,12 @@
 import React, { useState } from 'react'
-import { usePDFStore } from '../../../store'
+import { usePDFStore, usePick } from '../../../store'
 import { usePageOps } from '../../../hooks/usePageOps'
 import { PageListPanel } from '../../panels/PageListPanel'
 import { Icon } from '../../../ui/Icon'
 import { Spinner, EmptyHint, InfoBar } from '../toolsShared'
 
 export const OrganizePanel: React.FC = () => {
-  const { pdfDoc, currentPage, pageCount, pageOrder, pageInfos } = usePDFStore()
+  const { pdfDoc, currentPage, pageCount, pageOrder, pageInfos } = usePick(usePDFStore, 'pdfDoc', 'currentPage', 'pageCount', 'pageOrder', 'pageInfos')
   const { addBlankAfter, rotateAllPages } = usePageOps()
   const [busy, setBusy] = useState(false)
 

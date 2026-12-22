@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { usePDFStore } from '../store'
+import { usePDFStore, usePick } from '../store'
 import { useLibrary } from '../store/library'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { useMayLeave } from '../hooks/useLeave'
@@ -20,7 +20,7 @@ const IN_PLACE: ToolId[] = ['organize', 'reverse', 'watermark', 'page-numbers', 
 export const ToolPage: React.FC<{ tool: Tool; path: string }> = ({ tool, path }) => {
   const navigate = useNavigate()
   const phone = useIsMobile()
-  const { pdfDoc, isLoading } = usePDFStore()
+  const { pdfDoc, isLoading } = usePick(usePDFStore, 'pdfDoc', 'isLoading')
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   const own = OWN_FILES.includes(tool.id)
   const ready = own || !!pdfDoc
@@ -59,7 +59,7 @@ export const ToolPage: React.FC<{ tool: Tool; path: string }> = ({ tool, path })
 /** The document the tool works on. */
 const OpenFile: React.FC = () => {
   const navigate = useNavigate()
-  const { fileName, pageCount } = usePDFStore()
+  const { fileName, pageCount } = usePick(usePDFStore, 'fileName', 'pageCount')
   const may = useMayLeave()
   const d = useLibrary(s => s.documents.find(x => x.id === sessionIdForName(fileName)))
   return (

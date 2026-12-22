@@ -1,6 +1,6 @@
 import React from 'react'
 import { Icon } from '../../ui/Icon'
-import { useAnnotationsStore } from '../../store'
+import { useAnnotationsStore, usePick } from '../../store'
 import type { StickyAnnotation } from '../../store/types'
 import { format } from 'date-fns'
 import { startPointerDrag } from '../../utils/pointerDrag'
@@ -8,7 +8,7 @@ import { startPointerDrag } from '../../utils/pointerDrag'
 interface Props { annotation: StickyAnnotation; zoom: number }
 
 export const StickyNote: React.FC<Props> = ({ annotation, zoom }) => {
-  const { updateAnnotation, removeAnnotation, pushHistory } = useAnnotationsStore()
+  const { updateAnnotation, removeAnnotation, pushHistory } = usePick(useAnnotationsStore, 'updateAnnotation', 'removeAnnotation', 'pushHistory')
 
   const handlePointerDown = (e: React.PointerEvent) => {
     const tag = (e.target as HTMLElement).tagName

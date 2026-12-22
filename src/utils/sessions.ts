@@ -1,7 +1,11 @@
 // ─────────────────────────────────────────────────────────────
 // Session persistence via IndexedDB
-// Stores the full PDF bytes + annotations + metadata so a user can
-// resume working exactly where they left off, even after closing the tab.
+// Stores the PDF + annotations + metadata so a user can resume working
+// exactly where they left off, even after closing the tab.
+//
+// The file itself is kept apart from what was done to it: the work changes all
+// the time, the file hardly ever, and writing a hundred megabytes again for
+// every moved text box is what made large documents stutter.
 // ─────────────────────────────────────────────────────────────
 import type { Annotation, FormField, PageInfo } from '../store/types'
 
@@ -12,7 +16,10 @@ const DB_VERSION = 1
 export interface PdfSession {
   id: string
   name: string
-  pdfBytes: ArrayBuffer
+  /** Where the PDF is, in the store of files */
+  file?: string
+  /** The PDF itself, in documents saved up to version 0.3.0 */
+  pdfBytes?: ArrayBuffer
   annotations: Annotation[]
   formFields: FormField[]
   pageOrder: number[]
@@ -57,6 +64,8 @@ function open(name: string, version: number, store: string): () => Promise<IDBDa
 }
 const documents = open(DB_NAME, DB_VERSION, STORE)
 const metas = open(META_DB, 1, META)
+const FILES = 'files'
+const files = open('hebrew-pdf-editor-files', 1, FILES)
 
 async function run<T>(db: () => Promise<IDBDatabase>, store: string, mode: IDBTransactionMode, fn: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   const transaction = (await db()).transaction(store, mode)
@@ -70,6 +79,7 @@ async function run<T>(db: () => Promise<IDBDatabase>, store: string, mode: IDBTr
   })
 }
 const tx = <T,>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => IDBRequest<T>) => run(documents, STORE, mode, fn)
+const fileTx = <T,>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => IDBRequest<T>) => run(files, FILES, mode, fn)
 const metaTx = <T,>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => IDBRequest<T>) => run(metas, META, mode, fn)
 
 function metaOf({ pdfBytes: _b, annotations: _a, formFields: _f, pageInfos: _i, pageOrder: _o, ...meta }: PdfSession): SessionMeta {
@@ -85,19 +95,58 @@ export class StorageFullError extends Error {
   constructor() { super('storage full'); this.name = 'StorageFullError' }
 }
 
+/** The PDF of a saved document. */
+export async function sessionBytes(s: PdfSession): Promise<ArrayBuffer> {
+  if (s.pdfBytes) return s.pdfBytes.slice(0)
+  const kept = await fileTx<{ data: Blob | ArrayBuffer } | undefined>('readonly', store => store.get(s.file!))
+  if (!kept) throw new Error('file is gone')
+  return kept.data instanceof Blob ? kept.data.arrayBuffer() : kept.data
+}
+
+export const hasFile = async (id: string) => await fileTx('readonly', store => store.count(id)) > 0
+
+async function putFile(id: string, bytes: Uint8Array) {
+  try { await fileTx('readwrite', store => store.put({ id, data: new Blob([bytes as BlobPart]) })) } catch (e: any) {
+    if (e?.name === 'QuotaExceededError') throw e
+    // Safari keeps no Blobs in a private window
+    await fileTx('readwrite', store => store.put({ id, data: bytes.slice().buffer }))
+  }
+}
+
+/** Removes a file no document needs any more. */
+async function dropFile(id: string | undefined) {
+  if (!id) return
+  const inUse = (await metaTx<SessionMeta[]>('readonly', store => store.getAll())).some(m => m.file === id)
+  if (!inUse) await fileTx('readwrite', store => store.delete(id))
+}
+
+/** Files left behind by a save that was cut short. Named by when they were made. */
+async function dropLostFiles(known: SessionMeta[]) {
+  const used = new Set(known.map(m => m.file))
+  for (const id of await fileTx<IDBValidKey[]>('readonly', store => store.getAllKeys()) as string[]) {
+    if (!used.has(id) && Date.now() - Number(id.split('_')[0]) > 3600_000) await fileTx('readwrite', store => store.delete(id))
+  }
+}
+
 async function put(session: PdfSession): Promise<void> {
   await tx('readwrite', store => store.put(session))
   await metaTx('readwrite', store => store.put(metaOf(session)))
 }
 
 /**
- * Save a document. When the storage is full, the recycle bin makes room, oldest
+ * Save a document; `bytes` only if its file is not kept yet. When the storage is full, the recycle bin makes room, oldest
  * first; a document the user has not deleted is never given up for another.
  */
-export async function saveSession(session: PdfSession): Promise<void> {
+export async function saveSession(session: PdfSession, bytes?: Uint8Array): Promise<void> {
   let bin: SessionMeta[] | null = null
+  const before = await getMeta(session.id)
   for (;;) {
-    try { return await put(session) } catch (e: any) {
+    try {
+      if (bytes) await putFile(session.file!, bytes)
+      await put(session)
+      if (before && before.file !== session.file) await dropFile(before.file).catch(console.warn)
+      return
+    } catch (e: any) {
       const full = e?.name === 'QuotaExceededError' || /quota|storage/i.test(String(e?.message || e))
       if (!full) { console.error('saveSession failed', e); throw e }
       bin ??= (await listSessions()).filter(m => m.trashed && m.id !== session.id).sort((a, b) => a.trashed!.at - b.trashed!.at)
@@ -119,7 +168,7 @@ async function move(id: string, change: (s: PdfSession) => PdfSession): Promise<
   const next = change(session)
   // The new place first: a failure half way leaves two, never none
   await saveSession(next)
-  await deleteSession(id)
+  await forget(id)
   return next
 }
 
@@ -140,8 +189,10 @@ export async function restoreSession(id: string): Promise<PdfSession | null> {
   })
 }
 
+let swept = false
 /** Whatever has been in the bin for its full time goes. */
 export async function emptyOldBin(all: SessionMeta[]): Promise<SessionMeta[]> {
+  if (!swept) { swept = true; dropLostFiles(all).catch(console.warn) }
   const old = all.filter(m => m.trashed && Date.now() - m.trashed.at > BIN_DAYS * DAY)
   for (const m of old) await deleteSession(m.id)
   return old.length ? all.filter(m => !old.includes(m)) : all
@@ -156,10 +207,16 @@ export async function getSession(id: string): Promise<PdfSession | undefined> {
   }
 }
 
+async function forget(id: string) {
+  await tx('readwrite', store => store.delete(id))
+  await metaTx('readwrite', store => store.delete(id))
+}
+
 export async function deleteSession(id: string): Promise<void> {
   try {
-    await tx('readwrite', store => store.delete(id))
-    await metaTx('readwrite', store => store.delete(id))
+    const meta = await getMeta(id)
+    await forget(id)
+    await dropFile(meta?.file)
   } catch (e) {
     console.warn('deleteSession failed', e)
   }

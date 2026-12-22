@@ -1,8 +1,8 @@
 import React, { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useUIStore } from '../store'
+import { useUIStore, usePick } from '../store'
 import { useLibrary } from '../store/library'
-import { getSession, type SessionMeta } from '../utils/sessions'
+import { getSession, sessionBytes, type SessionMeta } from '../utils/sessions'
 import { embedAnnotationsIntoPdf, shareOrDownload } from '../utils/pdfExport'
 import { useDocuments, isOpen, closeDocument, trashDocument } from '../hooks/useDocuments'
 import { Icon, type IconName } from '../ui/Icon'
@@ -27,7 +27,7 @@ export async function asFile(id: string): Promise<File> {
   if (!s) throw new Error('document is gone')
   const { watermark = null, pageNumbers = null } = s as { watermark?: any; pageNumbers?: any }
   const bytes = await embedAnnotationsIntoPdf(
-    new Uint8Array(s.pdfBytes.slice(0)), s.annotations as any, s.formFields as any, s.pageInfos as any, s.pageOrder, { watermark, pageNumbers })
+    new Uint8Array(await sessionBytes(s)), s.annotations as any, s.formFields as any, s.pageInfos as any, s.pageOrder, { watermark, pageNumbers })
   return new File([bytes as BlobPart], s.name, { type: 'application/pdf' })
 }
 
@@ -35,7 +35,7 @@ export async function asFile(id: string): Promise<File> {
 export function useDocActions() {
   const navigate = useNavigate()
   const { openSaved } = useDocuments()
-  const { addToast, confirm } = useUIStore()
+  const { addToast, confirm } = usePick(useUIStore, 'addToast', 'confirm')
 
   const open = (d: SessionMeta, e?: React.MouseEvent) => {
     const picture = e?.currentTarget.closest('[data-doc]')?.querySelector<HTMLElement>('.pg')

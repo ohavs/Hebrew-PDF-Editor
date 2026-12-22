@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { usePDFStore, useUIStore } from '../../store'
+import { usePDFStore, useUIStore, usePick } from '../../store'
 import { useLibrary } from '../../store/library'
 import { placeSignature } from '../../utils/placeSignature'
 import { Icon } from '../../ui/Icon'
@@ -8,8 +8,8 @@ import { SignatureModal } from '../tools/SignatureModal'
 
 /** Choosing the signature tool offers the saved ones first, or draws a new one. */
 export const SignSheet: React.FC = () => {
-  const { activeTool, setTool, savedSignatures } = useUIStore()
-  const { pdfDoc, isLoading } = usePDFStore()
+  const { activeTool, setTool, savedSignatures } = usePick(useUIStore, 'activeTool', 'setTool', 'savedSignatures')
+  const { pdfDoc, isLoading } = usePick(usePDFStore, 'pdfDoc', 'isLoading')
   const { sign, setSign } = useLibrary()
   const [drawing, setDrawing] = useState(false)
   const on = activeTool === 'signature' && !!pdfDoc

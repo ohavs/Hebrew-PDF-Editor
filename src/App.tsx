@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { useAnnotationsStore, usePDFStore, useUIStore } from './store'
+import { useAnnotationsStore, usePDFStore, useUIStore, usePick } from './store'
 import { MobilePropertiesDrawer } from './components/panels/MobilePropertiesDrawer'
 import { LeftPanel } from './components/panels/LeftPanel'
 import { RightPanel } from './components/panels/RightPanel'
@@ -83,7 +83,7 @@ export default function App({ create }: { create: boolean }) {
 /** The page fills the screen; the bars float over it and step aside while reading. */
 const PhoneEditor: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => {
   const box = useRef<HTMLDivElement>(null)
-  const { pdfDoc, currentPage, pageCount, pageOrder } = usePDFStore()
+  const { pdfDoc, currentPage, pageCount, pageOrder } = usePick(usePDFStore, 'pdfDoc', 'currentPage', 'pageCount', 'pageOrder')
   const [quiet, setQuiet] = useState(false)
   const [settings, setSettings] = useState(false)
   const busy = useUIStore(s => s.activeTool !== 'select' || s.searchOpen)

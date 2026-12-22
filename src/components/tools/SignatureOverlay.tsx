@@ -1,5 +1,5 @@
 import React from 'react'
-import { useAnnotationsStore, useUIStore } from '../../store'
+import { useAnnotationsStore, useUIStore, usePick } from '../../store'
 import type { SignatureAnnotation } from '../../store/types'
 import { startPointerDrag } from '../../utils/pointerDrag'
 
@@ -8,8 +8,8 @@ interface Props { annotation: SignatureAnnotation; zoom: number }
 const IS_COARSE = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches
 
 export const SignatureOverlay: React.FC<Props> = ({ annotation, zoom }) => {
-  const { updateAnnotation, removeAnnotation, selectAnnotation, selectedId, pushHistory } = useAnnotationsStore()
-  const { activeTool } = useUIStore()
+  const { updateAnnotation, removeAnnotation, selectAnnotation, selectedId, pushHistory } = usePick(useAnnotationsStore, 'updateAnnotation', 'removeAnnotation', 'selectAnnotation', 'selectedId', 'pushHistory')
+  const { activeTool } = usePick(useUIStore, 'activeTool')
   const isSelected = selectedId === annotation.id
 
   // Draggable in select mode AND while the signature tool is active —

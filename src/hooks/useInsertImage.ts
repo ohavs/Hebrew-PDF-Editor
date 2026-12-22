@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import { usePDFStore, useAnnotationsStore, useUIStore } from '../store'
+import { usePDFStore, useAnnotationsStore, useUIStore, usePick } from '../store'
 import type { ImageAnnotation, TextBoxAnnotation, Point } from '../store/types'
 
 /** How much of the page a freshly inserted picture takes at most. */
@@ -65,7 +65,7 @@ async function downscale(src: string, width: number, height: number): Promise<st
 }
 
 export function useInsertImage() {
-  const { addToast } = useUIStore()
+  const { addToast } = usePick(useUIStore, 'addToast')
 
   /** Place a picture, fitted to the page and centred on `at` if given. */
   const insertImage = useCallback(async (

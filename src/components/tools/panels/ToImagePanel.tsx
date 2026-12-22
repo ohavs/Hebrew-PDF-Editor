@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { usePDFStore, useUIStore } from '../../../store'
+import { usePDFStore, useUIStore, usePick } from '../../../store'
 import { triggerDownload } from '../../../utils/pdfExport'
 import { useEditedBytes } from '../../../hooks/usePageOps'
 import {
@@ -8,8 +8,8 @@ import {
 } from '../toolsShared'
 
 export const ToImagePanel: React.FC = () => {
-  const { pdfDoc, pageCount, currentPage, pageOrder, fileName } = usePDFStore()
-  const { addToast } = useUIStore()
+  const { pdfDoc, pageCount, currentPage, pageOrder, fileName } = usePick(usePDFStore, 'pdfDoc', 'pageCount', 'currentPage', 'pageOrder', 'fileName')
+  const { addToast } = usePick(useUIStore, 'addToast')
   const [format, setFormat] = useState<'png' | 'jpeg'>('png')
   const [scope, setScope] = useState<'current' | 'all' | 'custom'>('all')
   const [customRange, setCustomRange] = useState('')

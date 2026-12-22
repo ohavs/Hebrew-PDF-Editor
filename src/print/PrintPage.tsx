@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import * as m from 'motion/react-m'
-import { usePDFStore, useUIStore } from '../store'
+import { usePDFStore, useUIStore, usePick } from '../store'
 import { useEditedBytes } from '../hooks/usePageOps'
 import { useStepBack } from '../components/editor/EditorPhone'
 import { loadEditedForRender, renderPageCanvas } from '../components/tools/toolsShared'
@@ -19,8 +19,8 @@ interface Ready { bytes: Uint8Array; doc: any; sizes: Size[] }
 export const PrintPage: React.FC = () => {
   const navigate = useNavigate()
   const back = useStepBack()
-  const { pdfDoc, isLoading, fileName } = usePDFStore()
-  const { addToast } = useUIStore()
+  const { pdfDoc, isLoading, fileName } = usePick(usePDFStore, 'pdfDoc', 'isLoading', 'fileName')
+  const { addToast } = usePick(useUIStore, 'addToast')
   const edited = useEditedBytes()
   const [ready, setReady] = useState<Ready | null>(null)
   const [setup, setSetup] = useState<PrintSetup>({ copies: 1, range: 'all', per: 1, color: true, duplex: false, margin: false })

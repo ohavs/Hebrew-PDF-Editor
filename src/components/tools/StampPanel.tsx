@@ -1,12 +1,12 @@
 import React, { useState } from 'react'
-import { useUIStore } from '../../store'
+import { useUIStore, usePick } from '../../store'
 
 const STAMPS_HE = ['אושר','טיוטה','סודי','התקבל','בוטל','דחוף','לבדיקה']
 const STAMPS_EN = ['APPROVED','DRAFT','CONFIDENTIAL','RECEIVED','CANCELLED','URGENT','FOR REVIEW']
 const STAMP_COLORS = ['#dc2626','#2563eb','#16a34a','#d97706','#7c3aed','#0891b2']
 
 export const StampPanel: React.FC = () => {
-  const { stampText, setStampText, stampColor, setStampColor, stampIsHebrew, setStampIsHebrew } = useUIStore()
+  const { stampText, setStampText, stampColor, setStampColor, stampIsHebrew, setStampIsHebrew } = usePick(useUIStore, 'stampText', 'setStampText', 'stampColor', 'setStampColor', 'stampIsHebrew', 'setStampIsHebrew')
   const [customText, setCustomText] = useState('')
 
   const stamps = stampIsHebrew ? STAMPS_HE : STAMPS_EN

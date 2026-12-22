@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useAnnotationsStore, usePDFStore, useUIStore } from '../store'
+import { useAnnotationsStore, usePDFStore, useUIStore, usePick } from '../store'
 import { useDownloadDocument } from './usePageOps'
 
 export function useKeyboard() {
@@ -10,9 +10,9 @@ export function useKeyboard() {
   const { download } = useDownloadDocument()
   const save = useRef(download)
   save.current = download
-  const { undo, redo } = useAnnotationsStore()
-  const { setZoom, zoom, setCurrentPage, currentPage, pageCount } = usePDFStore()
-  const { setTool } = useUIStore()
+  const { undo, redo } = usePick(useAnnotationsStore, 'undo', 'redo')
+  const { setZoom, zoom, setCurrentPage, currentPage, pageCount } = usePick(usePDFStore, 'setZoom', 'zoom', 'setCurrentPage', 'currentPage', 'pageCount')
+  const { setTool } = usePick(useUIStore, 'setTool')
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
