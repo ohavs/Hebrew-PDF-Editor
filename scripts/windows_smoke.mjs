@@ -70,7 +70,7 @@ try {
   const page = await until('the page', () => browser.contexts()[0]?.pages()[0])
   page.setDefaultTimeout(30_000)
   page.on('console', m => { if (m.type() === 'error') console.log('console:', m.text()) })
-  await page.getByText('נטען: חוזה.pdf').waitFor()
+  await page.getByText('חוזה.pdf', { exact: true }).first().waitFor()
   await page.locator('canvas').first().waitFor()
   await sleep(1500)
   screenshot('windows-1-editor')
