@@ -19,7 +19,7 @@ export const DefaultApp: React.FC = () => {
     <div className="f">
       <Icon name="file" size={24} />
       <span className="grow">
-        <b>פתיחת קובצי PDF כאן</b>
+        <b style={{ display: 'block' }}>פתיחת קובצי PDF כאן</b>
         <span className="m">{mine ? 'זו אפליקציית ברירת המחדל'
           : isAndroid ? 'פותחים קובץ, בוחרים PDF Pro ואז "תמיד"' : 'בוחרים את PDF Pro בהגדרות Windows'}</span>
       </span>

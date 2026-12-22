@@ -102,7 +102,8 @@ try {
   await sleep(1000)
   screenshot('windows-1c-settings')
   await page.getByRole('button', { name: 'המסמכים שלי', exact: true }).click()
-  const update = page.getByRole('button', { name: 'עדכון לגרסה 99.0.0' })
+  // The settings page has one too, and may still be on its way out
+  const update = page.locator('.side').getByRole('button', { name: 'עדכון לגרסה 99.0.0' })
   await update.waitFor()
   await sleep(1000)
   screenshot('windows-2-home')
