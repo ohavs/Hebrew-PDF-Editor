@@ -10,9 +10,23 @@ import { turnPage } from '../read/view'
 import { step, useSearch } from '../read/find'
 import { marked, searchSelected, selectPage, unselect } from '../read/selection'
 import type { Annotation, ToolType } from '../store/types'
+import { isNative } from '../native/host'
+import { useTabs } from '../store/tabs'
+import { goToTab, useDocuments } from './useDocuments'
+import { useCloseTab } from './useLeave'
 import { useDownloadDocument } from './usePageOps'
 
 const TOOLS: Record<string, ToolType> = { KeyV: 'select', KeyT: 'text', KeyH: 'highlight', KeyU: 'underline', KeyD: 'draw', KeyE: 'eraser', KeyS: 'shapes', KeyN: 'stamp', KeyC: 'comment', KeyG: 'signature' }
+
+function nextTab(by: 1 | -1) {
+  const { tabs, active } = useTabs.getState(), at = tabs.findIndex(t => t.key === active)
+  if (at >= 0 && tabs.length > 1) goToTab(tabs[(at + by + tabs.length) % tabs.length])
+}
+function pickAnother(use: (f: File) => void) {
+  const input = Object.assign(document.createElement('input'), { type: 'file', accept: '.pdf,application/pdf' })
+  input.onchange = () => { if (input.files![0]) use(input.files![0]) }
+  input.click()
+}
 
 /** The keys of the editor. Letters go by their place on the keyboard: in Hebrew they are other letters. */
 export function useKeyboard() {
@@ -20,6 +34,10 @@ export function useKeyboard() {
   const { download } = useDownloadDocument()
   const save = useRef(download)
   save.current = download
+  const { openFile } = useDocuments()
+  const open = useRef(openFile)
+  open.current = openFile
+  const close = useRef(useCloseTab())
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -54,6 +72,10 @@ export function useKeyboard() {
           case 'KeyS': e.preventDefault(); stopTyping(); if (pdfDoc) save.current(); return
           case 'KeyF': e.preventDefault(); if (pdfDoc) searchSelected(); return
           case 'KeyG': if (!useSearch.getState().hits.length) return; e.preventDefault(); step(e.shiftKey ? -1 : 1); return
+          case 'KeyO': e.preventDefault(); pickAnother(f => open.current(f, '/editor')); return
+          // In a browser these two are the browser's own
+          case 'KeyW': if (!isNative) return; e.preventDefault(); { const t = useTabs.getState(), tab = t.tabs.find(x => x.key === t.active); if (tab) close.current(tab) } return
+          case 'Tab': e.preventDefault(); nextTab(e.shiftKey ? -1 : 1); return
           case 'KeyP': e.preventDefault(); stopTyping(); if (pdfDoc) navigate.current('/print'); return
         }
         return

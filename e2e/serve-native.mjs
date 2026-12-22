@@ -18,6 +18,9 @@ const types = {
 function nativeSide() {
   const staged = new Map()
   const calls = window.__nativeCalls = []
+  const heard = {}
+  /** What the native side tells the interface of its own accord. */
+  window.__tell = event => window.__TAURI_INTERNALS__.runCallback(heard[event], { event, id: 0, payload: null })
   const commands = {
     stage_file({ name }) {
       const id = String(staged.size + 1)
@@ -46,7 +49,7 @@ function nativeSide() {
     take_opened_file: () => { const f = window.__opened; window.__opened = null; return f ?? null },
     check_update: () => window.__update ?? null,
     install_update({ progress }) { window.__TAURI_INTERNALS__.runCallback(progress.id, { index: 0, message: 0.4 }) },
-    'plugin:event|listen': () => 1,
+    'plugin:event|listen'({ event, handler }) { heard[event] = handler; return handler },
   }
   let next = 1
   const callbacks = new Map()

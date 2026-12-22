@@ -127,12 +127,18 @@ export function fontAt(pdfDoc: object, page: number, index: number): Promise<Fon
   })
 }
 
+/** Documents that are open beside the one on the screen. */
+export const held = new WeakSet<object>()
+export function letGo(pdfDoc: any) {
+  held.delete(pdfDoc)
+  // Whoever still reads from it gets a moment to finish
+  setTimeout(() => { if (!held.has(pdfDoc) && usePDFStore.getState().pdfDoc !== pdfDoc) pdfDoc.loadingTask?.destroy().catch(() => {}) }, 4000)
+}
+
 // A document that was put away, or replaced by a newer version of itself, holds
 // a whole copy of the file in each worker
 usePDFStore.subscribe((s, before) => {
   if (before.pdfDoc === s.pdfDoc) return
   if (!s.pdfDoc && worker) { ready = null; send({ type: 'close' }) }
-  // Whoever still reads from it gets a moment to finish
-  const old = before.pdfDoc
-  if (old) setTimeout(() => old.loadingTask?.destroy().catch(() => {}), 4000)
+  if (before.pdfDoc && !held.has(before.pdfDoc)) letGo(before.pdfDoc)
 })

@@ -38,6 +38,8 @@ export interface PdfSession {
   /** Holds work that is in no file yet */
   unsaved?: boolean
   formDeclined?: boolean
+  /** What the file held when it came from outside, in short */
+  origin?: string
   /** In the recycle bin: since when, and the id to return to */
   trashed?: { at: number; id: string }
 }
@@ -90,6 +92,14 @@ function metaOf({ pdfBytes: _b, annotations: _a, formFields: _f, pageInfos: _i, 
 /** Generate a stable session id from a file name. */
 export function sessionIdForName(name: string): string {
   return 'sess_' + name.replace(/[^a-zA-Z0-9֐-׿]/g, '_').slice(0, 60)
+}
+
+/** `name`, or the same with the first number that is not among the ids taken. */
+export function freeName(name: string, taken: Set<string>): string {
+  if (!taken.has(sessionIdForName(name))) return name
+  // An id holds the start of the name only, and the number has to be in it
+  const base = name.replace(/( \(\d+\))?\.pdf$/i, '').slice(0, 52).trimEnd()
+  for (let n = 2; ; n++) if (!taken.has(sessionIdForName(`${base} (${n}).pdf`))) return `${base} (${n}).pdf`
 }
 
 export class StorageFullError extends Error {
@@ -182,11 +192,8 @@ export async function restoreSession(id: string): Promise<PdfSession | null> {
   const taken = new Set((await listSessions()).map(m => m.id))
   return move(id, ({ trashed, ...s }) => {
     if (!taken.has(trashed!.id)) return { ...s, id: trashed!.id }
-    const base = s.name.replace(/\.pdf$/i, '')
-    for (let n = 2; ; n++) {
-      const name = `${base} (${n}).pdf`
-      if (!taken.has(sessionIdForName(name))) return { ...s, name, id: sessionIdForName(name) }
-    }
+    const name = freeName(s.name, taken)
+    return { ...s, name, id: sessionIdForName(name) }
   })
 }
 

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { usePDFStore, useUIStore, usePick } from '../store'
 import { Icon } from '../ui/Icon'
-import { persistCurrentSession } from '../hooks/useSessions'
+import { persistCurrentSession } from '../store/keep'
 import { checkForUpdate, installUpdate, isAndroid, type UpdateInfo } from './host'
 
 // Checked quietly once per launch; the home page mounts many times

@@ -4,12 +4,12 @@ import { usePDFStore, useAnnotationsStore, useUIStore, usePick } from '../../sto
 import { useMayLeave } from '../../hooks/useLeave'
 import { useInsertImage } from '../../hooks/useInsertImage'
 import { useDownloadDocument } from '../../hooks/usePageOps'
-import { closeDocument } from '../../hooks/useDocuments'
 import { computeFitZoom } from '../../utils/fitZoom'
 import type { ToolType } from '../../store/types'
 import { Icon, type IconName } from '../../ui/Icon'
 import { IconButton, Tile } from '../../ui/controls'
 import { useBack } from './EditorPhone'
+import { TabStrip } from './Tabs'
 import { findFields, useForm } from '../../forms/state'
 import { EDIT_TOOLS } from './tools'
 import { Popover } from '../../ui/Popover'
@@ -22,11 +22,11 @@ import { useTarget } from '../../edit/target'
 const ROW: Array<ToolType | null> = ['select', null, 'text', 'signature', 'highlight', 'draw', 'redact', null, 'edit-text', 'eraser', 'image', 'comment', 'shapes', 'stamp', null]
 
 /** The PC editor's three rows: the document, the tools, and what the tool needs. */
-export const EditorTop: React.FC = () => {
+export const EditorTop: React.FC<{ create: boolean }> = ({ create }) => {
   const navigate = useNavigate()
   const back = useBack()
   const may = useMayLeave()
-  const { pdfDoc, fileName, zoom, setZoom, currentPage, setCurrentPage, pageCount, unsaved } = usePick(usePDFStore, 'pdfDoc', 'fileName', 'zoom', 'setZoom', 'currentPage', 'setCurrentPage', 'pageCount', 'unsaved')
+  const { pdfDoc, zoom, setZoom, currentPage, setCurrentPage, pageCount } = usePick(usePDFStore, 'pdfDoc', 'zoom', 'setZoom', 'currentPage', 'setCurrentPage', 'pageCount')
   const pageOrder = usePDFStore(s => s.pageOrder), at = pageOrder.indexOf(currentPage)
   const { past, future, undo, redo } = usePick(useAnnotationsStore, 'past', 'future', 'undo', 'redo')
   const { activeTool, setTool, toolboxOpen, setToolboxOpen, searchOpen, setSearchOpen, setSettingsOpen, rightPanelOpen, setRightPanelOpen } = usePick(useUIStore, 'activeTool', 'setTool', 'toolboxOpen', 'setToolboxOpen', 'searchOpen', 'setSearchOpen', 'setSettingsOpen', 'rightPanelOpen', 'setRightPanelOpen')
@@ -47,12 +47,6 @@ export const EditorTop: React.FC = () => {
     setTool(id)
   }
   const finish = async (how: () => Promise<boolean>) => { setBusy(true); try { await how() } finally { setBusy(false) } }
-  const close = async () => {
-    if (!await may()) return
-    navigate('/')
-    // Gone once the screen has left, so it does not empty before the eyes
-    setTimeout(() => closeDocument(pdfDoc), 500)
-  }
   const fullscreen = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()
 
   const tool = (key: string, label: string, icon: IconName, on: boolean, run: () => void, disabled = !pdfDoc, group = 'tool') => (
@@ -66,13 +60,7 @@ export const EditorTop: React.FC = () => {
       <div className="tabs">
         <IconButton icon="back" label="חזור" onClick={back} />
         <IconButton icon="home" label="דף ראשי" onClick={async () => { if (await may()) navigate('/') }} />
-        {pdfDoc && (
-          <div className="tab">
-            <span className="el">{fileName}</span>
-            {unsaved && <span title="יש שינויים שעוד לא נשמרו לקובץ" style={{ width: 8, height: 8, borderRadius: 9, background: 'var(--fill)', flex: 'none', marginInlineStart: 4 }} />}
-            <IconButton icon="x" label="סגירת הלשונית" size={16} onClick={close} />
-          </div>
-        )}
+        <TabStrip create={create} />
         <span className="grow" />
         {pdfDoc && <>
           <IconButton icon="undo" label="בטל (Ctrl+Z)" disabled={!past.length} onClick={undo} />

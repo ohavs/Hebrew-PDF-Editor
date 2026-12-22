@@ -39,7 +39,7 @@ interface UIState {
   isFullscreen: boolean
   isMobileMenuOpen: boolean
   showDropOverlay: boolean
-  toasts: Array<{ id: string; message: string; type: 'info'|'success'|'error'|'warning'; undo?: () => void }>
+  toasts: Array<{ id: string; message: string; type: 'info'|'success'|'error'|'warning'; undo?: () => void; undoLabel?: string }>
   toolboxOpen: boolean
   toolboxCategory: string
   settingsOpen: boolean
@@ -95,7 +95,7 @@ interface UIState {
   setFullscreen: (v: boolean) => void
   setMobileMenuOpen: (v: boolean) => void
   setShowDropOverlay: (v: boolean) => void
-  addToast: (message: string, type?: 'info'|'success'|'error'|'warning', undo?: () => void) => void
+  addToast: (message: string, type?: 'info'|'success'|'error'|'warning', undo?: () => void, undoLabel?: string) => void
   removeToast: (id: string) => void
   setToolboxOpen: (v: boolean) => void
   setToolboxCategory: (cat: string) => void
@@ -183,11 +183,11 @@ export const useUIStore = create<UIState>()((set, get) => ({
   setFullscreen: (v) => set({ isFullscreen: v }),
   setMobileMenuOpen: (v) => set({ isMobileMenuOpen: v }),
   setShowDropOverlay: (v) => set({ showDropOverlay: v }),
-  addToast: (message, type = 'info', undo) => {
+  addToast: (message, type = 'info', undo, undoLabel) => {
     // The result sheet on screen already says that it worked
     if (type === 'success' && useLibrary.getState().result) return
     const id = uuidv4()
-    set((s) => ({ toasts: [...s.toasts, { id, message, type, undo }].slice(-3) }))
+    set((s) => ({ toasts: [...s.toasts, { id, message, type, undo, undoLabel }].slice(-3) }))
     // One that can be undone goes when the line under it has run out
     if (!undo) setTimeout(() => get().removeToast(id), 3500)
   },
@@ -317,6 +317,10 @@ interface PDFState {
   unsaved: boolean
   /** The form was offered, and left as it is */
   formDeclined: boolean
+  /** What the file held when it came from outside */
+  origin: string | null
+  /** Made of blank pages here: another can be added at its end */
+  authored: boolean
   recentFiles: Array<{ name: string; size: number; lastOpened: number; dataUrl?: string }>
 
   setPdfDoc: (doc: any, bytes: Uint8Array, name: string, pageCount: number) => void
@@ -357,6 +361,8 @@ export const usePDFStore = create<PDFState>()((set, get) => ({
   hasUnsavedChanges: false,
   unsaved: false,
   formDeclined: false,
+  origin: null,
+  authored: false,
   recentFiles: JSON.parse(localStorage.getItem('recentFiles') || '[]'),
 
   setPdfDoc: (doc, bytes, name, pageCount) => {
@@ -364,12 +370,12 @@ export const usePDFStore = create<PDFState>()((set, get) => ({
     const infos: PageInfo[] = order.map(i => ({ index: i, width: 595, height: 842, rotation: 0, scale: 1 }))
     // A watermark or numbering belongs to the document it was put on, and
     // stays through that document's own rebuilds
-    if (name !== get().fileName) set({ watermark: null, pageNumbers: null, formDeclined: false })
+    if (name !== get().fileName) set({ watermark: null, pageNumbers: null, formDeclined: false, origin: null, authored: false })
     // The same document again: a tool rebuilt it
     const rebuilt = !!get().pdfDoc && name === get().fileName
     set({ unsaved: rebuilt, pdfDoc: doc, pdfBytes: bytes, fileName: name, pageCount, pageOrder: order, pageInfos: infos, pageLabels: new Array(pageCount).fill(null), currentPage: 0, hasUnsavedChanges: false })
   },
-  clearPdf: () => set({ pdfDoc: null, pdfBytes: null, fileName: '', pageCount: 0, currentPage: 0, pageOrder: [], pageInfos: [], pageLabels: [], watermark: null, pageNumbers: null, hasUnsavedChanges: false, unsaved: false, formDeclined: false }),
+  clearPdf: () => set({ pdfDoc: null, pdfBytes: null, fileName: '', pageCount: 0, currentPage: 0, pageOrder: [], pageInfos: [], pageLabels: [], watermark: null, pageNumbers: null, hasUnsavedChanges: false, unsaved: false, formDeclined: false, origin: null, authored: false }),
   setCurrentPage: (page) => set({ currentPage: Math.max(0, Math.min(page, get().pageCount - 1)) }),
   setZoom: (zoom) => set({ zoom: Math.max(0.25, Math.min(zoom, 5.0)) }),
   setViewMode: (mode) => set({ viewMode: mode }),

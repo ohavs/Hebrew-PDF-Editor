@@ -1,5 +1,6 @@
 import { AnimatePresence } from 'motion/react'
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useLocation, useNavigationType } from 'react-router-dom'
 import { useAnnotationsStore, usePDFStore, useUIStore, usePick } from './store'
 import { LeftPanel } from './components/panels/LeftPanel'
 import { Badge, ContextMenu } from './edit/ContextMenu'
@@ -24,9 +25,10 @@ import { SignSheet } from './components/editor/SignSheet'
 import { useGuardedExit } from './hooks/useLeave'
 import { useKeyboard } from './hooks/useKeyboard'
 import { usePasteAndDrop } from './hooks/usePasteAndDrop'
-import { useDocuments } from './hooks/useDocuments'
+import { goToTab, useDocuments } from './hooks/useDocuments'
+import { beside, park } from './store/tabs'
 import { useIsMobile } from './hooks/useIsMobile'
-import { persistCurrentSession } from './hooks/useSessions'
+import { persistCurrentSession } from './store/keep'
 
 /**
  * The reader and editor. The authoring area is the same screen; it just starts
@@ -38,6 +40,15 @@ export default function App({ create }: { create: boolean }) {
   const { openFile } = useDocuments()
   const open = useRef(openFile)
   open.current = openFile
+
+  // A new document begins with nothing on the screen, and coming back to the
+  // editor with documents open, one of them is
+  const location = useLocation(), how = useNavigationType()
+  useLayoutEffect(() => {
+    if (create && how === 'PUSH') return park()
+    const { pdfDoc, isLoading } = usePDFStore.getState(), last = beside(null)
+    if (!create && !pdfDoc && !isLoading && last) goToTab(last)
+  }, [create, location.key]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useKeyboard()
   useGuardedExit(useBack())
@@ -74,13 +85,13 @@ export default function App({ create }: { create: boolean }) {
     }
   }, [setShowDropOverlay])
 
-  const searchOpen = useUIStore(s => s.searchOpen), hasDoc = usePDFStore(s => !!s.pdfDoc), text = useDisplay(s => s.text)
-  const viewer = <PDFViewer emptyState={create ? <NewDocumentPanel /> : undefined} footer={create ? <AddPageBar /> : undefined} />
+  const searchOpen = useUIStore(s => s.searchOpen), hasDoc = usePDFStore(s => !!s.pdfDoc), text = useDisplay(s => s.text), authored = usePDFStore(s => s.authored)
+  const viewer = <PDFViewer emptyState={create ? <NewDocumentPanel /> : undefined} footer={authored ? <AddPageBar /> : undefined} />
 
   return (
     <>
       {phone ? <PhoneEditor title={create ? 'מסמך חדש' : 'עורך PDF'}>{viewer}</PhoneEditor> : <>
-        <EditorTop />
+        <EditorTop create={create} />
         <div style={{ display: 'flex', flex: 1, minHeight: 0, position: 'relative' }}>
           <LeftPanel />
           {viewer}

@@ -1,5 +1,5 @@
 import React from 'react'
-import { persistCurrentSession } from '../../hooks/useSessions'
+import { persistCurrentSession } from '../../store/keep'
 
 interface State { hasError: boolean }
 

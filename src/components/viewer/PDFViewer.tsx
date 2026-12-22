@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallba
 import { usePDFStore, useUIStore, usePick } from '../../store'
 import { menuAt, pointerDown, pointerOver } from '../../edit/gestures'
 import { useEdit } from '../../edit/state'
+import { takePlace, useTabs } from '../../store/tabs'
 import { pageTurning, slideIn, spreads, useDisplay } from '../../read/view'
 import { watchSelection } from '../../read/selection'
 import { PDFPage } from './PDFPage'
@@ -42,6 +43,8 @@ export const PDFViewer: React.FC<{ emptyState?: React.ReactNode; footer?: React.
   // The options have room of their own beside the pages, whether or not there are any just now:
   // pages that step aside whenever something is selected would never hold still
   const panel = useUIStore(s => s.rightPanelOpen)
+  // Another document is other pages, though they have the same numbers
+  const tab = useTabs(s => s.active)
   const cover = useDisplay(s => s.cover), paper = useDisplay(s => s.paper)
   const containerRef = useRef<HTMLDivElement>(null)
   const pagesRef = useRef<HTMLDivElement>(null)
@@ -80,8 +83,14 @@ export const PDFViewer: React.FC<{ emptyState?: React.ReactNode; footer?: React.
     let live = true
     fitToWidth().then(() => requestAnimationFrame(() => {
       if (!live) return
-      const page = usePDFStore.getState().currentPage
-      if (page > 0) document.getElementById(`page-${page}`)?.scrollIntoView({ block: 'start' })
+      const page = usePDFStore.getState().currentPage, place = takePlace(), el = document.getElementById(`page-${page}`), box = containerRef.current!
+      if (page > 0) el?.scrollIntoView({ block: 'start' })
+      // One that was open already is where it was left, to the line
+      if (el && place?.page === page) {
+        const r = el.getBoundingClientRect(), view = box.getBoundingClientRect()
+        box.scrollTop += r.top - view.top + place.y * r.height
+        if (!phone) box.scrollLeft += r.left - view.left + place.x * r.width
+      }
       settled.current = true
     }))
     return () => { live = false }
@@ -307,13 +316,13 @@ export const PDFViewer: React.FC<{ emptyState?: React.ReactNode; footer?: React.
   const pages = useMemo(() => {
     if (!pdfDoc) return null
     return spreads(pageOrder, viewMode, cover).map((group, gi) => (
-      <div key={gi} className="pdf-page-group" style={{ display: viewMode === 'single' && group[0] !== currentPage ? 'none' : 'flex', justifyContent: 'center', gap: SPREAD_GAP }}>
+      <div key={`${tab}-${gi}`} className="pdf-page-group" style={{ display: viewMode === 'single' && group[0] !== currentPage ? 'none' : 'flex', justifyContent: 'center', gap: SPREAD_GAP }}>
         {group.map(pageIdx => (
           <PDFPage key={pageIdx} pageIndex={pageIdx} isVisible={visiblePages.has(pageIdx)} isCurrent={pageIdx === currentPage} />
         ))}
       </div>
     ))
-  }, [pdfDoc, viewMode, cover, pageOrder, visiblePages, currentPage])
+  }, [tab, pdfDoc, viewMode, cover, pageOrder, visiblePages, currentPage])
 
   // Sideways only when the page really is wider than the screen: otherwise a
   // finger going down drags everything along with it

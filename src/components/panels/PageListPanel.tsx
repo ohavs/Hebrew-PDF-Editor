@@ -1,11 +1,11 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { usePDFStore, useUIStore, usePick } from '../../store'
-import { renderThumbnail } from '../../hooks/usePDF'
+import { PageThumb } from './PageThumb'
+import { renderThumbnail } from '../../render/pages'
 import { usePageOps } from '../../hooks/usePageOps'
 
 const EASE = 'cubic-bezier(0.23,1,0.32,1)'
-const THUMB_RES = 260 // render width — crisp when the card scales it
 
 /**
  * Grid of large page cards: thumbnail big enough to recognise content at a
@@ -153,7 +153,7 @@ export const PageListPanel: React.FC<{ onNavigate?: () => void }> = ({ onNavigat
                   boxShadow: '0 1px 4px rgba(0,0,0,0.14)',
                 }}
               >
-                <PageThumbLazy pdfDoc={pdfDoc} pageIndex={naturalIdx} rotation={rotation} />
+                <PageThumb pdfDoc={pdfDoc} pageIndex={naturalIdx} rotation={rotation} />
               </button>
 
               {/* Drag handle — top-start corner, the only touch-action:none area
@@ -276,38 +276,6 @@ const CardBtn: React.FC<{ label: string; danger?: boolean; onClick: () => void; 
       {children}
     </button>
   )
-
-/** Thumbnail that renders only when scrolled into view, once per rotation. */
-const PageThumbLazy: React.FC<{ pdfDoc: any; pageIndex: number; rotation: number }> = ({ pdfDoc, pageIndex, rotation }) => {
-  const canvasRef = useRef<HTMLCanvasElement>(null)
-
-  useEffect(() => {
-    const canvas = canvasRef.current
-    if (!canvas) return
-    // The "already rendered" flag belongs to this effect run, not to the
-    // component. Keyed by page and rotation alone, it survived a rebuilt
-    // document — so after deleting a page the cards kept the previous
-    // document's pictures, which reads as though the wrong page was removed.
-    let rendered = false
-    const observer = new IntersectionObserver(entries => {
-      entries.forEach(entry => {
-        if (entry.isIntersecting && !rendered) {
-          rendered = true
-          renderThumbnail(pdfDoc, pageIndex, canvas, THUMB_RES, rotation)
-        }
-      })
-    }, { rootMargin: '300px' })
-    observer.observe(canvas)
-    return () => observer.disconnect()
-  }, [pdfDoc, pageIndex, rotation])
-
-  return (
-    <canvas
-      ref={canvasRef}
-      style={{ display: 'block', width: '100%', height: '100%', objectFit: 'contain' }}
-    />
-  )
-}
 
 /**
  * Full-screen page preview. The page is fitted to the viewport (no inner

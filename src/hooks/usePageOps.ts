@@ -1,7 +1,7 @@
 import { PDFDocument, degrees } from 'pdf-lib'
 import { usePDFStore, useAnnotationsStore, useUIStore, usePick } from '../store'
 import { usePDF } from './usePDF'
-import { persistCurrentSession } from './useSessions'
+import { persistCurrentSession } from '../store/keep'
 import { changed } from '../forms/read'
 import { carryForm } from '../forms/write'
 import { embedAnnotationsIntoPdf, shareOrDownload, downloadBlob } from '../utils/pdfExport'

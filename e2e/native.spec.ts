@@ -7,7 +7,7 @@ const open = async (page: Page, pages: number) => {
 }
 
 declare global {
-  interface Window { __update?: { version: string; notes: string }; __nativeCalls: string[]; __printed: unknown; __printers?: unknown[]; __isDefault?: boolean; __catchesBack?: boolean; __opened?: { id: string; name: string } | null }
+  interface Window { __tell: (event: string) => void; __update?: { version: string; notes: string }; __nativeCalls: string[]; __printed: unknown; __printers?: unknown[]; __isDefault?: boolean; __catchesBack?: boolean; __opened?: { id: string; name: string } | null }
 }
 
 // Runs only with NATIVE=1: what the installed app adds to the website
@@ -78,6 +78,23 @@ test.describe('inside the app', () => {
       if (isMobile) await page.getByRole('button', { name: 'עוד', exact: true }).click()
       await page.getByRole('button', { name: isMobile ? 'דף הבית' : 'דף ראשי' }).click()
       await expect(page.getByText(/המסמכים שלי|מה פותחים היום/).first()).toBeVisible()
+    })
+    test('files opened while the app is up join it, one tab each', async ({ page, isMobile }) => {
+      test.skip(!!isMobile, 'Windows starts the app again for each file')
+      ;(await start(page, 'file'))()
+      await expect(page.getByRole('tab', { name: 'מכתב.pdf' })).toBeVisible()
+      await expect(page.locator('#page-0 canvas[data-drawn]')).toBeVisible()
+      // Two were chosen together in the folder
+      await page.evaluate(() => {
+        const waiting = [{ id: 'f2', name: 'שני.pdf' }, { id: 'f3', name: 'שלישי.pdf' }]
+        Object.defineProperty(window, '__opened', { get: () => waiting[0] ?? null, set: () => { waiting.shift() } })
+        window.__tell('file-waiting')
+        window.__tell('file-waiting')
+      })
+      // The files are all the same one, so only the names tell them apart
+      await expect.poll(() => page.locator('.tab [role=tab]').allInnerTexts()).toEqual(['מכתב.pdf', 'שני.pdf', 'שלישי.pdf'])
+      await expect(page.getByRole('tab', { name: 'שלישי.pdf' })).toHaveAttribute('aria-selected', 'true')
+      await expect(page.locator('#page-0 canvas[data-drawn]')).toBeVisible()
     })
     test('a file that cannot be read says so, at home', async ({ page }) => {
       (await start(page, 'nothing'))()

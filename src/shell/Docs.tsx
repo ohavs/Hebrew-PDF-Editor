@@ -4,7 +4,8 @@ import { useUIStore, usePick } from '../store'
 import { useLibrary } from '../store/library'
 import { getSession, sessionBytes, type SessionMeta } from '../utils/sessions'
 import { embedAnnotationsIntoPdf, shareOrDownload } from '../utils/pdfExport'
-import { useDocuments, isOpen, closeDocument, trashDocument } from '../hooks/useDocuments'
+import { persistCurrentSession, persisted } from '../store/keep'
+import { useDocuments, isOpen, trashDocument } from '../hooks/useDocuments'
 import { Icon, type IconName } from '../ui/Icon'
 import { Sheet } from '../ui/Sheet'
 
@@ -22,7 +23,8 @@ export const pagesText = (n: number) => n === 1 ? 'עמוד אחד' : `${n} עמ
 
 /** Saved documents as finished files, with everything done to them drawn in. */
 export async function asFile(id: string): Promise<File> {
-  if (useLibrary.getState().documents.some(d => d.id === id && isOpen(d))) await closeDocument()
+  // An open one with what was done to it a moment ago
+  await (useLibrary.getState().documents.some(d => d.id === id && isOpen(d)) ? persistCurrentSession() : persisted())
   const s = await getSession(id)
   if (!s) throw new Error('document is gone')
   const { watermark = null, pageNumbers = null } = s as { watermark?: any; pageNumbers?: any }

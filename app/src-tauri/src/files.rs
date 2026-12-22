@@ -1,5 +1,7 @@
 //! Files going out (save, share, print) and coming in ("open with").
 
+#[cfg(desktop)]
+use std::collections::VecDeque;
 use std::collections::HashMap;
 use std::fs;
 use std::io::Write;
@@ -17,9 +19,9 @@ use crate::{blocking, Failure, Outcome};
 #[derive(Default)]
 pub struct Files {
     known: Mutex<(u32, HashMap<String, PathBuf>)>,
-    /// What the app was launched with, until the interface asks for it.
+    /// What the app was asked to open, until the interface comes for it.
     #[cfg(desktop)]
-    launched_with: Mutex<Option<PathBuf>>,
+    waiting: Mutex<VecDeque<PathBuf>>,
 }
 
 impl Files {
@@ -53,7 +55,7 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let _ = fs::remove_dir_all(staging_dir(app.handle())?);
     app.manage(Files {
         #[cfg(desktop)]
-        launched_with: Mutex::new(std::env::args_os().nth(1).map(PathBuf::from).filter(|p| p.is_file())),
+        waiting: Mutex::new(std::env::args_os().nth(1).map(PathBuf::from).filter(|p| p.is_file()).into_iter().collect()),
         ..Default::default()
     });
     Ok(())
@@ -147,9 +149,24 @@ pub struct Opened {
 #[cfg(desktop)]
 #[tauri::command]
 pub fn take_opened_file(files: State<'_, Files>) -> Option<Opened> {
-    let path = files.launched_with.lock().unwrap().take()?;
+    let path = files.waiting.lock().unwrap().pop_front()?;
     let name = path.file_name()?.to_string_lossy().into_owned();
     Some(Opened { id: files.add(|_| path).0, name })
+}
+
+/// Another file was double clicked while the app is open: it opens in this same
+/// window. Started without a file, the app only comes to the front.
+#[cfg(windows)]
+pub fn open_another(app: &AppHandle, args: Vec<String>, folder: String) {
+    use tauri::Emitter;
+    if let Some(path) = args.get(1).map(|arg| Path::new(&folder).join(arg)).filter(|p| p.is_file()) {
+        app.state::<Files>().waiting.lock().unwrap().push_back(path);
+        let _ = app.emit("file-waiting", ());
+    }
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
 }
 
 /// `opened://localhost/<id>` → the file's bytes, once.

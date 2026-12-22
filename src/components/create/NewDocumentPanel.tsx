@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { usePDF } from '../../hooks/usePDF'
-import { useUIStore, useAnnotationsStore, usePick } from '../../store'
+import { usePDFStore, useUIStore, useAnnotationsStore, usePick } from '../../store'
 import { Cta, Seg } from '../../ui/controls'
 import { PAGE_PRESETS, createBlankPdf, mmToPoints, pointsToMm } from '../../utils/blankDoc'
 
@@ -47,7 +47,7 @@ export const NewDocumentPanel: React.FC = () => {
       // A new document starts with an empty object layer, or the previous
       // document's annotations would land on top of it
       useAnnotationsStore.setState({ annotations: [], formFields: [], past: [], future: [], selectedIds: [], selectedId: null })
-      await loadPDF(bytes.buffer as ArrayBuffer, { name: 'מסמך חדש.pdf', preserveAnnotations: true })
+      if (await loadPDF(bytes.buffer as ArrayBuffer, { name: 'מסמך חדש.pdf', preserveAnnotations: true })) usePDFStore.setState({ authored: true })
     } catch (e) {
       console.error(e)
       addToast('שגיאה ביצירת המסמך', 'error')

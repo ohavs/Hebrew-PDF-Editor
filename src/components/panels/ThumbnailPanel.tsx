@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react'
 import { Icon, type IconName } from '../../ui/Icon'
 import { usePDFStore, useUIStore, usePick } from '../../store'
-import { renderThumbnail } from '../../hooks/usePDF'
+import { useTabs } from '../../store/tabs'
+import { PageThumb } from './PageThumb'
 import { usePageOps } from '../../hooks/usePageOps'
 import { useGridReorder } from '../../hooks/useGridReorder'
 
@@ -21,45 +22,9 @@ export const ThumbnailPanel: React.FC = () => {
   const { deletePage, duplicatePage, addBlankAfter } = usePageOps()
   const [menu, setMenu] = useState<MenuState | null>(null)
   const [busy, setBusy] = useState(false)
-  const thumbRefs = useRef<Map<number, HTMLCanvasElement>>(new Map())
-  const renderedRef = useRef<Set<number>>(new Set())
-  const observerRef = useRef<IntersectionObserver | null>(null)
+  const tab = useTabs(s => s.active)
 
   const reorder = useGridReorder((from, to) => reorderPages(from, to))
-
-  const renderThumb = useCallback(async (pageIdx: number) => {
-    if (!pdfDoc || renderedRef.current.has(pageIdx)) return
-    const canvas = thumbRefs.current.get(pageIdx)
-    if (!canvas) return
-    renderedRef.current.add(pageIdx)
-    await renderThumbnail(pdfDoc, pageIdx, canvas, 140)
-  }, [pdfDoc])
-
-  // Lazy rendering. Everything is dropped when the document is rebuilt, or
-  // the rail would keep showing the pages of the document that just went away.
-  useEffect(() => {
-    if (!pdfDoc) return
-    renderedRef.current.clear()
-    thumbRefs.current.clear()
-
-    observerRef.current = new IntersectionObserver(entries => {
-      entries.forEach(entry => {
-        if (entry.isIntersecting) {
-          renderThumb(parseInt((entry.target as HTMLElement).dataset.pageIdx || '0'))
-        }
-      })
-    }, { threshold: 0.01 })
-
-    thumbRefs.current.forEach(canvas => observerRef.current?.observe(canvas))
-    return () => observerRef.current?.disconnect()
-  }, [pdfDoc, renderThumb])
-
-  const setThumbRef = useCallback((pageIdx: number, canvas: HTMLCanvasElement | null) => {
-    if (!canvas) return
-    thumbRefs.current.set(pageIdx, canvas)
-    if (observerRef.current) observerRef.current.observe(canvas)
-    else renderThumb(pageIdx)
-  }, [renderThumb])
 
   // Close the menu on anything that means "I'm doing something else now"
   useEffect(() => {
@@ -116,7 +81,7 @@ export const ThumbnailPanel: React.FC = () => {
           const shift = reorder.shiftFor(orderIdx)
           return (
             <div
-              key={pageIdx}
+              key={`${tab}-${pageIdx}`}
               data-grid-cell
               data-thumb-item
               data-page-idx={pageIdx}
@@ -136,15 +101,10 @@ export const ThumbnailPanel: React.FC = () => {
               }}
             >
               <div style={{
-                position: 'relative', display: 'flex', justifyContent: 'center',
-                background: 'white', borderRadius: 2, overflow: 'hidden',
-                boxShadow: '0 1px 4px rgba(0,0,0,0.12)', transform: `rotate(${rotation}deg)`,
+                position: 'relative', background: 'white', borderRadius: 2, overflow: 'hidden',
+                aspectRatio: `${info?.width || 595} / ${info?.height || 842}`, boxShadow: '0 1px 4px rgba(0,0,0,0.12)',
               }}>
-                <canvas
-                  ref={canvas => setThumbRef(pageIdx, canvas)}
-                  data-page-idx={pageIdx}
-                  style={{ display: 'block', maxWidth: '100%' }}
-                />
+                <PageThumb pdfDoc={pdfDoc} pageIndex={pageIdx} rotation={rotation} width={240} />
               </div>
 
               {/* Drag grip — only this area takes the gesture, so the list

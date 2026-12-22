@@ -76,6 +76,19 @@ try {
   screenshot('windows-1-editor')
   console.log('opened the file it was launched with')
 
+  // A second double click: the same window, another tab
+  const second = join(mkdtempSync(join(tmpdir(), 'pdf-')), 'נספח.pdf')
+  writeFileSync(second, await doc.save())
+  spawn(app, [second], { detached: true, stdio: 'ignore' }).unref()
+  await page.getByRole('tab', { name: 'נספח.pdf', selected: true }).waitFor()
+  await page.locator('canvas.pdf-canvas[data-drawn]').first().waitFor()
+  await until('the second start giving way to the first', () => running().length === 1, 20)
+  if (await page.getByRole('tab').count() !== 2) throw new Error('two documents should be open')
+  screenshot('windows-1a-tabs')
+  await page.getByRole('button', { name: 'סגירת הלשונית' }).click()
+  await page.getByRole('tab', { name: 'חוזה.pdf', selected: true }).waitFor()
+  console.log('opened a second file beside the first')
+
   const before = new Set(readdirSync(downloads))
   await page.getByRole('button', { name: 'שמירה', exact: true }).click()
   await page.getByRole('button', { name: 'הורד', exact: true }).click()

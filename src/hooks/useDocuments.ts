@@ -1,9 +1,12 @@
-import { useNavigate } from 'react-router-dom'
-import { usePDFStore, useAnnotationsStore } from '../store'
+import { useMemo } from 'react'
+import { useNavigate, type NavigateFunction } from 'react-router-dom'
+import { usePDFStore, useAnnotationsStore, useUIStore } from '../store'
+import { persistCurrentSession, persisted } from '../store/keep'
 import { useLibrary } from '../store/library'
+import { beside, comeBack, drop, nameFor, openedBefore, originOf, park, show, tabOf, useTabs, type Tab } from '../store/tabs'
 import { sessionIdForName, type SessionMeta } from '../utils/sessions'
-import { usePDF } from './usePDF'
-import { persistCurrentSession, useSessions } from './useSessions'
+import { loadPDF } from './usePDF'
+import { resumeSession } from './useSessions'
 
 /** Put the open document away, with everything done to it. */
 export async function closeDocument(only?: unknown) {
@@ -20,15 +23,43 @@ export const isOpen = (d: SessionMeta) => {
   return !!pdfDoc && sessionIdForName(fileName) === d.id
 }
 
-/** Opening documents, from anywhere, and going to where they are used. */
-export function useDocuments() {
-  const navigate = useNavigate()
-  const { loadPDF } = usePDF()
-  const { resumeSession } = useSessions()
+/** Goes to an open document. */
+export async function goToTab(tab: Tab): Promise<boolean> {
+  if (show(tab.key)) return true
+  comeBack(tab.key)
+  usePDFStore.getState().setIsLoading(true, 0)
+  if (await resumeSession(tab.id)) return true
+  usePDFStore.getState().setIsLoading(false)
+  drop(tab.key)
+  return false
+}
 
+/** Takes the document off the screen, and brings up the one beside it. False when it was the last. */
+export async function closeTab(key: number): Promise<boolean> {
+  const { active } = useTabs.getState(), after = beside(key)
+  if (key !== active) { drop(key); return true }
+  if (!after) return false
+  if (!await goToTab(after)) return false
+  drop(key)
+  return true
+}
+
+/** A file from outside. Work that was done on it and is in no file yet comes back with it. */
+async function fromOutside(data: ArrayBuffer | Promise<ArrayBuffer>, name: string) {
+  const bytes = await data, origin = await originOf(bytes)
+  const { tab, kept } = await openedBefore(name, origin, bytes.byteLength)
+  if (tab) return goToTab(tab)
+  if (!kept) return loadPDF(bytes, { name, origin })
+  const back = await resumeSession(kept.id)
+  if (back) useUIStore.getState().addToast('נפתח עם השינויים שעוד לא שמרת לקובץ', 'info', () => { park(); loadPDF(bytes, { name }) }, 'לפתוח בלעדיהם')
+  return back
+}
+
+function documents(navigate: NavigateFunction) {
   /** Go first and load there: the screen answers the finger at once. */
   const go = async (to: string | null, load: () => Promise<unknown>) => {
-    await closeDocument()
+    const { active } = useTabs.getState()
+    park()
     usePDFStore.getState().setIsLoading(true, 0)
     if (to) navigate(to)
     const loaded = await load()
@@ -36,23 +67,36 @@ export function useDocuments() {
       usePDFStore.getState().setIsLoading(false)
       useLibrary.getState().setHero(null)
       if (to) navigate('/', { replace: true })
+      // Back to what was there before
+      const tab = useTabs.getState().tabs.find(t => t.key === active)
+      if (tab?.parked) await goToTab(tab)
     }
     return !!loaded
   }
 
   return {
-    openFile: (file: File, to: string | null = '/editor') => go(to, () => loadPDF(file)),
-    openBytes: (data: ArrayBuffer | Promise<ArrayBuffer>, name: string, to: string | null = '/editor') => go(to, async () => loadPDF(await data, { name })),
+    openFile: (file: File, to: string | null = '/editor') => go(to, () => fromOutside(file.arrayBuffer(), file.name)),
+    openBytes: (data: ArrayBuffer | Promise<ArrayBuffer>, name: string, to: string | null = '/editor') => go(to, () => fromOutside(data, name)),
     openUrl: (url: string) => go('/editor', () => loadPDF(url)),
     openSaved: async (d: SessionMeta, to: string | null = '/editor') => {
-      if (isOpen(d)) { if (to) navigate(to); return true }
-      return go(to, () => resumeSession(d.id))
+      const tab = tabOf(d.id)
+      if (!tab) return go(to, () => resumeSession(d.id))
+      if (to) navigate(to)
+      return tab.parked ? goToTab(tab) : true
     },
   }
 }
 
+/** Opening documents, from anywhere, and going to where they are used. */
+export function useDocuments() {
+  const navigate = useNavigate()
+  return useMemo(() => documents(navigate), [navigate])
+}
+
 /** To the recycle bin, with everything done to it so far. */
 export async function trashDocument(d: SessionMeta) {
+  const tab = tabOf(d.id)
+  if (tab?.parked) { await persisted(); drop(tab.key) }
   if (isOpen(d)) await closeDocument()
   return useLibrary.getState().trash(d.id)
 }

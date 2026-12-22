@@ -1,5 +1,5 @@
 import React, { memo, useEffect, useRef, useState } from 'react'
-import { renderPage } from '../../hooks/usePDF'
+import { renderPage } from '../../render/pages'
 import { usePDFStore, useUIStore } from '../../store'
 import { Links, Ribbon } from '../../read/Contents'
 import { Found } from '../../read/Search'

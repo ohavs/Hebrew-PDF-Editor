@@ -25,6 +25,8 @@ import { stopTyping } from '../../edit/gestures'
 import { FieldRow } from '../../forms/FormBar'
 import { findFields, useForm } from '../../forms/state'
 import { EDIT_TOOLS } from './tools'
+import { OpenDocuments, TabCount } from './Tabs'
+import { useTabs } from '../../store/tabs'
 
 /** Goes back a step, or home when this was the first thing opened. */
 export function useStepBack() {
@@ -45,6 +47,7 @@ export const EditorHeader: React.FC<{ title: string }> = ({ title }) => {
   const { download } = useDownloadDocument()
   const [busy, setBusy] = useState(false)
   const [more, setMore] = useState(false)
+  const [switching, setSwitching] = useState(false)
   const save = async () => { setBusy(true); try { await download() } finally { setBusy(false) } }
   return (
     <>
@@ -55,9 +58,10 @@ export const EditorHeader: React.FC<{ title: string }> = ({ title }) => {
           <IconButton icon="undo" label="בטל" disabled={!past.length} onClick={undo} />
           <IconButton icon="down" label="הורד" disabled={busy} onClick={save} />
         </>}
+        <TabCount onClick={() => setSwitching(true)} />
         <IconButton icon="more" label="עוד" onClick={() => setMore(true)} />
       </header>
-      <MoreSheet open={more} onClose={() => setMore(false)} title={fileName || title} />
+      <MoreSheet open={more} onClose={() => setMore(false)} title={fileName || title} switching={switching} onSwitched={() => setSwitching(false)} />
     </>
   )
 }
@@ -105,7 +109,7 @@ export const EditorBar: React.FC<{ onSettings: () => void }> = ({ onSettings }) 
 
 const REST: ToolType[] = ['edit-text', 'eraser', 'image', 'comment', 'shapes', 'stamp']
 
-const MoreSheet: React.FC<{ open: boolean; onClose: () => void; title: string }> = ({ open, onClose, title }) => {
+const MoreSheet: React.FC<{ open: boolean; onClose: () => void; title: string; switching: boolean; onSwitched: () => void }> = ({ open, onClose, title, switching, onSwitched }) => {
   const navigate = useNavigate()
   const { pdfDoc, pageCount } = usePick(usePDFStore, 'pdfDoc', 'pageCount')
   const { setTool, setSearchOpen, setSettingsOpen, setToolboxOpen, setToolboxCategory } = usePick(useUIStore, 'setTool', 'setSearchOpen', 'setSettingsOpen', 'setToolboxOpen', 'setToolboxCategory')
@@ -115,6 +119,8 @@ const MoreSheet: React.FC<{ open: boolean; onClose: () => void; title: string }>
   const [pages, setPages] = useState(false)
   const [contents, setContents] = useState(false)
   const [display, setDisplay] = useState(false)
+  const [docs, setDocs] = useState(false)
+  const several = useTabs(s => s.tabs.length > 1)
   const form = useForm(s => s.count > 0 && s.state === 'none')
   const images = useRef<HTMLInputElement>(null)
   const act = (key: string, label: string, icon: IconName, run: () => void, needs = true) => (
@@ -130,6 +136,7 @@ const MoreSheet: React.FC<{ open: boolean; onClose: () => void; title: string }>
           {act('pages', 'דפים', 'pages', () => setPages(true))}
           {act('contents', 'תוכן וסימניות', 'list', () => setContents(true))}
           {act('display', 'תצוגה', 'book', () => setDisplay(true))}
+          {act('docs', several ? 'מסמכים פתוחים' : 'מסמך נוסף', 'file', () => setDocs(true))}
           {act('search', 'חיפוש', 'search', () => setSearchOpen(true))}
           {form && act('form', 'מילוי הטופס', 'form', () => findFields())}
           {act('home', 'דף הבית', 'home', async () => { if (await may()) navigate('/') }, false)}
@@ -142,6 +149,9 @@ const MoreSheet: React.FC<{ open: boolean; onClose: () => void; title: string }>
           <Shelf key={group} title={label} tone={group === 'pages' ? 'mint' : group === 'convert' ? 'ink' : 'plain'} tools={tools.filter(t => t.id !== 'sign')}
             onPick={id => { onClose(); setToolboxCategory(id); setToolboxOpen(true) }} />
         ))}
+      </Sheet>
+      <Sheet open={docs || switching} onClose={() => { setDocs(false); onSwitched() }} label="מסמכים פתוחים">
+        <OpenDocuments onDone={() => { setDocs(false); onSwitched() }} />
       </Sheet>
       <Sheet open={display && !!pdfDoc} onClose={() => setDisplay(false)} label="תצוגה">
         <DisplayOptions onDone={() => setDisplay(false)} />
