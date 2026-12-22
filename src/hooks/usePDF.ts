@@ -5,7 +5,7 @@ import { lastPage } from '../store/library'
 import { keepPassword, nameFor, park } from '../store/tabs'
 import { askPassword } from '../components/ui/PromptDialog'
 import { parserBoot, sourceOptions } from '../render/source'
-import { applySizes, belongs, openForDrawing } from '../render/renderer'
+import { applySizes, atHand, belongs, openForDrawing } from '../render/renderer'
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = parserBoot()
 
@@ -80,7 +80,6 @@ export async function loadPDF(source: File | string | ArrayBuffer, opts?: LoadOp
 
     const pdfDoc = await loadingTask.promise
     if (password) drawn = openForDrawing(bytes.slice().buffer, password)
-    belongs(pdfDoc, drawn)
     setIsLoading(true, 95)
 
     const fileSize = source instanceof File ? source.size : data.byteLength
@@ -90,6 +89,9 @@ export async function loadPDF(source: File | string | ArrayBuffer, opts?: LoadOp
       if (!opts?.known) name = await nameFor(name)
       park()
     }
+    // Another tab may have been looked at while this one was opening
+    if (!atHand(drawn)) drawn = openForDrawing(bytes.slice().buffer, password || undefined)
+    belongs(pdfDoc, drawn)
     setPdfDoc(pdfDoc, bytes, name, pdfDoc.numPages)
     if (password) keepPassword(pdfDoc, password)
     if (opts?.origin) usePDFStore.setState({ origin: opts.origin })

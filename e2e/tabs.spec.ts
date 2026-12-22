@@ -202,3 +202,27 @@ test.describe('one search for everything', () => {
     await expect(page).toHaveURL(/tools\/unlock/)
   })
 })
+
+test.describe('what is open, and what is put away', () => {
+  test('a file that cannot be opened leaves the one on the screen', async ({ page, isMobile }) => {
+    await open(page, 'good.pdf', await makePdf(2))
+    await another(page, !!isMobile, 'broken.pdf', Buffer.from('not a pdf at all'))
+    await expect(page.locator('.toast')).toContainText('אינו PDF תקין')
+    await expect(page).toHaveURL(/editor/)
+    await drawn(page)
+    await expect(page.locator('.pdf-page-wrapper')).toHaveCount(2)
+  })
+
+  test('on the phone, a document opened from the home page stands alone', async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'the PC shows its tabs')
+    await open(page, 'one.pdf', await makePdf(1))
+    await page.waitForTimeout(1800)
+    await page.getByRole('button', { name: 'חזור', exact: true }).click()
+    await expect(page).not.toHaveURL(/editor/)
+    await upload(page, 'two.pdf', await makePdf(1), 'application/pdf')
+    await expect(page.locator('.ed header').getByText('two.pdf')).toBeVisible()
+    await drawn(page)
+    await expect(page.getByRole('button', { name: /^\d מסמכים פתוחים/ })).toHaveCount(0)
+    await expect.poll(() => kept(page)).toEqual({ 'one.pdf': 0, 'two.pdf': 0 })
+  })
+})

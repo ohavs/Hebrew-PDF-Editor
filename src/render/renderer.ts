@@ -77,6 +77,8 @@ export function openForDrawing(data: ArrayBuffer, password?: string): number {
   return id
 }
 
+/** False once another document was handed over after it. */
+export const atHand = (id: number) => !worker || ready?.doc === id
 export const belongs = (pdfDoc: object, id: number) => { docs.set(pdfDoc, id) }
 
 function pump() {

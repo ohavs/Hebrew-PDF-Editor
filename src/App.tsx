@@ -26,7 +26,7 @@ import { useGuardedExit } from './hooks/useLeave'
 import { useKeyboard } from './hooks/useKeyboard'
 import { usePasteAndDrop } from './hooks/usePasteAndDrop'
 import { goToTab, useDocuments } from './hooks/useDocuments'
-import { beside, park } from './store/tabs'
+import { beside, park, startAnew } from './store/tabs'
 import { useIsMobile } from './hooks/useIsMobile'
 import { persistCurrentSession } from './store/keep'
 
@@ -44,8 +44,11 @@ export default function App({ create }: { create: boolean }) {
   // A new document begins with nothing on the screen, and coming back to the
   // editor with documents open, one of them is
   const location = useLocation(), how = useNavigationType()
+  const arrived = useRef(false)
   useLayoutEffect(() => {
-    if (create && how === 'PUSH') return park()
+    const inside = arrived.current
+    arrived.current = true
+    if (create && how === 'PUSH') return inside ? park() : startAnew()
     const { pdfDoc, isLoading } = usePDFStore.getState(), last = beside(null)
     if (!create && !pdfDoc && !isLoading && last) goToTab(last)
   }, [create, location.key]) // eslint-disable-line react-hooks/exhaustive-deps

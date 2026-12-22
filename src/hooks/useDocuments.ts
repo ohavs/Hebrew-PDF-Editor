@@ -3,7 +3,7 @@ import { useNavigate, type NavigateFunction } from 'react-router-dom'
 import { usePDFStore, useAnnotationsStore, useUIStore } from '../store'
 import { persistCurrentSession, persisted } from '../store/keep'
 import { useLibrary } from '../store/library'
-import { beside, comeBack, drop, nameFor, openedBefore, originOf, park, show, tabOf, useTabs, type Tab } from '../store/tabs'
+import { beside, comeBack, drop, nameFor, openedBefore, originOf, park, show, startAnew, tabOf, useTabs, type Tab } from '../store/tabs'
 import { sessionIdForName, type SessionMeta } from '../utils/sessions'
 import { loadPDF } from './usePDF'
 import { resumeSession } from './useSessions'
@@ -58,17 +58,18 @@ async function fromOutside(data: ArrayBuffer | Promise<ArrayBuffer>, name: strin
 function documents(navigate: NavigateFunction) {
   /** Go first and load there: the screen answers the finger at once. */
   const go = async (to: string | null, load: () => Promise<unknown>) => {
-    const { active } = useTabs.getState()
-    park()
+    const { active } = useTabs.getState(), inside = /^#\/(editor|create)/.test(location.hash)
+    if (inside) park()
+    else startAnew()
     usePDFStore.getState().setIsLoading(true, 0)
     if (to) navigate(to)
     const loaded = await load()
     if (!loaded) {
       usePDFStore.getState().setIsLoading(false)
       useLibrary.getState().setHero(null)
-      if (to) navigate('/', { replace: true })
       // Back to what was there before
       const tab = useTabs.getState().tabs.find(t => t.key === active)
+      if (to && !(inside && tab)) navigate('/', { replace: true })
       if (tab?.parked) await goToTab(tab)
     }
     return !!loaded

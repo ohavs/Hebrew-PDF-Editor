@@ -81,10 +81,12 @@ function snapshot(): Tab[] {
 }
 
 function lighter(tabs: Tab[]): Tab[] {
+  // Each has a thread of its own besides its bytes
+  const many = phone() ? 2 : 8
   let room = (phone() ? 40 : 160) * 1024 * 1024
   const heavy = tabs.filter(t => t.parked && t.parked !== 'kept').sort((a, b) => (b.parked as Parked).at - (a.parked as Parked).at)
     // The last one is always at hand
-    .filter((t, i) => (room -= (t.parked as Parked).pdf.pdfBytes!.byteLength) < 0 && i > 0)
+    .filter((t, i) => (room -= (t.parked as Parked).pdf.pdfBytes!.byteLength) < 0 && i > 0 || i >= many)
   heavy.forEach(forget)
   return tabs.map(t => heavy.includes(t) ? { ...t, parked: 'kept' as const } : t)
 }
@@ -96,6 +98,16 @@ export function park() {
   set({ tabs: snapshot(), active: null })
   usePDFStore.getState().clearPdf()
   useAnnotationsStore.setState({ annotations: [], formFields: [], past: [], future: [], selectedIds: [], selectedId: null })
+}
+
+/**
+ * The same, for a document that is opened from outside the editor. On a phone
+ * nothing shows there what is open, so whatever was is put away: only what is
+ * opened from inside the editor stands beside another.
+ */
+export function startAnew() {
+  park()
+  if (phone()) for (const t of get().tabs) drop(t.key)
 }
 
 let place: Place | null = null
