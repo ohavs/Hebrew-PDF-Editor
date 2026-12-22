@@ -49,6 +49,9 @@ export async function printFile(blob: Blob, name: string, setup: { color: boolea
   await invoke('print_file', { id: await stage(blob, name), ...setup })
 }
 
+/** Out of the app: the browser, the mail, the telephone. */
+export const openLink = (url: string) => invoke<void>('plugin:opener|open_url', { url })
+
 export interface Printer { name: string; isDefault: boolean }
 /** Windows only. */
 export const listPrinters = () => invoke<Printer[]>('list_printers')

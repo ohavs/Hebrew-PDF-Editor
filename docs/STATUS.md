@@ -78,6 +78,14 @@ The user approved the design on 2026-12-22: https://claude.ai/artifact/RS8phpGVo
 - Forms (`src/forms/`) keep the file's own fields: a filled form is still a form when it is saved, each answer with its own drawing. Until 0.3.0 they were flattened.
 - Comments are saved as real PDF comments, and those that came with a file can be read by pressing them.
 
+### Reading (`src/read/`)
+
+- `order.ts` turns the pieces of text on a page into lines as they are read: Hebrew from the right, English and numbers inside it kept whole, columns one after the other, tables row by row. `letters.ts` says where each letter stands. Everything else (marking, copying, search, headings, the highlight tool, "edit text") is built on these two, and `reading-order.spec.ts` checks them.
+- There is no text layer in the page. What is marked is computed and drawn by us, so a heavy page costs nothing, and phone and PC behave the same. On the phone the system's own text handles are never involved.
+- `find.ts` is the search: across lines, without points, one kind of quotation marks and hyphens, and also in what was written here. The list is in the side panel on a PC and under the field on the phone.
+- `places.ts`: contents of the file, or headings by their size when it has none; the reader's bookmarks (on the device, by the document's name, not in the file); links.
+- Class names in `ui.css` are global and short ones are taken (`.tl`, `.ln`, `.grip`, `.left`). Look before adding one. Two files whose names differ only in case break the Windows build.
+
 ### The brief
 
 - One design line for both apps, in the existing colours (white, `#e5e7eb`, black, mint `#d1ffca`, yellow for marks). Heebo. Line icons, no emoji.
@@ -95,7 +103,7 @@ Each version is complete and keeps all 17 tools. Every "engine" item needs phase
 | Version | Content |
 |---|---|
 | **0.3.0** | The whole new design on the existing tools; print page; follow-use blocks; favourites; default PDF app; resume at the last page |
-| 0.4.0, reader | Several open documents; contents and bookmarks; search with a result list; reading modes (night, warm, single, two pages, continuous); text only; automatic margin crop; select and copy with correct Hebrew order; one search for everything (Ctrl+K); all PDFs on the device; folders and tags |
+| 0.4.0, reader | Done, not published: select and copy, search with a result list, contents, bookmarks, links. Left: several open documents; reading modes (night, warm, single, two pages, continuous); text only; automatic margin crop; one search for everything (Ctrl+K); all PDFs on the device; folders and tags |
 | 0.5.0, tools | Merge chosen pages; insert pages from another file; crop and resize pages; add a password; share straight into a tool; several actions in a row; one action on many files; rename and document details |
 | 0.6.0, engine | Edit existing text in the file itself; true redaction; links; save over the original; earlier versions; remove protection and compress without turning pages into pictures |
 | 0.7.0, camera | Scan with straightening and cropping; OCR in Hebrew and English on the device |

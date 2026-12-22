@@ -5,7 +5,8 @@ import { cancelGesture, openObject, stopTyping } from '../edit/gestures'
 import { moved } from '../edit/geometry'
 import { useEdit } from '../edit/state'
 import { useAnnotationsStore, usePDFStore, useUIStore } from '../store'
-import { step, useSearch } from '../read/search'
+import { toggleBookmark } from '../read/places'
+import { step, useSearch } from '../read/find'
 import { marked, searchSelected, selectPage, unselect } from '../read/selection'
 import type { Annotation, ToolType } from '../store/types'
 import { useDownloadDocument } from './usePageOps'
@@ -90,6 +91,7 @@ export function useKeyboard() {
         case '+': case '=': setZoom(zoom + 0.1); return
         case '-': setZoom(zoom - 0.1); return
       }
+      if (pdfDoc && e.code === 'KeyB' && !e.shiftKey) { toggleBookmark(); return }
       if (pdfDoc && TOOLS[e.code] && !e.shiftKey) setTool(TOOLS[e.code])
     }
     window.addEventListener('keydown', onKey)

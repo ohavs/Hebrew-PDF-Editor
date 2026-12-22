@@ -188,3 +188,69 @@ test.describe('searching', () => {
     await expect(status(page)).toHaveText(/מתוך 3/)
   })
 })
+
+test.describe('contents, bookmarks and links', () => {
+  const P = `<p>${'מילים של פסקה רגילה שממלאות את הדף. '.repeat(30)}</p>`
+  const book = async (browser: Browser, outline: boolean) => {
+    const page = await browser.newPage()
+    await page.setContent(`<html lang="he" dir="rtl"><body style="font:15px/1.8 Arial, 'DejaVu Sans', sans-serif"><h1>המדריך</h1><p><a href="#two">לפרק השני</a> <a href="https://example.com/x">אתר</a></p>${P}
+      <div style="break-before:page"><h2>פרק ראשון</h2>${P}</div><div style="break-before:page"><h2 id="two">פרק שני</h2>${P}<h3>תת פרק</h3><p>סוף.</p></div></body></html>`)
+    const bytes = await page.pdf({ width: '595px', height: '842px', outline, tagged: outline, margin: { top: '40px', left: '40px', right: '40px', bottom: '40px' } })
+    await page.close()
+    return bytes
+  }
+  async function contents(page: Page, isMobile: boolean) {
+    if (!isMobile) return page.getByRole('button', { name: 'תוכן', exact: true }).click()
+    await page.getByRole('button', { name: 'עוד', exact: true }).click()
+    await page.getByRole('dialog', { name: 'עוד' }).getByRole('button', { name: 'תוכן וסימניות' }).click()
+  }
+  const pageShown = (page: Page) => page.locator('.contents .add')
+
+  for (const own of [true, false]) test(own ? 'the contents of the file lead to their places' : 'a file without contents gets them from its headings', async ({ page, browser, isMobile }) => {
+    const errors = trackErrors(page)
+    await open(page, await book(browser, own))
+    await contents(page, isMobile)
+    const list = page.getByRole('region', { name: 'תוכן העניינים' })
+    await expect(list.getByRole('heading')).toHaveText(own ? 'תוכן העניינים' : 'הכותרות במסמך')
+    await expect(list.locator('.go-to')).toHaveText(['המדריך1', 'פרק ראשון2', 'פרק שני3', 'תת פרק3'])
+    await list.getByRole('button', { name: /תת פרק/ }).click()
+    await expect(page.locator('#page-2')).toBeInViewport()
+    if (isMobile) await contents(page, isMobile)
+    await expect(pageShown(page)).toContainText('דף 3')
+    await expect(list.locator('[aria-current]')).toHaveText('תת פרק3')
+    expect(errors).toEqual([])
+  })
+
+  test('a page is marked, named and gone back to, also after the document was closed', async ({ page, browser, isMobile }) => {
+    const bytes = await book(browser, true)
+    await open(page, bytes)
+    await contents(page, isMobile)
+    await page.getByRole('button', { name: 'סימנייה בדף 1', exact: true }).click()
+    const mine = page.getByRole('region', { name: 'הסימניות שלי' })
+    await expect(mine.locator('.go-to')).toHaveText(['המדריך1'])
+    await expect(page.locator('#page-0 .page-ribbon')).toBeAttached()
+    if (!isMobile) await mine.getByRole('button', { name: /^המדריך/ }).hover()
+    await mine.getByRole('button', { name: 'שינוי השם: המדריך' }).click()
+    await page.getByLabel('שם הסימנייה').fill('להתחלה')
+    await page.keyboard.press('Enter')
+    await page.reload()
+    await open(page, bytes)
+    await contents(page, isMobile)
+    await expect(mine.locator('.go-to')).toHaveText(['להתחלה1'])
+    if (!isMobile) await mine.getByRole('button', { name: /^להתחלה/ }).hover()
+    await mine.getByRole('button', { name: 'הסרת הסימנייה: להתחלה' }).click()
+    await expect(mine).toHaveCount(0)
+    await page.locator('.toast').getByRole('button', { name: 'ביטול' }).click()
+    await expect(mine.locator('.go-to')).toHaveText(['להתחלה1'])
+  })
+
+  test('links work, and there is a way back', async ({ page, browser, isMobile }) => {
+    await open(page, await book(browser, false))
+    const press = (l: ReturnType<Page['locator']>) => isMobile ? l.tap() : l.click()
+    await press(page.locator('.doc-link').first())
+    await expect(page.locator('#page-2')).toBeInViewport()
+    await press(page.getByRole('button', { name: 'חזרה לדף 1' }))
+    await expect(page.locator('#page-0 .doc-link').first()).toBeInViewport()
+    await expect(page.locator('.doc-link').nth(1)).toHaveAttribute('href', 'https://example.com/x')
+  })
+})

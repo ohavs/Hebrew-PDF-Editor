@@ -14,6 +14,7 @@ import { Shelf } from '../../shell/Shelf'
 import { Sheet } from '../../ui/Sheet'
 import { glide } from '../../ui/motion'
 import { PageListPanel } from '../panels/PageListPanel'
+import { Contents } from '../../read/Contents'
 import { SelectionActions } from '../../read/SelectionLayer'
 import { useSelected } from '../../read/selection'
 import { ObjectRow, OptionsRow } from '../../edit/Options'
@@ -111,6 +112,7 @@ const MoreSheet: React.FC<{ open: boolean; onClose: () => void; title: string }>
   const { share } = useDownloadDocument()
   const may = useMayLeave()
   const [pages, setPages] = useState(false)
+  const [contents, setContents] = useState(false)
   const form = useForm(s => s.count > 0 && s.state === 'none')
   const images = useRef<HTMLInputElement>(null)
   const act = (key: string, label: string, icon: IconName, run: () => void, needs = true) => (
@@ -124,6 +126,7 @@ const MoreSheet: React.FC<{ open: boolean; onClose: () => void; title: string }>
           {act('share', 'שתף', 'share', share)}
           {act('print', 'הדפס', 'print', () => navigate('/print'))}
           {act('pages', 'דפים', 'pages', () => setPages(true))}
+          {act('contents', 'תוכן וסימניות', 'list', () => setContents(true))}
           {act('search', 'חיפוש', 'search', () => setSearchOpen(true))}
           {form && act('form', 'מילוי הטופס', 'form', () => findFields())}
           {act('home', 'דף הבית', 'home', async () => { if (await may()) navigate('/') }, false)}
@@ -136,6 +139,9 @@ const MoreSheet: React.FC<{ open: boolean; onClose: () => void; title: string }>
           <Shelf key={group} title={label} tone={group === 'pages' ? 'mint' : group === 'convert' ? 'ink' : 'plain'} tools={tools.filter(t => t.id !== 'sign')}
             onPick={id => { onClose(); setToolboxCategory(id); setToolboxOpen(true) }} />
         ))}
+      </Sheet>
+      <Sheet open={contents && !!pdfDoc} onClose={() => setContents(false)} label="תוכן וסימניות">
+        <Contents onGo={() => setContents(false)} />
       </Sheet>
       <Sheet open={pages && !!pdfDoc} onClose={() => setPages(false)} label="דפים">
         <h2>{pageCount} דפים</h2>

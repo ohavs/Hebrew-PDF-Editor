@@ -1,6 +1,7 @@
 import React, { memo, useEffect, useRef, useState } from 'react'
 import { renderPage } from '../../hooks/usePDF'
 import { usePDFStore, useUIStore } from '../../store'
+import { Links, Ribbon } from '../../read/Contents'
 import { Found } from '../../read/Search'
 import { SelectionLayer } from '../../read/SelectionLayer'
 import { FileNotes } from '../../edit/FileNotes'
@@ -79,6 +80,8 @@ export const PDFPage = memo<Props>(({ pageIndex, isVisible, isCurrent }) => {
       {isVisible && <>
         <UnpaintedMarksLayer {...layer} />
         <Found pageIndex={pageIndex} width={width} height={height} zoom={zoom} />
+        <Links pageIndex={pageIndex} zoom={zoom} />
+        <Ribbon pageIndex={pageIndex} />
         <FormLayer {...layer} />
         <FileNotes pageIndex={pageIndex} zoom={zoom} />
         <DecorationsLayer {...layer} />

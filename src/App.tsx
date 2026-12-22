@@ -11,6 +11,8 @@ import { useForm } from './forms/state'
 import { PDFViewer } from './components/viewer/PDFViewer'
 import { NewDocumentPanel } from './components/create/NewDocumentPanel'
 import { AddPageBar } from './components/create/AddPageBar'
+import { Trail } from './read/Contents'
+import { justJumped } from './read/reveal'
 import { SearchCard } from './read/Search'
 import { PDFToolsMobileSheet } from './components/tools/PDFToolsMobileSheet'
 import { EditorTop } from './components/editor/EditorTop'
@@ -83,6 +85,7 @@ export default function App({ create }: { create: boolean }) {
       </>}
       <FormBar />
       {phone && hasDoc && searchOpen && <SearchCard />}
+      <Trail />
       <SignSheet />
       <ContextMenu />
       <Badge />
@@ -117,7 +120,7 @@ const PhoneEditor: React.FC<{ title: string; children: React.ReactNode }> = ({ t
       if (!t.classList?.contains('pdf-scroll-container')) return
       const y = t.scrollTop
       if (Math.abs(y - last) <= 8) return
-      if (performance.now() - opened > 700) setQuiet(y > last && y > 60)
+      if (performance.now() - opened > 700 && !justJumped()) setQuiet(y > last && y > 60)
       last = y
     }
     // Scrolling does not bubble

@@ -5,7 +5,7 @@ import { Icon } from '../ui/Icon'
 import { IconButton, Toggle } from '../ui/controls'
 import { glide } from '../ui/motion'
 import { explainEmptySearch } from '../utils/pageInspect'
-import { boxesFor, choose, endSearch, search, searchWhole, step, useSearch } from './search'
+import { boxesFor, choose, endSearch, search, searchWhole, step, useSearch } from './find'
 
 const close = () => useUIStore.getState().setSearchOpen(false)
 

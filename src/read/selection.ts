@@ -6,7 +6,7 @@ import { follow, noted, pageUnder, toPage } from '../edit/gestures'
 import { known, readText } from '../edit/pageText'
 import { boxesOf, edgeAt, gapAt, letterAt, lineAt, lineNear, wordAt } from './letters'
 import type { ReadLine } from './order'
-import { search } from './search'
+import { search } from './find'
 
 /** Between two letters of the document. */
 export interface Spot { page: number; line: number; at: number }

@@ -9,7 +9,7 @@ export type HighlightColor = 'yellow' | 'green' | 'pink' | 'blue'
 /** 'start' is the side the writing starts at: right in Hebrew, left in English. */
 export type AlignType = 'left' | 'center' | 'right' | 'justify' | 'start'
 export type ExportFormat = 'pdf' | 'flattened' | 'pdfa'
-export type SidePanel = 'thumbnails' | 'annotations' | null
+export type SidePanel = 'thumbnails' | 'contents' | 'annotations' | null
 
 export interface Point { x: number; y: number }
 export interface Rect { x: number; y: number; width: number; height: number }

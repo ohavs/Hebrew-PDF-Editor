@@ -12,6 +12,7 @@ import { IconButton, Tile } from '../../ui/controls'
 import { useBack } from './EditorPhone'
 import { findFields, useForm } from '../../forms/state'
 import { EDIT_TOOLS } from './tools'
+import { toggleBookmark, useMine } from '../../read/places'
 import { OptionsRow } from '../../edit/Options'
 import { useTarget } from '../../edit/target'
 
@@ -29,6 +30,7 @@ export const EditorTop: React.FC = () => {
   const { download, share } = useDownloadDocument()
   const { kind, objects } = useTarget()
   const form = useForm()
+  const isMarked = useMine().some(b => b.page === currentPage)
   const [busy, setBusy] = useState(false)
   const [typed, setTyped] = useState<string | null>(null)
   const images = useRef<HTMLInputElement>(null)
@@ -120,6 +122,7 @@ export const EditorTop: React.FC = () => {
             </select>
             <IconButton icon="zoomin" label="הגדל" size={20} onClick={() => setZoom(zoom + 0.1)} />
           </span>
+          <IconButton icon="ribbon" label={isMarked ? 'הסרת הסימנייה מהדף (B)' : 'סימנייה בדף הזה (B)'} size={20} on={isMarked} onClick={() => toggleBookmark()} />
           <IconButton icon="two" label="שני דפים" on={viewMode === 'two-page'} onClick={spread} />
           <IconButton icon="full" label="מסך מלא" size={20} onClick={fullscreen} />
         </>}
