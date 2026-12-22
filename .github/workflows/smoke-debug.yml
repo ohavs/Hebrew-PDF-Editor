@@ -1,0 +1,33 @@
+name: Smoke debug
+on:
+  push:
+    branches: [claude/native-apps]
+    paths: ['.github/workflows/smoke-debug.yml']
+permissions: { contents: read, actions: read }
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: { n: [1, 2, 3, 4, 5, 6] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: android-apk, run-id: 50982138768, github-token: "${{ github.token }}" }
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo apt-get install -y imagemagick tesseract-ocr tesseract-ocr-heb >/dev/null
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          script: bash scripts/android_smoke.sh hebrew-pdf.apk || true
+      - if: always()
+        run: |
+          for f in android-fail.png android-3.png; do [ -f $f ] || continue
+          echo "SHOT $f corner=$(convert $f -format '%[pixel:p{4,60}]' info:)"
+          convert $f -resize 300% big.png; tesseract big.png - -l heb+eng --psm 6 2>/dev/null | sed 's/^/OCR /' | head -40; done
+          grep -E "chromium|Console|RustStd|ANR|hebrewpdf" android-log.txt | tail -30 | sed 's/^/LOG /' || true
