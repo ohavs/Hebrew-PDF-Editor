@@ -4,7 +4,7 @@ import { triggerDownload } from '../../../utils/pdfExport'
 import { useEditedBytes } from '../../../hooks/usePageOps'
 import { askFileName } from '../../ui/PromptDialog'
 import { extractTables, buildXlsx } from '../../../utils/excelExport'
-import { EmptyHint, InfoBar, PrimaryButton, ToolSide, loadEditedForRender } from '../toolsShared'
+import { EmptyHint, InfoBar, PrimaryButton, ToolSide, loadEditedForText } from '../toolsShared'
 
 export const ToExcelPanel: React.FC = () => {
   const { pdfDoc, fileName } = usePick(usePDFStore, 'pdfDoc', 'fileName')
@@ -20,7 +20,7 @@ export const ToExcelPanel: React.FC = () => {
     setBusy(true)
     try {
       // Read the edited doc so page order matches what the user sees
-      const edited = await loadEditedForRender(getEdited)
+      const edited = await loadEditedForText(getEdited)
       const sheets = await extractTables(edited)
       edited.destroy()
       const cells = sheets.reduce((n, s) => n + s.rows.reduce((m, r) => m + r.filter(Boolean).length, 0), 0)

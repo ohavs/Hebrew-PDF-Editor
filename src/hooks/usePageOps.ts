@@ -20,7 +20,7 @@ import { parseRanges } from '../components/tools/toolsShared'
  * A document that has a password comes out without it: see `closedAgain`.
  */
 export function useEditedBytes() {
-  return async (opts?: { withDecorations?: boolean }): Promise<Uint8Array> => {
+  return async (opts?: { withDecorations?: boolean; keepText?: boolean }): Promise<Uint8Array> => {
     const { pdfBytes: kept, pageInfos, pageOrder, watermark, pageNumbers } = usePDFStore.getState()
     const { annotations, formFields } = useAnnotationsStore.getState()
     if (!kept) throw new Error('no pdf')
@@ -31,7 +31,7 @@ export function useEditedBytes() {
     if (annotations.length === 0 && !formFields.some(changed) && !hasRotation && isIdentity && !decorations?.watermark && !decorations?.pageNumbers) {
       return pdfBytes.slice()
     }
-    return embedAnnotationsIntoPdf(pdfBytes, annotations, formFields, pageInfos, pageOrder, decorations)
+    return embedAnnotationsIntoPdf(pdfBytes, annotations, formFields, pageInfos, pageOrder, decorations, opts?.keepText)
   }
 }
 

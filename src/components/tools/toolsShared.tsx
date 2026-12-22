@@ -1,7 +1,8 @@
 import React, { createContext, useContext, useState } from 'react'
 import { createPortal } from 'react-dom'
 import * as pdfjsLib from 'pdfjs-dist'
-import { useUIStore } from '../../store'
+import { useAnnotationsStore, usePDFStore, useUIStore } from '../../store'
+import type { ShapeAnnotation } from '../../store/types'
 import { Icon } from '../../ui/Icon'
 import { Art } from '../../ui/Art'
 import { Cta, Seg } from '../../ui/controls'
@@ -30,8 +31,9 @@ export async function renderPageCanvas(pdfDoc: any, pageNum: number, scale: numb
 /** Load the EDITED document (annotations + order + rotation baked) into pdf.js
  *  so raster exports (compress, to-image) include everything the user sees. */
 
-export async function loadEditedForRender(getEdited: (o?: { withDecorations?: boolean }) => Promise<Uint8Array>): Promise<any> {
-  const bytes = await getEdited({ withDecorations: true })
+type GetEdited = (o?: { withDecorations?: boolean; keepText?: boolean }) => Promise<Uint8Array>
+export async function loadEditedForRender(getEdited: GetEdited, keepText = false): Promise<any> {
+  const bytes = await getEdited({ withDecorations: true, keepText })
   const base = import.meta.env.BASE_URL || '/'
   return pdfjsLib.getDocument({
     data: bytes,
@@ -43,6 +45,27 @@ export async function loadEditedForRender(getEdited: (o?: { withDecorations?: bo
   }).promise
 }
 
+
+/** The same, to take the text out of it. In a saved file a page with a cover is a
+ *  picture; here it has its text, but for the pieces that a cover touches. */
+export async function loadEditedForText(getEdited: GetEdited): Promise<any> {
+  const doc = await loadEditedForRender(getEdited, true), { pageOrder } = usePDFStore.getState(), getPage = doc.getPage.bind(doc)
+  const covers = useAnnotationsStore.getState().annotations.filter(a => a.type === 'shape' && a.redact) as ShapeAnnotation[]
+  if (covers.length) doc.getPage = async (n: number) => {
+    const page = await getPage(n), own = covers.filter(a => a.pageIndex === (pageOrder[n - 1] ?? n - 1)).map(a => a.rect)
+    if (!own.length || Object.hasOwn(page, 'getTextContent')) return page
+    const view = page.getViewport({ scale: 1 }), read = page.getTextContent.bind(page)
+    const seen = ({ transform: [a, b, c, d, x, y], width, height }: any) => {
+      const along = Math.hypot(a, b) || 1, up = Math.hypot(c, d) || 1, w = [a / along * width, b / along * width], h = [c / up * height, d / up * height]
+      const at = [[x, y], [x + w[0], y + w[1]], [x + h[0], y + h[1]], [x + w[0] + h[0], y + w[1] + h[1]]].map(([x, y]) => view.convertToViewportPoint(x, y))
+      const xs = at.map(p => p[0]), ys = at.map(p => p[1]), slack = (Math.max(...ys) - Math.min(...ys)) * 0.15
+      return !own.some(r => Math.min(...xs) < r.x + r.width && Math.max(...xs) > r.x && Math.min(...ys) + slack < r.y + r.height && Math.max(...ys) - slack > r.y)
+    }
+    page.getTextContent = async (o?: object) => { const all = await read(o); return { ...all, items: all.items.filter((i: any) => !i.transform || seen(i)) } }
+    return page
+  }
+  return doc
+}
 
 /** A new file made of what the pages look like, each in the size it had. */
 export async function pagesAsPictures(doc: any, quality: number): Promise<Uint8Array> {

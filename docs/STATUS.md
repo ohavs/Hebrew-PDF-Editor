@@ -144,6 +144,7 @@ The user approved the design on 2026-12-22: https://claude.ai/artifact/RS8phpGVo
 - What is under a cover leaves the file: the page becomes a picture of itself at 200 dots to an inch, and with it go notes (their windows and answers too), fields and links under the cover, and the description of the text for reading aloud. The rest of the notes and fields of the page stay. `e2e/erase.spec.ts` looks for each of them in everything the file holds.
 - It is one choice for all covers, in the options of the tool, on unless turned off, and read when the file is written. It is not kept on each cover on purpose: the panel would then say one thing while an older cover did another.
 - If the picture cannot be made, nothing is saved.
+- Whatever takes the text out (Word, Excel, comparing) uses `loadEditedForText`: a covered page still has its text there, without any piece that a cover touches. Up to 0.3.1 covered text went to Word.
 
 ### The brief
 

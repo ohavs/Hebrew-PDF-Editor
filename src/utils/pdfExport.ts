@@ -112,6 +112,8 @@ export async function embedAnnotationsIntoPdf(
   pageInfos: PageInfo[],
   pageOrder: number[],
   decorations?: ExportDecorations,
+  /** For taking the text out: covered pages stay as they are. Never for a file that is given to anyone. */
+  keepText = false,
 ): Promise<Uint8Array> {
   const pdfDoc = await PDFDocument.load(pdfBytes)
   const pages = pdfDoc.getPages()
@@ -127,7 +129,7 @@ export async function embedAnnotationsIntoPdf(
   }
   // One choice for all covers, the one that is on the screen now
   const covers = new Map<number, Rect[]>(), { erase } = useUIStore.getState().styles.redact
-  if (erase) for (const a of annotations) if (a.type === 'shape' && a.redact && pages[a.pageIndex] && (!pageOrder.length || pageOrder.includes(a.pageIndex))) {
+  if (erase && !keepText) for (const a of annotations) if (a.type === 'shape' && a.redact && pages[a.pageIndex] && (!pageOrder.length || pageOrder.includes(a.pageIndex))) {
     const { point } = pageMapper(totalRotation(a.pageIndex), shown(pages[a.pageIndex])), p = point(a.rect), q = point({ x: a.rect.x + a.rect.width, y: a.rect.y + a.rect.height })
     covers.set(a.pageIndex, [...covers.get(a.pageIndex) ?? [], { x: Math.min(p.x, q.x), y: Math.min(p.y, q.y), width: Math.abs(p.x - q.x), height: Math.abs(p.y - q.y) }])
   }

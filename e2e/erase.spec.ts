@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFRawStream, PDFString, StandardFonts, decodePDFRawStream, type PDFObject } from 'pdf-lib'
 import { readFileSync } from 'fs'
+import { strFromU8, unzipSync } from 'fflate'
 import { confirmDownload, makeTextPdf, trackErrors, upload } from './fixtures'
 
 /** What is covered is not in the file any more, in any of the places a file may say it. */
@@ -99,4 +100,14 @@ test('only hiding is there for whoever asks for it, and is remembered', async ({
   const has = await everything(await PDFDocument.load(await save(page)))
   expect(has('Hidden here')).toBe(true)
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('toolStyles')!).redact.erase)).toBe(false)
+})
+
+test('a covered page still goes to Word, without what is covered', async ({ page, isMobile }) => {
+  await page.goto('/#/editor', { waitUntil: 'networkidle' })
+  await upload(page, 'word.pdf', await makeTextPdf([['Covered words', 'Words in the open'], ['Second page']]), 'application/pdf')
+  await cover(page, isMobile, [50, 65, 250, 90], 595)
+  await page.evaluate(() => { location.hash = '#/tools/to-word' })
+  await page.getByRole('button', { name: 'המר ל-Word והורד' }).click()
+  const text = strFromU8(unzipSync(readFileSync((await (await confirmDownload(page)).path())!))['word/document.xml'])
+  expect(['Words in the open', 'Second page', 'Covered'].map(w => text.includes(w))).toEqual([true, true, false])
 })

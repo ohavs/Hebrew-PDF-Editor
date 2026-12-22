@@ -4,7 +4,7 @@ import { triggerDownload } from '../../../utils/pdfExport'
 import { useEditedBytes } from '../../../hooks/usePageOps'
 import { askFileName } from '../../ui/PromptDialog'
 import { extractParagraphs, buildDocx } from '../../../utils/wordConvert'
-import { EmptyHint, InfoBar, PrimaryButton, ToolSide, loadEditedForRender } from '../toolsShared'
+import { EmptyHint, InfoBar, PrimaryButton, ToolSide, loadEditedForText } from '../toolsShared'
 
 export const ToWordPanel: React.FC = () => {
   const { pdfDoc, fileName } = usePick(usePDFStore, 'pdfDoc', 'fileName')
@@ -20,7 +20,7 @@ export const ToWordPanel: React.FC = () => {
     setBusy(true)
     try {
       // Extract from the edited doc so page order matches what the user sees
-      const edited = await loadEditedForRender(getEdited)
+      const edited = await loadEditedForText(getEdited)
       const pages = await extractParagraphs(edited)
       edited.destroy()
       const total = pages.reduce((n, p) => n + p.length, 0)

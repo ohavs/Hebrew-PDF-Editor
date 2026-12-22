@@ -8,7 +8,7 @@ import { askFileName, openFile } from '../../ui/PromptDialog'
 import { extractLines, diffLines, diffCanvases, type PageDiff } from '../../../utils/compare'
 import {
   EmptyHint, InfoBar, FilePicker, FileRow, PrimaryButton, GhostButton,
-  renderPageCanvas, loadEditedForRender,
+  renderPageCanvas, loadEditedForText,
 } from '../toolsShared'
 
 const RENDER_SCALE = 1.5 // enough detail to spot a changed word, cheap enough for long documents
@@ -38,7 +38,7 @@ export const ComparePanel: React.FC = () => {
         disableFontFace: true, useSystemFonts: false,
       }).promise
       // The current document as the user sees it, edits included
-      const current = await loadEditedForRender(getEdited)
+      const current = await loadEditedForText(getEdited)
 
       const [oldLines, newLines] = await Promise.all([extractLines(older), extractLines(current)])
       const pageCount = Math.max(older.numPages, current.numPages)
