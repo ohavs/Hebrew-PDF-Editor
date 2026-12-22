@@ -560,3 +560,12 @@ input[type=color].sw::-webkit-color-swatch { border: 0; border-radius: 50%; }
 @media (hover: hover) { .filenote:hover { background: #1769ff1f; } }
 .said { max-width: 300px; display: grid; gap: 6px; padding: 6px 8px; }
 .said p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; line-height: 1.45; }
+
+/* The words that are marked */
+.selected-text { opacity: .3; mix-blend-mode: multiply; }
+.selected-text i { background: #1769ff; border-radius: 1px; }
+[data-tool=select] [data-words] { cursor: text; }
+.text-pin { position: absolute; z-index: 25; width: 48px; height: 44px; margin-left: -10px; pointer-events: auto; touch-action: none; }
+.text-pin[data-left] { margin-left: -38px; }
+.text-pin::after { content: ""; position: absolute; top: 0; left: 10px; width: 22px; height: 22px; border-radius: 0 50% 50% 50%; background: #1769ff; box-shadow: 0 1px 4px #0004; }
+.text-pin[data-left]::after { left: 16px; border-radius: 50% 0 50% 50%; }

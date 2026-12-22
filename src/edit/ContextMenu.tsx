@@ -4,12 +4,14 @@ import { useInsertImage } from '../hooks/useInsertImage'
 import { Icon, type IconName } from '../ui/Icon'
 import { Popover } from '../ui/Popover'
 import { ACTIONS, holdsObjects, put, type Action } from './actions'
+import { copySelected, markSelected, useSelected } from '../read/selection'
 import { useEdit } from './state'
 
 /** The right button on a page, or a finger resting on it. */
 export const ContextMenu: React.FC = () => {
   const menu = useEdit(s => s.menu)
   const { insertImageFiles, insertText } = useInsertImage()
+  const marked = useSelected(s => s.from !== null)
   if (!menu) return null
   const { ids, page, at } = menu
   const close = () => useEdit.setState({ menu: null })
@@ -37,6 +39,10 @@ export const ContextMenu: React.FC = () => {
           {act('cut')}{act('copy')}{act('duplicate')}<hr />
           {act('front')}{act('forward')}{act('backward')}{act('back')}<hr />{act('remove')}
         </> : <>
+          {marked && <>
+            {row('העתקת הטקסט', 'copy', copySelected, 'Ctrl+C')}{row('הדגשת הטקסט', 'mark', () => markSelected('highlight'))}
+            {row('קו מתחת לטקסט', 'under', () => markSelected('underline'))}{row('קו חוצה על הטקסט', 'strike', () => markSelected('strikethrough'))}<hr />
+          </>}
           {row('הדבקה כאן', 'paste', paste, 'Ctrl+V')}
           {row('בחירת כל מה שהוספתי לדף', 'cursor', all, 'Ctrl+A')}
         </>}

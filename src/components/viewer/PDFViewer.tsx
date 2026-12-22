@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallba
 import { usePDFStore, useUIStore, usePick } from '../../store'
 import { menuAt, pointerDown, pointerOver } from '../../edit/gestures'
 import { useEdit } from '../../edit/state'
+import { watchSelection } from '../../read/selection'
 import { PDFPage } from './PDFPage'
 import { useDocuments } from '../../hooks/useDocuments'
 import { useIsMobile } from '../../hooks/useIsMobile'
@@ -203,7 +204,9 @@ export const PDFViewer: React.FC<{ emptyState?: React.ReactNode; footer?: React.
     el.addEventListener('pointermove', pointerOver)
     el.addEventListener('pointerleave', away)
     el.addEventListener('contextmenu', menuAt)
+    const unwatch = watchSelection(el)
     return () => {
+      unwatch()
       el.removeEventListener('pointerdown', pointerDown)
       el.removeEventListener('pointermove', pointerOver)
       el.removeEventListener('pointerleave', away)

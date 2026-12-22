@@ -5,6 +5,7 @@ import { cancelGesture, openObject, stopTyping } from '../edit/gestures'
 import { moved } from '../edit/geometry'
 import { useEdit } from '../edit/state'
 import { useAnnotationsStore, usePDFStore, useUIStore } from '../store'
+import { marked, selectPage, unselect } from '../read/selection'
 import type { Annotation, ToolType } from '../store/types'
 import { useDownloadDocument } from './usePageOps'
 
@@ -37,6 +38,8 @@ export function useKeyboard() {
             if (typing || !pdfDoc) return
             e.preventDefault()
             setTool('select')
+            // What was added, or the words of the page when nothing was
+            if (!annotations.some(a => a.pageIndex === currentPage) && selectPage(currentPage)) return
             select(annotations.filter(a => a.pageIndex === currentPage && !(a.type === 'textbox' && a.gone)).map(a => a.id))
             return
           case 'KeyD': if (selectedIds.length && !typing) act('duplicate'); return
@@ -56,6 +59,7 @@ export function useKeyboard() {
         if (cancelGesture()) return
         if (typing) return
         if (selectedIds.length) return select([])
+        if (marked()) return unselect()
         if (useEdit.getState().placing) useEdit.setState({ placing: null, over: null })
         if (activeTool !== 'select') setTool('select')
         return

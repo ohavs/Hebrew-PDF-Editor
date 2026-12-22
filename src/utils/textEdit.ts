@@ -1,4 +1,5 @@
 import type { Rect, Point } from '../store/types'
+import { readLine } from '../read/order'
 
 export interface EditableLine {
   /** Display coordinates at zoom 1, matching the annotation convention. */
@@ -39,9 +40,9 @@ export interface Run {
  * Unicode mapping: there is text on the page, but nothing readable comes back.
  */
 export interface PageRuns { runs: Run[]; painted: number }
-export async function pageRuns(pdfDoc: any, pageIndex: number): Promise<PageRuns> {
+export async function pageRuns(pdfDoc: any, pageIndex: number, turn = 0): Promise<PageRuns> {
   const page = await pdfDoc.getPage(pageIndex + 1)
-  const rotation = ((page.rotate || 0) % 360 + 360) % 360
+  const rotation = (((page.rotate || 0) + turn) % 360 + 360) % 360
   const viewport = page.getViewport({ scale: 1, rotation })
   const content = await page.getTextContent()
   page.cleanup?.()
@@ -74,8 +75,6 @@ export async function pageRuns(pdfDoc: any, pageIndex: number): Promise<PageRuns
   }
   return { runs, painted }
 }
-
-const isRtl = (s: string) => /[֐-׿؀-ۿ]/.test(s)
 
 export type LineHit =
   | { kind: 'line'; line: EditableLine }
@@ -143,24 +142,8 @@ export function groupIntoLines(runs: Run[]): Line[] {
 }
 
 export function toEditable(line: Line): EditableLine {
-  const joined = line.runs.map(r => r.str).join('')
-  const rtl = isRtl(joined)
-  // Visual order is left to right; a right-to-left line reads the other way
-  const ordered = [...line.runs].sort((a, b) => rtl ? b.x - a.x : a.x - b.x)
+  const { text, way } = readLine(line), rtl = way === 'rtl'
   const tallest = line.runs.reduce((a, b) => (a.height > b.height ? a : b))
-
-  // Runs often arrive without the spaces between them — the gap on the page is
-  // the space. Anything wider than a sliver counts as one, in visual order,
-  // which for a right-to-left line means looking at the run to the left.
-  let text = ''
-  ordered.forEach((r, i) => {
-    if (i > 0) {
-      const prev = ordered[i - 1]
-      const gap = rtl ? prev.x - (r.x + r.width) : r.x - (prev.x + prev.width)
-      if (gap > r.height * 0.15 && !/\s$/.test(text) && !/^\s/.test(r.str)) text += ' '
-    }
-    text += r.str
-  })
 
   const main = line.runs.reduce((a, b) => (a.width > b.width ? a : b))
   return {

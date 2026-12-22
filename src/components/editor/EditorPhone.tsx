@@ -14,6 +14,8 @@ import { Shelf } from '../../shell/Shelf'
 import { Sheet } from '../../ui/Sheet'
 import { glide } from '../../ui/motion'
 import { PageListPanel } from '../panels/PageListPanel'
+import { SelectionActions } from '../../read/SelectionLayer'
+import { useSelected } from '../../read/selection'
 import { ObjectRow, OptionsRow } from '../../edit/Options'
 import { keepCaret } from '../../edit/fields'
 import { useTarget } from '../../edit/target'
@@ -67,14 +69,15 @@ export const EditorBar: React.FC<{ onSettings: () => void }> = ({ onSettings }) 
   const { kind } = useTarget()
   const pdfDoc = usePDFStore(s => s.pdfDoc)
   const field = useForm(s => !!s.field)
-  const row = activeTool !== 'select' || !!selected || field
+  const marked = useSelected(s => s.from !== null)
+  const row = activeTool !== 'select' || !!selected || field || marked
   return (
     <nav className="nav vb no-print" aria-label="כלים">
       <AnimatePresence initial={false}>
         {row && (
           <m.div key="ctx" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={glide} style={{ overflow: 'hidden' }}>
             <div className="ctx" {...keepCaret}>
-              {field ? <FieldRow /> : <>
+              {field ? <FieldRow /> : marked && activeTool === 'select' ? <><span className="grow" /><SelectionActions close /></> : <>
               {kind ? <OptionsRow narrow /> : <span className="el grow">{EDIT_TOOLS[activeTool]?.hint}</span>}
               {kind && <IconButton icon="sliders" label="הגדרות כלי" onClick={onSettings} />}
               {selected && <ObjectRow />}

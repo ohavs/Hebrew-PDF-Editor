@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { useAnnotationsStore, usePDFStore, useUIStore, usePick } from './store'
 import { LeftPanel } from './components/panels/LeftPanel'
 import { Badge, ContextMenu } from './edit/ContextMenu'
+import { useSelected } from './read/selection'
 import { OptionsCard, OptionsSheet } from './edit/Options'
 import { stopTyping, tapWasUsed } from './edit/gestures'
 import { useEdit } from './edit/state'
@@ -98,7 +99,8 @@ const PhoneEditor: React.FC<{ title: string; children: React.ReactNode }> = ({ t
   const busy = useUIStore(s => s.activeTool !== 'select' || s.searchOpen)
   const selected = useAnnotationsStore(s => !!s.selectedId)
   const writing = useEdit(s => !!s.typing), field = useForm(s => !!s.field)
-  const working = busy || !!field || selected
+  const marked = useSelected(s => s.from !== null)
+  const working = busy || !!field || selected || marked
   const hide = quiet && !working && !!pdfDoc
   // The bars are there when the work is done, however the page moved during it
   useEffect(() => { if (working) return () => setQuiet(false) }, [working])
@@ -123,10 +125,10 @@ const PhoneEditor: React.FC<{ title: string; children: React.ReactNode }> = ({ t
   }, [pdfDoc])
 
   return (
-    <div ref={box} className={`ed ${hide ? 'quiet' : ''} ${busy || selected || field ? 'ctxon' : ''} ${writing || field ? 'writing' : ''}`}
+    <div ref={box} className={`ed ${hide ? 'quiet' : ''} ${working ? 'ctxon' : ''} ${writing || field ? 'writing' : ''}`}
       onClick={e => {
         // A tap on the page itself brings the bars back or sends them away
-        if (busy || selected || tapWasUsed() || !(e.target as HTMLElement).closest('.pdf-scroll-container')) return
+        if (busy || selected || marked || tapWasUsed() || !(e.target as HTMLElement).closest('.pdf-scroll-container')) return
         if ((e.target as HTMLElement).closest('button, a, input, select, textarea, [data-object], [data-ui]')) return
         setQuiet(q => !q)
       }}>

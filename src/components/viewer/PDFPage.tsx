@@ -1,6 +1,7 @@
 import React, { memo, useEffect, useRef, useState } from 'react'
 import { renderPage } from '../../hooks/usePDF'
 import { usePDFStore, useUIStore } from '../../store'
+import { SelectionLayer } from '../../read/SelectionLayer'
 import { FileNotes } from '../../edit/FileNotes'
 import { Stage } from '../../edit/Stage'
 import { DecorationsLayer } from './DecorationsLayer'
@@ -73,6 +74,7 @@ export const PDFPage = memo<Props>(({ pageIndex, isVisible, isCurrent }) => {
     <div id={`page-${pageIndex}`} className="pdf-page-wrapper" style={{ width: cssW, minHeight: cssH }}>
       {!drawn && isVisible && <div className="skeleton" style={{ position: 'absolute', inset: 0 }} />}
       <canvas ref={canvasRef} width={0} height={0} className="pdf-canvas" data-drawn={drawn === 'whole' || undefined} style={{ width: cssW, height: cssH }} />
+      {isVisible && <SelectionLayer pageIndex={pageIndex} width={width} height={height} zoom={zoom} />}
       {isVisible && <>
         <UnpaintedMarksLayer {...layer} />
         <SearchHighlights pageIndex={pageIndex} zoom={zoom} />

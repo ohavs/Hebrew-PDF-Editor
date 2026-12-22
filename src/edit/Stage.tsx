@@ -4,7 +4,8 @@ import { useAnnotationsStore, usePDFStore, useUIStore } from '../store'
 import type { Annotation, HighlightAnnotation, Rect, TextBoxAnnotation } from '../store/types'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { bounds, ends, frame, isLine, PIN, turnOf, union } from './geometry'
-import { newSignature, newStamp, scroller } from './gestures'
+import { newSignature, newStamp } from './gestures'
+import { Beside } from './Beside'
 import { NoteCard } from './NoteCard'
 import { MarkView, ObjectView } from './ObjectView'
 import { lineAtPoint } from '../utils/textEdit'
@@ -153,17 +154,3 @@ const Frame: React.FC<{ a: Annotation; zoom: number; single: boolean; typing: bo
   )
 }
 
-/** Next to the selection, on the side where there is room. */
-const Beside: React.FC<{ box: Rect; zoom: number; width: number; below: number; children: React.ReactNode }> = ({ box, zoom, width, below, children }) => {
-  const ref = useRef<HTMLDivElement>(null)
-  const [at, setAt] = useState<{ left: number; top: number } | null>(null)
-  const { x, y, width: w, height: h } = box
-  useLayoutEffect(() => {
-    const el = ref.current!, view = scroller().getBoundingClientRect(), page = el.offsetParent!.getBoundingClientRect()
-    const top = y * zoom - el.offsetHeight - 14, fits = page.top + top > view.top + 4
-    const left = x * zoom + w * zoom / 2 - el.offsetWidth / 2
-    const min = Math.max(4, view.left - page.left + 4), max = Math.min(width, view.right - page.left) - el.offsetWidth - 4
-    setAt({ left: Math.max(min, Math.min(max, left)), top: fits ? top : (y + h) * zoom + below })
-  }, [x, y, w, h, zoom, width, below])
-  return <div ref={ref} data-ui className="beside" style={at ?? { visibility: 'hidden' }}>{children}</div>
-}

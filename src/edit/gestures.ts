@@ -5,7 +5,8 @@ import { computeSnap, SNAP_TOLERANCE } from '../utils/snapping'
 import { lineAtPoint, type PageRuns } from '../utils/textEdit'
 import { around, bounds, centre, ends, erased, fitted, frame, moved, overlap, PIN, rectOf, stretch, thin, turn, turnOf, union, type Handle } from './geometry'
 import { boxFor, dress, explain } from './existing'
-import { known, knownLines, lineAt, readText, textBetween } from './pageText'
+import { known, readText } from './pageText'
+import { gripDown, isResting, marked, overText, restDown, selectDown, unselect, wordsBetween } from '../read/selection'
 import { edit, useEdit } from './state'
 import { caretAt, layout, settled, styleOf } from './text'
 import { stampSize } from './stamp'
@@ -24,7 +25,7 @@ const sizeOf = (page: number) => { const i = pdf().pageInfos[page]; return { wid
 
 type Spot = { clientX: number; clientY: number }
 /** A place on the screen as a place on the paper. */
-function toPage(page: number, e: Spot): Point {
+export function toPage(page: number, e: Spot): Point {
   const r = pageBox(page)!, zoom = pdf().zoom
   return { x: (e.clientX - r.left) / zoom, y: (e.clientY - r.top) / zoom }
 }
@@ -43,14 +44,14 @@ export function pageUnder(e: Spot): number | null {
 // A tap that did something here is not a tap on the page
 let used = 0
 export const tapWasUsed = () => performance.now() - used < 400
-const noted = () => { used = performance.now() }
+export const noted = () => { used = performance.now() }
 
 let stopCurrent: (() => void) | null = null
 /** Escape, a second finger, a tool chosen meanwhile. */
 export const cancelGesture = () => { const on = !!stopCurrent; stopCurrent?.(); return on }
 
 /** Follows one pointer from the press to the release. */
-function follow(e: PointerEvent, { slop = 3, scroll = false, start, each, move, end, cancel }: {
+export function follow(e: PointerEvent, { slop = 3, scroll = false, start, each, move, end, cancel }: {
   slop?: number
   /** Going near the edge of the window scrolls on */
   scroll?: boolean
@@ -438,10 +439,9 @@ function markDown(e: PointerEvent, page: number, kind: HighlightAnnotation['type
   const { pdfDoc } = pdf()
   let onText: boolean | null = null
   const make = (to: Point, tap = false): Annotation | null => {
-    const lines = knownLines(pdfDoc, page)
-    if (lines) onText ??= !!lineAt(lines, from)
+    if (known(pdfDoc, page)) onText ??= !!wordsBetween(page, from, from)
     if (onText) {
-      const quads = textBetween(lines!, from, to)
+      const quads = wordsBetween(page, from, to) ?? []
       return quads.length ? draft<HighlightAnnotation>(page, { type: kind, rect: union(quads), quads, ...style }) : null
     }
     // No text here: a free stretch, as on a scan
@@ -454,7 +454,7 @@ function markDown(e: PointerEvent, page: number, kind: HighlightAnnotation['type
       noted()
       const to = moved ? toPage(page, ev) : from, done = () => keep(make(to, !moved))
       // Quicker than the page's text could be read
-      if (knownLines(pdfDoc, page)) done()
+      if (known(pdfDoc, page)) done()
       else readText(pdfDoc, page).then(done)
     },
     cancel: () => edit({ draft: null }),
@@ -572,12 +572,20 @@ export function pointerDown(e: PointerEvent) {
   const onPage = Number.isInteger(page)
   const handle = t.closest<HTMLElement>('[data-handle]')?.dataset.handle
 
+  const grip = t.closest<HTMLElement>('[data-grip]')?.dataset.grip as 'from' | 'to' | undefined
+
+  if (grip) { e.preventDefault(); return gripDown(e, grip) }
   if (onPage && handle) { e.preventDefault(); return handleDown(e, page, handle) }
   if (onPage && t.closest('[data-rim]')) { e.preventDefault(); return moveObjects(e, page) }
   const ended = stopTyping()
   if (useEdit.getState().note) edit({ note: null })
 
   const id = t.closest<HTMLElement>('[data-object]')?.dataset.object ?? t.closest<HTMLElement>('[data-body]')?.dataset.body ?? null
+  const mouse = e.pointerType === 'mouse', words = tool === 'select' && onPage && !id ? overText(e, page, mouse ? 0.15 : 0.5) : -1
+  if (words >= 0 && mouse) { doc().select([]); return selectDown(e, page, words) }
+  if (mouse) unselect()
+  else if (marked()) onTap(e, unselect)
+  if (words >= 0) restDown(e, page, words)
   if (tool === 'select' || tool === 'image' || tool === 'toolbox') return onPage && id ? objectDown(e, page, id) : emptyDown(e, onPage ? page : null)
   if (!onPage) { doc().select([]); return }
   switch (tool) {
@@ -608,6 +616,10 @@ export function pointerDown(e: PointerEvent) {
 export function pointerOver(e: PointerEvent) {
   if (e.pointerType !== 'mouse') return
   const tool = ui().activeTool
+  if (tool === 'select' && !e.buttons) {
+    const el = (e.target as Element).closest<HTMLElement>('.pdf-page-wrapper')
+    el?.toggleAttribute('data-words', overText(e, +el.id.slice(5)) >= 0)
+  }
   const shows = tool === 'edit-text' || tool === 'eraser' || tool === 'stamp' || (tool === 'signature' && useEdit.getState().placing)
   const page = shows ? pageUnder(e) : null
   if (page === null) { if (useEdit.getState().over) edit({ over: null }); return }
@@ -621,6 +633,8 @@ export function menuAt(e: MouseEvent) {
   const page = +(t.closest('[id^="page-"]')?.id.slice(5) ?? NaN)
   if (!Number.isInteger(page) || ui().activeTool !== 'select') { e.preventDefault(); return }
   e.preventDefault()
+  // A finger resting on the text marks it
+  if ((e as PointerEvent).pointerType !== 'mouse' && (isResting() || overText(e, page, 0.5) >= 0) && !t.closest('[data-object], [data-body]')) return
   stopCurrent?.()
   const id = t.closest<HTMLElement>('[data-object]')?.dataset.object ?? t.closest<HTMLElement>('[data-body]')?.dataset.body
   if (id && !doc().selectedIds.includes(id)) doc().select([id])
