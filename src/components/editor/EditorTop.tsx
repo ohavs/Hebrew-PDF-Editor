@@ -10,8 +10,10 @@ import type { ToolType } from '../../store/types'
 import { Icon, type IconName } from '../../ui/Icon'
 import { IconButton, Tile } from '../../ui/controls'
 import { useBack } from './EditorPhone'
+import { findFields, useForm } from '../../forms/state'
 import { EDIT_TOOLS } from './tools'
-import { SettingsButton, ToolContext } from './ToolContext'
+import { OptionsRow } from '../../edit/Options'
+import { useTarget } from '../../edit/target'
 
 const ROW: Array<ToolType | null> = ['select', null, 'text', 'signature', 'highlight', 'draw', 'redact', null, 'edit-text', 'eraser', 'image', 'comment', 'shapes', 'stamp', null]
 
@@ -25,6 +27,8 @@ export const EditorTop: React.FC = () => {
   const { activeTool, setTool, toolboxOpen, setToolboxOpen, searchOpen, setSearchOpen, setSettingsOpen, rightPanelOpen, setRightPanelOpen } = usePick(useUIStore, 'activeTool', 'setTool', 'toolboxOpen', 'setToolboxOpen', 'searchOpen', 'setSearchOpen', 'setSettingsOpen', 'rightPanelOpen', 'setRightPanelOpen')
   const { insertImageFiles } = useInsertImage()
   const { download, share } = useDownloadDocument()
+  const { kind, objects } = useTarget()
+  const form = useForm()
   const [busy, setBusy] = useState(false)
   const [typed, setTyped] = useState<string | null>(null)
   const images = useRef<HTMLInputElement>(null)
@@ -49,9 +53,9 @@ export const EditorTop: React.FC = () => {
   }
   const fullscreen = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()
 
-  const tool = (key: string, label: string, icon: IconName, on: boolean, run: () => void, disabled = !pdfDoc) => (
+  const tool = (key: string, label: string, icon: IconName, on: boolean, run: () => void, disabled = !pdfDoc, group = 'tool') => (
     <button key={key} type="button" className="k" aria-pressed={on} disabled={disabled} onClick={run}>
-      {on && <Tile group="tool" />}<Icon name={icon} />{label}
+      {on && <Tile group={group} />}<Icon name={icon} />{label}
     </button>
   )
 
@@ -80,18 +84,20 @@ export const EditorTop: React.FC = () => {
       <div className="ed-tools" role="toolbar" aria-label="כלים" onWheel={e => { if (e.deltaY) e.currentTarget.scrollLeft += e.deltaY }}>
         {ROW.map((id, i) => id === null ? <hr key={i} />
           : tool(id, EDIT_TOOLS[id].label, EDIT_TOOLS[id].icon, id !== 'image' && activeTool === id, () => pick(id), !pdfDoc && id !== 'select'))}
-        {tool('toolbox', 'כלי PDF', 'tools', toolboxOpen, () => setToolboxOpen(!toolboxOpen), false)}
+        {tool('toolbox', 'כלי PDF', 'tools', toolboxOpen, () => setToolboxOpen(!toolboxOpen), false, 'toolbox')}
+        {form.count > 0 && tool('form', 'טופס', 'form', form.state === 'on' || form.state === 'ready', () => form.state === 'none' || form.state === 'asking' ? findFields() : form.state !== 'reading' && useForm.setState({ state: form.state === 'on' ? 'ready' : 'on' }), false, 'form')}
         <span className="grow" />
-        {tool('search', 'חיפוש', 'search', searchOpen, () => setSearchOpen(!searchOpen))}
+        {tool('search', 'חיפוש', 'search', searchOpen, () => setSearchOpen(!searchOpen), !pdfDoc, 'search')}
         <input ref={images} type="file" accept="image/*" multiple hidden
           onChange={e => { const files = [...e.target.files ?? []]; e.target.value = ''; insertImageFiles(files) }} />
       </div>
 
       <div className="ctx">
-        <ToolContext />
+        {pdfDoc && <OptionsRow />}
+        {pdfDoc && kind && <IconButton icon="sliders" label="הגדרות הכלי" on={rightPanelOpen} onClick={() => setRightPanelOpen(!rightPanelOpen)} />}
+        {(!pdfDoc || !kind || !objects.length) && <span className="el m">{EDIT_TOOLS[activeTool]?.hint || EDIT_TOOLS.select.hint}</span>}
         <span className="grow" />
         {pdfDoc && <>
-          <SettingsButton label="הגדרות הכלי" on={rightPanelOpen} onClick={() => setRightPanelOpen(!rightPanelOpen)} />
           <span className="row" style={{ gap: 2 }}>
             <IconButton icon="back" label="הקודם" size={18} disabled={currentPage === 0} onClick={() => setCurrentPage(currentPage - 1)} />
             <input className="input num" aria-label="עמוד" dir="ltr" inputMode="numeric" style={{ width: 52, padding: 0, textAlign: 'center' }}

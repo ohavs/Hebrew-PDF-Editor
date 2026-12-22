@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import { usePDFStore, useAnnotationsStore, useUIStore, usePick } from '../store'
-import type { ImageAnnotation, TextBoxAnnotation, Point } from '../store/types'
+import type { ImageAnnotation, Point } from '../store/types'
+import { settled } from '../edit/text'
 
 /** How much of the page a freshly inserted picture takes at most. */
 const MAX_FRACTION = 0.6
@@ -110,6 +111,7 @@ export function useInsertImage() {
       naturalRatio: ratio,
     }
     const id = addAnnotation(ann)
+    useUIStore.getState().setTool('select')
     selectAnnotation(id)
     return id
   }, [addToast])
@@ -126,7 +128,6 @@ export function useInsertImage() {
         if (await insertImage(src, { ...opts, at })) placed++
       } catch (e) { console.error('image insert failed', e) }
     }
-    if (placed) addToast(placed === 1 ? 'התמונה נוספה' : `${placed} תמונות נוספו`, 'success')
     return placed
   }, [insertImage, addToast])
 
@@ -139,34 +140,21 @@ export function useInsertImage() {
     const pageW = info?.width || 595
     const pageH = info?.height || 842
 
-    const ui = useUIStore.getState()
-    const rtl = /[֐-׿]/.test(text)
-    const width = Math.min(pageW * 0.7, 420)
-    // Rough but reasonable: the box grows on edit anyway
-    const lines = text.split('\n').length + Math.floor(text.length / 60)
-    const height = Math.max(44, Math.min(pageH * 0.8, (lines + 1) * ui.textSize * 1.5))
+    const style = useUIStore.getState().styles.textbox
     const centre = opts?.at ?? { x: pageW / 2, y: pageH / 3 }
+    // As wide as what is written; a long text wraps at a comfortable width
+    let box = settled({ ...style, type: 'textbox', id: '', createdAt: 0, pageIndex, content: text.replace(/\r\n?/g, '\n').trimEnd(), autoWidth: true, rect: { x: 0, y: 0, width: 0, height: 0 } }, { width: Infinity })
+    const width = Math.min(pageW * 0.8, 460)
+    if (box.rect.width > width) box = settled({ ...box, autoWidth: false, rect: { ...box.rect, width } }, { width: pageW })
+    box.rect = {
+      ...box.rect,
+      x: Math.max(0, Math.min(pageW - box.rect.width, centre.x - box.rect.width / 2)),
+      y: Math.max(0, Math.min(pageH - box.rect.height, centre.y - box.rect.height / 2)),
+    }
 
     const { addAnnotation, selectAnnotation, pushHistory } = useAnnotationsStore.getState()
     pushHistory()
-    const box: Omit<TextBoxAnnotation, 'id' | 'createdAt'> = {
-      type: 'textbox',
-      pageIndex,
-      rect: {
-        x: Math.max(0, Math.min(pageW - width, centre.x - width / 2)),
-        y: Math.max(0, Math.min(pageH - height, centre.y - height / 2)),
-        width, height,
-      },
-      content: text,
-      fontFamily: ui.textFont,
-      fontSize: ui.textSize,
-      fontWeight: ui.textBold ? 'bold' : 'normal',
-      fontStyle: ui.textItalic ? 'italic' : 'normal',
-      textDecoration: ui.textUnderline ? 'underline' : 'none',
-      color: ui.textColor,
-      align: rtl ? 'right' : 'left',
-      direction: rtl ? 'rtl' : 'ltr',
-    }
+    useUIStore.getState().setTool('select')
     const id = addAnnotation(box)
     selectAnnotation(id)
     return id

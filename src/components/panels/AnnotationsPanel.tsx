@@ -1,107 +1,45 @@
 import React from 'react'
+import { format } from 'date-fns'
 import { useAnnotationsStore, usePDFStore, usePick } from '../../store'
 import type { Annotation } from '../../store/types'
-import { format } from 'date-fns'
+import { openObject } from '../../edit/gestures'
+import { Icon, type IconName } from '../../ui/Icon'
+import { IconButton } from '../../ui/controls'
 
-const ANNOTATION_TYPE_LABELS: Record<string, string> = {
-  highlight: 'הדגשה',
-  underline: 'קו תחתון',
-  strikethrough: 'קו חוצה',
-  draw: 'ציור',
-  shape: 'צורה',
-  textbox: 'טקסט',
-  sticky: 'פתק',
-  stamp: 'חותמת',
-  signature: 'חתימה'
+const KIND: Record<Annotation['type'], [string, IconName]> = {
+  highlight: ['הדגשה', 'mark'], underline: ['קו מתחת', 'under'], strikethrough: ['קו חוצה', 'strike'], draw: ['ציור', 'pen'], shape: ['צורה', 'shapes'],
+  textbox: ['טקסט', 'text'], sticky: ['הערה', 'note'], stamp: ['חותמת', 'stamp'], signature: ['חתימה', 'sign'], image: ['תמונה', 'image'],
 }
+const says = (a: Annotation) => a.type === 'textbox' || a.type === 'sticky' ? a.content : a.type === 'stamp' ? a.text : ''
 
+/** Everything that was put on the document, page by page. */
 export const AnnotationsPanel: React.FC = () => {
-  const { annotations, removeAnnotation, selectAnnotation, selectedId, deleteAllOnPage } = usePick(useAnnotationsStore, 'annotations', 'removeAnnotation', 'selectAnnotation', 'selectedId', 'deleteAllOnPage')
-  const { currentPage, setCurrentPage } = usePick(usePDFStore, 'currentPage', 'setCurrentPage')
-
-  if (!annotations.length) {
-    return (
-      <div style={{ padding: 16, textAlign: 'center', color: 'var(--color-text-muted)', fontSize: 13 }}>
-        <svg width="40" height="40" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ margin: '0 auto 8px', opacity: 0.4 }}>
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z" />
-        </svg>
-        אין הערות
-      </div>
-    )
-  }
-
-  // Group by page
-  const byPage = annotations.reduce<Record<number, Annotation[]>>((acc, ann) => {
-    if (!acc[ann.pageIndex]) acc[ann.pageIndex] = []
-    acc[ann.pageIndex].push(ann)
-    return acc
-  }, {})
-
+  const { annotations, removeAnnotation, select, selectedIds, deleteAllOnPage } = usePick(useAnnotationsStore, 'annotations', 'removeAnnotation', 'select', 'selectedIds', 'deleteAllOnPage')
+  const { pageOrder, currentPage, setCurrentPage } = usePick(usePDFStore, 'pageOrder', 'currentPage', 'setCurrentPage')
+  const all = annotations.filter(a => !(a.type === 'textbox' && a.gone))
+  if (!all.length) return <p className="m" style={{ padding: 18, textAlign: 'center' }}>מה שתוסיף למסמך יופיע כאן: טקסט, סימונים, הערות וחתימות.</p>
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}>
-      <div style={{ padding: '8px 12px', borderBottom: '1px solid var(--color-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--color-text-muted)' }}>
-          הערות ({annotations.length})
-        </span>
-        <button
-          className="btn btn-ghost"
-          style={{ fontSize: 11, padding: '2px 6px', color: 'var(--color-danger)' }}
-          onClick={() => deleteAllOnPage(currentPage)}
-          title="מחק הכל"
-        >
-          מחק הכל
-        </button>
-      </div>
-      <div style={{ flex: 1, overflowY: 'auto' }}>
-        {Object.entries(byPage).sort(([a],[b]) => +a - +b).map(([pageIdx, anns]) => (
-          <div key={pageIdx}>
-            <div style={{ padding: '6px 12px', background: 'var(--color-surface-2)', fontSize: 11, fontWeight: 600, color: 'var(--color-text-muted)', borderBottom: '1px solid var(--color-border)' }}>
-              דף {+pageIdx + 1}
-            </div>
-            {anns.map(ann => (
-              <div
-                key={ann.id}
-                className="annotation-list-item"
-                style={{ background: selectedId === ann.id ? 'var(--mint)' : undefined }}
-                onClick={() => {
-                  selectAnnotation(ann.id)
-                  setCurrentPage(ann.pageIndex)
-                }}
-              >
-                <div style={{ fontSize: 13, flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 500, marginBottom: 2 }}>
-                    {ANNOTATION_TYPE_LABELS[ann.type] || ann.type}
-                  </div>
-                  {'content' in ann && ann.content && (
-                    <div style={{ fontSize: 12, color: 'var(--color-text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {(ann as any).content}
-                    </div>
-                  )}
-                  {'text' in ann && (ann as any).text && (
-                    <div style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>
-                      {(ann as any).text}
-                    </div>
-                  )}
-                  <div style={{ fontSize: 11, color: 'var(--color-text-muted)', marginTop: 2 }}>
-                    {format(new Date(ann.createdAt), 'dd/MM/yyyy HH:mm')}
-                    {ann.author && ` · ${ann.author}`}
-                  </div>
+    <div className="marks">
+      {pageOrder.map((page, at) => {
+        const here = all.filter(a => a.pageIndex === page)
+        return here.length > 0 && (
+          <section key={page} aria-label={`דף ${at + 1}`}>
+            <h3><span className="grow">דף {at + 1}</span>{page === currentPage && here.length > 1 && <button type="button" onClick={() => deleteAllOnPage(page)}>ניקוי הדף</button>}</h3>
+            {here.map(a => {
+              const [name, icon] = KIND[a.type]
+              return (
+                <div key={a.id} className="mk" aria-current={selectedIds.includes(a.id) || undefined}>
+                  <button type="button" className="open" onClick={() => { setCurrentPage(page); if (a.type === 'sticky') openObject(a.id); else select([a.id]) }}>
+                    <Icon name={icon} size={20} />
+                    <span className="grow"><b className="el">{says(a).trim() || name}</b><small className="el">{[says(a).trim() && name, format(a.createdAt, 'dd/MM HH:mm'), a.author].filter(Boolean).join(' · ')}</small></span>
+                  </button>
+                  <IconButton icon="trash" label={`מחיקה: ${name}`} size={17} onClick={() => removeAnnotation(a.id)} />
                 </div>
-                <button
-                  className="btn-icon"
-                  aria-label="מחק הערה"
-                  style={{ width: 24, height: 24, color: 'var(--color-danger)', flexShrink: 0 }}
-                  onClick={e => { e.stopPropagation(); removeAnnotation(ann.id) }}
-                >
-                  <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                  </svg>
-                </button>
-              </div>
-            ))}
-          </div>
-        ))}
-      </div>
+              )
+            })}
+          </section>
+        )
+      })}
     </div>
   )
 }

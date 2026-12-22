@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useRef } from 'react'
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useNavigate, type Location } from 'react-router-dom'
 import { AnimatePresence, useIsPresent } from 'motion/react'
 import * as m from 'motion/react-m'
@@ -10,7 +10,7 @@ import { Icon, type IconName } from '../ui/Icon'
 import { Art } from '../ui/Art'
 import { Tile } from '../ui/controls'
 import { InstallButton } from '../components/ui/InstallButton'
-import { OWN_FILES, toolById } from '../tools/catalog'
+import { OWN_FILES, toolById, type ToolId } from '../tools/catalog'
 import { Bin } from './Bin'
 import { HomePage } from './Home'
 import { FilesPage } from './Files'
@@ -93,12 +93,21 @@ const Nav: React.FC<{ path: string }> = ({ path }) => {
   )
 }
 
+/** The most used first: a lower window shows fewer, and the rest are in "all the tools". */
+const MAIN: ToolId[] = ['merge', 'organize', 'sign', 'split', 'compress', 'unlock', 'to-word', 'from-image', 'watermark', 'page-numbers', 'to-image', 'compare']
+const roomFor = () => Math.max(3, Math.min(MAIN.length, Math.floor((window.innerHeight - 500) / 47)))
+function useRoom() {
+  const [n, setN] = useState(roomFor)
+  useEffect(() => { const on = () => setN(roomFor()); window.addEventListener('resize', on); return () => window.removeEventListener('resize', on) }, [])
+  return n
+}
+
 const Side: React.FC<{ path: string }> = ({ path }) => {
   const navigate = useNavigate()
   const { darkMode, toggleDarkMode } = usePick(useUIStore, 'darkMode', 'toggleDarkMode')
   const at = toolIn(path)
-  const main = ['merge', 'unlock', 'organize']
-  const now = at ? (main.includes(at) ? `/tools/${at}` : '/tools') : path
+  const main = MAIN.slice(0, useRoom())
+  const now = at ? ((main as string[]).includes(at) ? `/tools/${at}` : '/tools') : path
   const item = (to: string, label: string, icon: IconName) => (
     <button key={to} type="button" className="n" aria-current={now === to ? 'page' : undefined} onClick={() => { if (path !== to) navigate(to) }}>
       {now === to && <Tile group="side" />}<Icon name={icon} />{label}

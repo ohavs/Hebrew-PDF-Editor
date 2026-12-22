@@ -1,18 +1,19 @@
 import React, { useRef, useState, useEffect } from 'react'
 import { isNative } from '../../native/host'
 import { useUIStore, usePick } from '../../store'
-import { placeSignature } from '../../utils/placeSignature'
+import { placeSignature, trimmed } from '../../utils/placeSignature'
+import { signatureFrom } from '../../utils/signaturePhoto'
 import { Cta, Seg, Toggle } from '../../ui/controls'
 import { Sheet } from '../../ui/Sheet'
 import { shake } from '../../ui/motion'
 import SignatureCanvas from 'react-signature-canvas'
 
-interface Props { onClose: () => void }
+interface Props { onClose: () => void; /** Only to have it for later: there is no page to put it on */ saveOnly?: boolean }
 type Mode = 'draw' | 'upload' | 'type'
 
 const CURSIVE_FONTS = ['Dancing Script', 'Pacifico', 'Satisfy', 'Great Vibes', 'Caveat']
 
-export const SignatureModal: React.FC<Props> = ({ onClose }) => {
+export const SignatureModal: React.FC<Props> = ({ onClose, saveOnly }) => {
   const sigPadRef = useRef<SignatureCanvas>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const { addToast, savedSignatures, addSavedSignature } = usePick(useUIStore, 'addToast', 'savedSignatures', 'addSavedSignature')
@@ -20,7 +21,15 @@ export const SignatureModal: React.FC<Props> = ({ onClose }) => {
   const [typedName, setTypedName] = useState('')
   const [typedFont, setTypedFont] = useState(`'Caveat', cursive`)
   const [uploadedImg, setUploadedImg] = useState<string | null>(null)
+  const [photo, setPhoto] = useState<string | null>(null)
+  const [noPaper, setNoPaper] = useState(true)
   const [keep, setKeep] = useState(true)
+  useEffect(() => {
+    let live = true
+    setUploadedImg(null)
+    if (photo) signatureFrom(photo, noPaper).then(made => { if (live) setUploadedImg(made) }, () => { if (live) { setPhoto(null); addToast('לא ניתן לקרוא את התמונה', 'error') } })
+    return () => { live = false }
+  }, [photo, noPaper, addToast])
   const drawWrapRef = useRef<HTMLDivElement>(null)
   const [canvasW, setCanvasW] = useState(476)
 
@@ -71,19 +80,21 @@ export const SignatureModal: React.FC<Props> = ({ onClose }) => {
     return null
   }
 
-  const apply = () => {
-    const imageData = getSignatureData()
-    if (!imageData) { shake(drawWrapRef.current); addToast('עוד אין כאן חתימה', 'warning'); return }
-    if (keep) addSavedSignature({ name: typedName.trim() || `חתימה ${savedSignatures.length + 1}`, imageData })
+  const apply = async () => {
+    const drawn = getSignatureData()
+    if (!drawn) { shake(drawWrapRef.current); addToast('עוד אין כאן חתימה', 'warning'); return }
+    const { imageData } = await trimmed(drawn).catch(() => ({ imageData: drawn }))
+    if (keep || saveOnly) addSavedSignature({ name: typedName.trim() || `חתימה ${savedSignatures.length + 1}`, imageData })
     onClose()
-    placeSignature(imageData)
+    if (saveOnly) addToast('החתימה נשמרה', 'success')
+    else placeSignature(imageData)
   }
 
   const handleUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
     const reader = new FileReader()
-    reader.onload = (ev) => setUploadedImg(ev.target?.result as string)
+    reader.onload = (ev) => setPhoto(ev.target?.result as string)
     reader.readAsDataURL(file)
   }
 
@@ -121,15 +132,11 @@ export const SignatureModal: React.FC<Props> = ({ onClose }) => {
           {mode === 'upload' && (
             <div>
               <input ref={fileInputRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={handleUpload} />
-              {uploadedImg ? (
-                <div style={{ textAlign: 'center' }}>
-                  <img src={uploadedImg} alt="חתימה"
-                    style={{ maxHeight: 150, maxWidth: '100%', objectFit: 'contain',
-                             border: '1px solid var(--color-border)', borderRadius: 8 }} />
-                  <button className="btn btn-ghost" style={{ marginTop: 8, fontSize: 12 }}
-                    onClick={() => { setUploadedImg(null); if (fileInputRef.current) fileInputRef.current.value = '' }}>
-                    נקה
-                  </button>
+              {photo ? (
+                <div className="stack" style={{ gap: 12 }}>
+                  <span className="sig" style={{ minHeight: 150 }}>{uploadedImg && <img src={uploadedImg} alt="החתימה מהתמונה" style={{ maxHeight: 130 }} />}</span>
+                  <div className="ln"><span className="grow"><b style={{ display: 'block' }}>רק הדיו, בלי הנייר</b><span className="m">הרקע של הצילום נעשה שקוף</span></span><Toggle label="רק הדיו, בלי הנייר" checked={noPaper} onChange={setNoPaper} /></div>
+                  <button type="button" className="pill" onClick={() => { setPhoto(null); if (fileInputRef.current) fileInputRef.current.value = '' }}>תמונה אחרת</button>
                 </div>
               ) : (
                 <button className="btn btn-secondary"
@@ -182,8 +189,8 @@ export const SignatureModal: React.FC<Props> = ({ onClose }) => {
             </div>
           )}
 
-          <div className="ln"><b>לשמור לפעם הבאה</b><Toggle label="לשמור לפעם הבאה" checked={keep} onChange={setKeep} /></div>
-          <Cta onClick={apply}>הוספה לדף</Cta>
+          {!saveOnly && <div className="ln"><b>לשמור לפעם הבאה</b><Toggle label="לשמור לפעם הבאה" checked={keep} onChange={setKeep} /></div>}
+          <Cta onClick={apply}>{saveOnly ? 'שמירה' : 'הוספה לדף'}</Cta>
     </Sheet>
   )
 }

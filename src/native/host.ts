@@ -61,12 +61,15 @@ export async function printImages(pictures: Blob[], job: { printer: string; titl
 }
 
 /** The document the app was asked to open from outside, if any. Once only. */
-export async function takeOpenedFile(): Promise<{ name: string; data: ArrayBuffer } | null> {
+export async function takeOpenedFile(): Promise<{ name: string; data: Promise<ArrayBuffer> } | null> {
   const opened = await invoke<{ id: string; name: string } | null>('take_opened_file')
   if (!opened) return null
-  const res = await fetch(convertFileSrc(opened.id, 'opened'))
-  if (!res.ok) throw new Error(`opened file: ${res.status}`)
-  return { name: opened.name, data: await res.arrayBuffer() }
+  const data = fetch(convertFileSrc(opened.id, 'opened')).then(res => {
+    if (!res.ok) throw new Error(`opened file: ${res.status}`)
+    return res.arrayBuffer()
+  })
+  data.catch(() => {}) // whoever waits for it hears of it
+  return { name: opened.name, data }
 }
 
 /** Colour the system bars to match the app. */

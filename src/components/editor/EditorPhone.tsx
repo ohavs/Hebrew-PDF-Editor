@@ -14,8 +14,13 @@ import { Shelf } from '../../shell/Shelf'
 import { Sheet } from '../../ui/Sheet'
 import { glide } from '../../ui/motion'
 import { PageListPanel } from '../panels/PageListPanel'
-import { EDIT_TOOLS, MORE_SETTINGS } from './tools'
-import { SettingsButton, ToolContext } from './ToolContext'
+import { ObjectRow, OptionsRow } from '../../edit/Options'
+import { keepCaret } from '../../edit/fields'
+import { useTarget } from '../../edit/target'
+import { stopTyping } from '../../edit/gestures'
+import { FieldRow } from '../../forms/FormBar'
+import { findFields, useForm } from '../../forms/state'
+import { EDIT_TOOLS } from './tools'
 
 /** Goes back a step, or home when this was the first thing opened. */
 export function useStepBack() {
@@ -59,18 +64,22 @@ const NAMES: Partial<Record<ToolType, string>> = { highlight: 'סימון', draw
 export const EditorBar: React.FC<{ onSettings: () => void }> = ({ onSettings }) => {
   const { activeTool, setTool } = usePick(useUIStore, 'activeTool', 'setTool')
   const selected = useAnnotationsStore(s => s.selectedId)
+  const { kind } = useTarget()
   const pdfDoc = usePDFStore(s => s.pdfDoc)
-  const row = activeTool !== 'select' || !!selected
+  const field = useForm(s => !!s.field)
+  const row = activeTool !== 'select' || !!selected || field
   return (
     <nav className="nav vb no-print" aria-label="כלים">
       <AnimatePresence initial={false}>
         {row && (
           <m.div key="ctx" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={glide} style={{ overflow: 'hidden' }}>
-            <div className="ctx">
-              {activeTool === 'select' ? <span className="el">גוררים כדי להזיז</span> : <ToolContext />}
-              <span className="grow" />
-              {(selected || MORE_SETTINGS.includes(activeTool)) && <SettingsButton label="הגדרות כלי" onClick={onSettings} />}
-              {activeTool !== 'select' && <IconButton icon="check" label="סיום" onClick={() => setTool('select')} />}
+            <div className="ctx" {...keepCaret}>
+              {field ? <FieldRow /> : <>
+              {kind ? <OptionsRow narrow /> : <span className="el grow">{EDIT_TOOLS[activeTool]?.hint}</span>}
+              {kind && <IconButton icon="sliders" label="הגדרות כלי" onClick={onSettings} />}
+              {selected && <ObjectRow />}
+              {(activeTool !== 'select' || selected) && <IconButton icon="check" label="סיום" onClick={() => { stopTyping(); if (activeTool !== 'select') setTool('select'); useAnnotationsStore.getState().select([]) }} />}
+              </>}
             </div>
           </m.div>
         )}
@@ -99,6 +108,7 @@ const MoreSheet: React.FC<{ open: boolean; onClose: () => void; title: string }>
   const { share } = useDownloadDocument()
   const may = useMayLeave()
   const [pages, setPages] = useState(false)
+  const form = useForm(s => s.count > 0 && s.state === 'none')
   const images = useRef<HTMLInputElement>(null)
   const act = (key: string, label: string, icon: IconName, run: () => void, needs = true) => (
     <button key={key} type="button" disabled={needs && !pdfDoc} onClick={() => { onClose(); run() }}><Icon name={icon} size={24} />{label}</button>
@@ -112,6 +122,7 @@ const MoreSheet: React.FC<{ open: boolean; onClose: () => void; title: string }>
           {act('print', 'הדפס', 'print', () => navigate('/print'))}
           {act('pages', 'דפים', 'pages', () => setPages(true))}
           {act('search', 'חיפוש', 'search', () => setSearchOpen(true))}
+          {form && act('form', 'מילוי הטופס', 'form', () => findFields())}
           {act('home', 'דף הבית', 'home', async () => { if (await may()) navigate('/') }, false)}
           {act('settings', 'הגדרות', 'gear', () => setSettingsOpen(true), false)}
         </div>

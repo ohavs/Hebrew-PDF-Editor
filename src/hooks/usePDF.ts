@@ -3,7 +3,8 @@ import * as pdfjsLib from 'pdfjs-dist'
 import { usePDFStore } from '../store'
 import { useAnnotationsStore } from '../store'
 import { useUIStore } from '../store'
-import { detectFormFields } from '../utils/formFields'
+import { lookForForm } from '../forms/state'
+import { emptied, type Blank } from '../render/blank'
 import { lastPage } from '../store/library'
 import { askPassword } from '../components/ui/PromptDialog'
 import { parserBoot, sourceOptions } from '../render/source'
@@ -94,6 +95,8 @@ export function usePDF() {
       setIsLoading(true, 95)
 
       const fileSize = source instanceof File ? source.size : data.byteLength
+      // A tool rebuilt a document whose form is being filled in: it goes on being filled in
+      const before = usePDFStore.getState(), filling = !!before.pdfDoc && before.fileName === name && useAnnotationsStore.getState().formFields.length > 0
       setPdfDoc(pdfDoc, bytes, name, pdfDoc.numPages)
       if (opts?.made) usePDFStore.setState({ unsaved: true })
       if (!opts?.preserveAnnotations) loadFromStorage(name)
@@ -103,21 +106,7 @@ export function usePDF() {
       applySizes()
       setIsLoading(false)
 
-      // Scan for AcroForm widgets in the background — it walks every page,
-      // and the document is already usable without it. Anything restored
-      // from storage wins, so a half-filled form isn't wiped on reopen.
-      if (!opts?.preserveAnnotations && !useAnnotationsStore.getState().formFields.length) {
-        detectFormFields(pdfDoc).then(fields => {
-          if (!fields.length) return
-          if (usePDFStore.getState().pdfDoc !== pdfDoc) return // a newer document won
-          if (useAnnotationsStore.getState().formFields.length) return
-          // Found in the file, not filled in by anyone
-          const { unsaved } = usePDFStore.getState()
-          useAnnotationsStore.getState().importFormFields(fields)
-          usePDFStore.setState({ unsaved })
-          addToast(`זוהה טופס עם ${fields.length} שדות — אפשר למלא אותו ישירות`, 'success')
-        }).catch(e => console.warn('form detection failed', e))
-      }
+      if (!opts?.preserveAnnotations) lookForForm(pdfDoc, filling)
       return pdfDoc
     } catch (err: any) {
       setIsLoading(false)
@@ -136,7 +125,7 @@ export function usePDF() {
 }
 
 /** Draws on this thread, for the pages the worker cannot do. */
-function drawHere(pdfDoc: any, pageIndex: number, canvas: HTMLCanvasElement, scale: number, rotation: number, signal: AbortSignal): Promise<boolean> {
+function drawHere(pdfDoc: any, pageIndex: number, canvas: HTMLCanvasElement, scale: number, rotation: number, signal: AbortSignal, blank?: Blank): Promise<boolean> {
   return queueOnCanvas(canvas, async () => {
     if (signal.aborted) return false
     const page = await pdfDoc.getPage(pageIndex + 1)
@@ -144,7 +133,7 @@ function drawHere(pdfDoc: any, pageIndex: number, canvas: HTMLCanvasElement, sca
     const viewport = page.getViewport({ scale, rotation: turn(page.rotate + rotation) })
     canvas.width = Math.round(viewport.width)
     canvas.height = Math.round(viewport.height)
-    const task = page.render({ canvas: null, canvasContext: canvas.getContext('2d', { alpha: false })!, viewport, background: 'white' })
+    const task = page.render({ canvas: null, canvasContext: canvas.getContext('2d', { alpha: false })!, viewport, background: 'white', ...emptied(pdfDoc, blank) })
     const stop = () => task.cancel()
     signal.addEventListener('abort', stop)
     try { await task.promise } finally { signal.removeEventListener('abort', stop); page.cleanup() }
@@ -166,8 +155,8 @@ function show(bitmap: ImageBitmap, canvas: HTMLCanvasElement) {
  * canvas, false if it was called off; `onPart` is told when a long page shows
  * something on its way.
  */
-export async function renderPage(pdfDoc: any, pageIndex: number, canvas: HTMLCanvasElement, { zoom, rotation = 0, rank = 0, signal, onPart }: {
-  zoom: number; rotation?: number; rank?: number; signal: AbortSignal; onPart?: () => void
+export async function renderPage(pdfDoc: any, pageIndex: number, canvas: HTMLCanvasElement, { zoom, rotation = 0, rank = 0, signal, onPart, blank }: {
+  zoom: number; rotation?: number; rank?: number; signal: AbortSignal; onPart?: () => void; blank?: Blank
 }): Promise<boolean> {
   try {
     const page = await pdfDoc.getPage(pageIndex + 1)
@@ -182,9 +171,9 @@ export async function renderPage(pdfDoc: any, pageIndex: number, canvas: HTMLCan
       if (signal.aborted) return part.close()
       show(part, canvas)
       onPart?.()
-    })
+    }, blank)
     if (got === 'cancelled') return false
-    if (got === 'cannot') return await drawHere(pdfDoc, pageIndex, canvas, scale, rotation, signal)
+    if (got === 'cannot') return await drawHere(pdfDoc, pageIndex, canvas, scale, rotation, signal, blank)
     if (signal.aborted) { got.close(); return false }
     show(got, canvas)
     return true

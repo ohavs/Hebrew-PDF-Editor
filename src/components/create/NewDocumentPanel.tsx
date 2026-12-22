@@ -46,7 +46,7 @@ export const NewDocumentPanel: React.FC = () => {
       })
       // A new document starts with an empty object layer, or the previous
       // document's annotations would land on top of it
-      useAnnotationsStore.setState({ annotations: [], formFields: [], past: [], future: [], selectedId: null })
+      useAnnotationsStore.setState({ annotations: [], formFields: [], past: [], future: [], selectedIds: [], selectedId: null })
       await loadPDF(bytes.buffer as ArrayBuffer, { name: 'מסמך חדש.pdf', preserveAnnotations: true })
     } catch (e) {
       console.error(e)
@@ -57,8 +57,19 @@ export const NewDocumentPanel: React.FC = () => {
   return (
     <div className="stack" style={{ width: 'min(480px, 100%)', padding: 16, gap: 16 }}>
       <h2>מסמך חדש</h2>
-      <Seg<string> label="גודל דף" value={presetId} onChange={setPresetId}
-        options={[...PAGE_PRESETS.map(p => ({ value: p.id as string, label: p.label })), { value: 'custom', label: 'אחר' }]} />
+      <div className="stack" style={{ gap: 7 }}><b>גודל דף</b>
+        <div className="sizes" role="group" aria-label="גודל דף">
+          {[...PAGE_PRESETS, { id: 'custom', label: 'אחר', width: 0, height: 0 }].map(p => {
+            // To scale with one another, so that A3 is seen to be twice A4
+            const w = p.width || 595, h = p.height || 842, k = 62 / 1224
+            return (
+              <button key={p.id} type="button" aria-pressed={p.id === presetId} onClick={() => setPresetId(p.id)}>
+                <span><i className={p.width ? '' : 'own'} style={{ width: (landscape ? h : w) * k, height: (landscape ? w : h) * k, background: p.id === presetId ? background : undefined }} /></span>{p.label}
+              </button>
+            )
+          })}
+        </div>
+      </div>
       {custom && (
         <div className="row">
           {([['רוחב (מ״מ)', customW, setCustomW, '210'], ['גובה (מ״מ)', customH, setCustomH, '297']] as const).map(([label, value, set, hint]) => (

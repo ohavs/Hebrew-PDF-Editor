@@ -6,6 +6,12 @@ export interface EditableLine {
   text: string
   fontSize: number
   rtl: boolean
+  /** Where the letters stand, and the piece of the page that is most of the line */
+  baseline: number
+  index: number
+  /** From the first letter to the last, without the room around them */
+  from: number
+  to: number
 }
 
 /** Two runs belong to the same line when their baselines are this close. */
@@ -17,7 +23,13 @@ export interface Run {
   y: number
   width: number
   height: number
+  /** Where the letters stand */
   baseline: number
+  /** Of the font */
+  size?: number
+  /** Which of the page's pieces of text this is, and its font there */
+  index?: number
+  font?: string
   str: string
 }
 
@@ -26,7 +38,8 @@ export interface Run {
  * the page actually painted. The two differ when a font ships without a
  * Unicode mapping: there is text on the page, but nothing readable comes back.
  */
-async function pageRuns(pdfDoc: any, pageIndex: number): Promise<{ runs: Run[]; painted: number }> {
+export interface PageRuns { runs: Run[]; painted: number }
+export async function pageRuns(pdfDoc: any, pageIndex: number): Promise<PageRuns> {
   const page = await pdfDoc.getPage(pageIndex + 1)
   const rotation = ((page.rotate || 0) % 360 + 360) % 360
   const viewport = page.getViewport({ scale: 1, rotation })
@@ -35,22 +48,28 @@ async function pageRuns(pdfDoc: any, pageIndex: number): Promise<{ runs: Run[]; 
 
   const runs: Run[] = []
   let painted = 0
-  for (const item of content.items as any[]) {
+  for (const [index, item] of (content.items as any[]).entries()) {
     if (typeof item.str !== 'string') continue
     painted++
     if (!item.str.trim()) continue
-    const tx = item.transform
-    const fontH = Math.hypot(tx[1], tx[3]) || Math.hypot(tx[0], tx[2]) || 10
-    const [vx0, vy0, vx1, vy1] = viewport.convertToViewportRectangle([
-      tx[4], tx[5] - fontH * 0.25, tx[4] + (item.width || fontH), tx[5] + fontH,
-    ])
+    const [a, b, c, d, x, y] = item.transform
+    const size = Math.hypot(c, d) || Math.hypot(a, b) || 10
+    const along = Math.hypot(a, b) || 1
+    // The way the line runs and the way its letters stand, as the page is shown
+    const at = (forward: number, up: number) => {
+      const [vx, vy] = viewport.convertToViewportPoint(x + a / along * forward + c / size * up, y + b / along * forward + d / size * up)
+      return { x: vx, y: vy }
+    }
+    const width = item.width || size
+    const from = at(0, 0), to = at(width, 0)
+    // Text that stands on its side is not something these tools can handle
+    if (Math.abs(to.y - from.y) > Math.abs(to.x - from.x) * 0.2) continue
+    const corners = [at(0, -size * 0.25), at(width, -size * 0.25), at(0, size), at(width, size)]
+    const xs = corners.map(p => p.x), ys = corners.map(p => p.y)
     runs.push({
-      x: Math.min(vx0, vx1),
-      y: Math.min(vy0, vy1),
-      width: Math.abs(vx1 - vx0),
-      height: Math.abs(vy1 - vy0),
-      baseline: Math.min(vy0, vy1) + Math.abs(vy1 - vy0),
-      str: item.str,
+      x: Math.min(...xs), y: Math.min(...ys),
+      width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys),
+      baseline: Math.max(from.y, to.y), size, index, font: item.fontName, str: item.str,
     })
   }
   return { runs, painted }
@@ -83,7 +102,7 @@ export interface Line {
  * A gap this many times the text height means the runs belong to different
  * blocks — two columns, or a label and its value — rather than to one line.
  */
-const COLUMN_GAP = 2.5
+const COLUMN_GAP = 1.6
 
 function measure(runs: Run[]): Rect {
   const left = Math.min(...runs.map(r => r.x))
@@ -143,11 +162,16 @@ export function toEditable(line: Line): EditableLine {
     text += r.str
   })
 
+  const main = line.runs.reduce((a, b) => (a.width > b.width ? a : b))
   return {
     rect: line.rect,
     text: text.replace(/\s+/g, ' ').trim(),
-    fontSize: Math.max(6, Math.round(tallest.height * 0.78)),
+    fontSize: main.size ? Math.round(main.size * 10) / 10 : Math.max(6, Math.round(tallest.height * 0.78)),
     rtl,
+    baseline: main.baseline,
+    index: main.index ?? -1,
+    from: line.rect.x,
+    to: line.rect.x + line.rect.width,
   }
 }
 
@@ -160,12 +184,7 @@ export function toEditable(line: Line): EditableLine {
  * font size tall, which at a phone's zoom is a handful of pixels, so a point
  * near a line still picks it.
  */
-export async function findEditableLineAt(
-  pdfDoc: any,
-  pageIndex: number,
-  point: Point,
-): Promise<LineHit> {
-  const { runs, painted } = await pageRuns(pdfDoc, pageIndex)
+export function lineAtPoint({ runs, painted }: PageRuns, point: Point): LineHit {
   if (!runs.length) return { kind: painted ? 'unreadable-text' : 'no-text-layer' }
 
   const lines = groupIntoLines(runs)
@@ -194,8 +213,8 @@ export async function findEditableLineAt(
  * Text and background colours read from the rendered page.
  *
  * getTextContent carries no colour, so the pixels are the only source: the
- * darkest pixel inside the line is the ink, and the most common one along the
- * margin just outside it is the paper.
+ * most common one inside the line is the paper, and the one least like it is
+ * the ink.
  */
 export function sampleLineColors(
   canvas: HTMLCanvasElement,
@@ -218,29 +237,25 @@ export function sampleLineColors(
     return fallback // a tainted canvas is not worth failing the edit over
   }
 
-  const hex = (r: number, g: number, b: number) =>
-    '#' + [r, g, b].map(v => Math.round(v).toString(16).padStart(2, '0')).join('')
+  const hex = (c: number[]) => '#' + c.map(v => Math.round(v).toString(16).padStart(2, '0')).join('')
 
-  let darkest: [number, number, number] = [255, 255, 255]
-  let darkestSum = 766
-  const counts = new Map<string, number>()
-
+  // Near-identical shades of paper count as one, and it is their true mean that
+  // covers the old words: a patch that is almost white is seen on white
+  const shades = new Map<number, [number, number, number, number]>()
   for (let i = 0; i < data.length; i += 4) {
-    const [r, g, b] = [data[i], data[i + 1], data[i + 2]]
-    const sum = r + g + b
-    if (sum < darkestSum) { darkestSum = sum; darkest = [r, g, b] }
-    // Quantised so near-identical paper shades count as one
-    const key = `${r >> 4},${g >> 4},${b >> 4}`
-    counts.set(key, (counts.get(key) || 0) + 1)
+    const key = (data[i] >> 4) << 8 | (data[i + 1] >> 4) << 4 | data[i + 2] >> 4
+    const s = shades.get(key)
+    if (s) { s[0]++; s[1] += data[i]; s[2] += data[i + 1]; s[3] += data[i + 2] } else shades.set(key, [1, data[i], data[i + 1], data[i + 2]])
   }
+  let most = [0, 255, 255, 255]
+  shades.forEach(s => { if (s[0] > most[0]) most = s })
+  const paper = most.slice(1).map(v => v / most[0])
 
-  let bestKey = ''
-  let bestCount = 0
-  counts.forEach((c, k) => { if (c > bestCount) { bestCount = c; bestKey = k } })
-  const [br, bg, bb] = bestKey.split(',').map(n => (parseInt(n) << 4) + 8)
-
-  return {
-    text: hex(darkest[0], darkest[1], darkest[2]),
-    background: hex(br, bg, bb),
-  }
+  let ink = [17, 17, 17], far = -1
+  shades.forEach(s => {
+    const c = s.slice(1).map(v => v / s[0])
+    const d = Math.hypot(c[0] - paper[0], c[1] - paper[1], c[2] - paper[2])
+    if (d > far) { far = d; ink = c }
+  })
+  return { text: far < 24 ? fallback.text : hex(ink), background: hex(paper) }
 }

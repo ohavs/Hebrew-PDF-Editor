@@ -203,43 +203,6 @@
   border-radius: 2px;
 }
 
-.annotation-canvas {
-  position: absolute;
-  top: 0; left: 0;
-  pointer-events: none;
-}
-.annotation-canvas.interactive { pointer-events: all; }
-
-/* Text boxes */
-.text-box {
-  position: absolute;
-  border: 2px dashed var(--mute);
-  background: transparent;
-  cursor: move;
-  user-select: none;
-  min-width: 60px;
-  min-height: 20px;
-}
-.text-box.selected { border: 2px solid var(--color-accent); }
-.text-box-inner {
-  outline: none;
-  min-height: 20px;
-  padding: 3px 6px;
-  unicode-bidi: plaintext;
-  word-wrap: break-word;
-  overflow-wrap: break-word;
-}
-
-/* Resize handles */
-.resize-handle {
-  position: absolute;
-  width: 8px;
-  height: 8px;
-  background: var(--color-accent);
-  border: 1px solid white;
-  border-radius: 1px;
-}
-
 /* Thumbnails */
 .thumb-item {
   cursor: pointer;
@@ -250,30 +213,6 @@
 }
 .thumb-item:hover { border-color: var(--color-steel-gray); }
 .thumb-item.active { border-color: var(--color-accent); }
-
-/* Sticky note */
-.sticky-note {
-  position: absolute;
-  width: 200px;
-  background: #fef9c3;
-  border: 1px solid #fde047;
-  border-radius: 4px;
-  box-shadow: 2px 2px 8px rgba(0,0,0,0.15);
-  cursor: move;
-  z-index: 50;
-  font-size: 12px;
-  color: #1e293b;
-}
-.dark .sticky-note { background: #3b3000; border-color: #854d0e; color: #fef9c3; }
-
-/* Signature */
-.sig-pad-wrap {
-  border: 2px dashed var(--color-border);
-  border-radius: 8px;
-  overflow: hidden;
-  touch-action: none;
-  background: white;
-}
 
 /* Loading */
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -321,12 +260,6 @@ input[type=checkbox] {
 .color-swatch:hover { transform: scale(1.1); }
 .color-swatch.selected { border-color: var(--color-accent); }
 
-/* Annotation colors */
-.highlight-yellow { background: rgba(255,235,59,0.45); }
-.highlight-green  { background: rgba(76,175,80,0.35); }
-.highlight-pink   { background: rgba(233,30,99,0.3); }
-.highlight-blue   { background: rgba(33,150,243,0.3); }
-
 /* Panel section */
 .panel-section {
   padding: 12px;
@@ -341,35 +274,6 @@ input[type=checkbox] {
 }
 
 /* Annotation list item */
-.annotation-list-item {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 8px;
-  border-radius: 6px;
-  cursor: pointer;
-  border-bottom: 1px solid var(--color-border);
-  transition: background 0.1s;
-}
-.annotation-list-item:hover { background: var(--color-surface-2); }
-.annotation-list-item:last-child { border-bottom: none; }
-
-/* Form field */
-.form-field-overlay {
-  position: absolute;
-  background: rgba(47,138,37,0.05);
-  border: 1px solid rgba(47,138,37,0.3);
-  border-radius: 3px;
-  cursor: pointer;
-}
-.form-field-overlay:hover { background: rgba(47,138,37,0.1); }
-
-/* Stamp */
-.stamp-overlay {
-  position: absolute;
-  cursor: move;
-  user-select: none;
-}
 
 /* Page size badge */
 .page-badge {
@@ -450,46 +354,6 @@ html, body {
 @keyframes sheetIn {
   from { transform: translateY(100%); }
   to { transform: translateY(0); }
-}
-
-/* Mobile properties drawer */
-.mobile-props-drawer {
-  position: fixed;
-  bottom: var(--kb-height, 0px);
-  left: 0;
-  right: 0;
-  background: var(--color-surface);
-  border-top: 1px solid var(--color-border);
-  border-radius: 30px 30px 0 0;
-  z-index: 450;
-  box-shadow: 0 -8px 32px rgba(0,0,0,0.12);
-  max-height: 70vh;
-  overflow-y: auto;
-  /* transform: none in the open state — a permanent transform would become
-     the containing block for position:fixed modals opened from inside
-     (SignatureModal was trapped/clipped inside the drawer). */
-  transform: none;
-  transition: transform 280ms cubic-bezier(0.32, 0.72, 0, 1);
-}
-.mobile-props-drawer.hidden {
-  transform: translateY(100%);
-  pointer-events: none;
-}
-/* Grab area around the handle — a 4px bar is far too small a touch target
-   to drag the sheet by. touch-action: none so the drag reaches our handler
-   instead of scrolling the sheet's own overflow. */
-.mobile-props-grip {
-  padding: 8px 0 6px;
-  cursor: grab;
-  touch-action: none;
-}
-.mobile-props-handle {
-  width: 44px;
-  height: 5px;
-  background: var(--color-border);
-  border-radius: 3px;
-  margin: 0 auto;
-  pointer-events: none;
 }
 
 /* Print */

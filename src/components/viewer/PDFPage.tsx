@@ -1,11 +1,11 @@
 import React, { memo, useEffect, useRef, useState } from 'react'
 import { renderPage } from '../../hooks/usePDF'
 import { usePDFStore, useUIStore } from '../../store'
-import { AnnotationLayer } from './AnnotationLayer'
+import { FileNotes } from '../../edit/FileNotes'
+import { Stage } from '../../edit/Stage'
 import { DecorationsLayer } from './DecorationsLayer'
-import { FormFieldsLayer } from './FormFieldsLayer'
-import { GuidesLayer } from './GuidesLayer'
-import { TextEditLayer } from './TextEditLayer'
+import { FormLayer } from '../../forms/FormLayer'
+import { useBlank } from '../../forms/state'
 import { UnpaintedMarksLayer } from './UnpaintedMarksLayer'
 
 interface Props {
@@ -32,6 +32,7 @@ export const PDFPage = memo<Props>(({ pageIndex, isVisible, isCurrent }) => {
   const cssW = Math.round(width * zoom)
   const cssH = Math.round(height * zoom)
 
+  const blank = useBlank(pageIndex)
   const has = useRef(false)
   const rank = useRef(0)
   rank.current = isCurrent ? 0 : 1
@@ -43,13 +44,13 @@ export const PDFPage = memo<Props>(({ pageIndex, isVisible, isCurrent }) => {
     // starting only when it rests
     const wait = setTimeout(async () => {
       const done = await renderPage(pdfDoc, pageIndex, canvas, {
-        zoom, rotation, rank: rank.current, signal: stop.signal,
+        zoom, rotation, rank: rank.current, signal: stop.signal, blank,
         onPart: has.current ? undefined : () => setDrawn(d => d || 'part'),
       })
       if (done) { has.current = true; setDrawn('whole') }
     }, has.current ? 120 : 0)
     return () => { clearTimeout(wait); stop.abort() }
-  }, [pdfDoc, pageIndex, zoom, rotation, isVisible])
+  }, [pdfDoc, pageIndex, zoom, rotation, isVisible, blank])
 
   // Release the bitmap when the page scrolls out of the render window.
   // Setting width/height to 0 is what actually frees the backing store —
@@ -75,11 +76,10 @@ export const PDFPage = memo<Props>(({ pageIndex, isVisible, isCurrent }) => {
       {isVisible && <>
         <UnpaintedMarksLayer {...layer} />
         <SearchHighlights pageIndex={pageIndex} zoom={zoom} />
-        <FormFieldsLayer pageIndex={pageIndex} zoom={zoom} />
+        <FormLayer {...layer} />
+        <FileNotes pageIndex={pageIndex} zoom={zoom} />
         <DecorationsLayer {...layer} />
-        <GuidesLayer {...layer} />
-        <TextEditLayer {...layer} />
-        <AnnotationLayer {...layer} />
+        <Stage pageIndex={pageIndex} width={width} height={height} zoom={zoom} />
       </>}
     </div>
   )

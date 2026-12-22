@@ -28,7 +28,7 @@ if (localStorage.getItem('darkMode') === 'true') {
   document.documentElement.classList.add('dark')
 }
 
-createRoot(document.getElementById('root')!).render(
+const show = () => createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
       <HashRouter>
@@ -39,3 +39,7 @@ createRoot(document.getElementById('root')!).render(
     </ErrorBoundary>
   </StrictMode>,
 )
+
+// Spelled out rather than imported, so the website's build drops the module
+if (import.meta.env.MODE === 'native') import('./native/start').then(m => m.start()).catch(console.error).then(show)
+else show()

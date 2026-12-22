@@ -1,155 +1,91 @@
 import { useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useAnnotationsStore, usePDFStore, useUIStore, usePick } from '../store'
+import { ACTIONS, type Action } from '../edit/actions'
+import { cancelGesture, openObject, stopTyping } from '../edit/gestures'
+import { moved } from '../edit/geometry'
+import { useEdit } from '../edit/state'
+import { useAnnotationsStore, usePDFStore, useUIStore } from '../store'
+import type { Annotation, ToolType } from '../store/types'
 import { useDownloadDocument } from './usePageOps'
 
+const TOOLS: Record<string, ToolType> = { KeyV: 'select', KeyT: 'text', KeyH: 'highlight', KeyU: 'underline', KeyD: 'draw', KeyE: 'eraser', KeyS: 'shapes', KeyN: 'stamp', KeyC: 'comment', KeyG: 'signature' }
+
+/** The keys of the editor. Letters go by their place on the keyboard: in Hebrew they are other letters. */
 export function useKeyboard() {
-  // One history entry per burst of arrow presses, not one per press
-  const nudgeRepeat = useRef(false)
   const navigate = useRef(useNavigate())
   const { download } = useDownloadDocument()
   const save = useRef(download)
   save.current = download
-  const { undo, redo } = usePick(useAnnotationsStore, 'undo', 'redo')
-  const { setZoom, zoom, setCurrentPage, currentPage, pageCount } = usePick(usePDFStore, 'setZoom', 'zoom', 'setCurrentPage', 'currentPage', 'pageCount')
-  const { setTool } = usePick(useUIStore, 'setTool')
 
   useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement
-      const isInput = target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' ||
-        target.contentEditable === 'true'
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement
+      const typing = t.tagName === 'TEXTAREA' || t.isContentEditable || (t.tagName === 'INPUT' && !/^(range|checkbox|radio|button)$/.test((t as HTMLInputElement).type)) || t.tagName === 'SELECT'
+      const { selectedIds, undo, redo, remember, change, select, annotations } = useAnnotationsStore.getState()
+      const { pdfDoc, zoom, setZoom, currentPage, setCurrentPage, pageCount } = usePDFStore.getState()
+      const { activeTool, setTool, setSearchOpen } = useUIStore.getState()
+      // What is open above the editor has the keys
+      if (document.querySelector('.scrim, .modal-overlay')) return
+      const act = (id: Action) => { e.preventDefault(); ACTIONS[id].run(selectedIds) }
 
-      // Always handle Ctrl combos
       if (e.ctrlKey || e.metaKey) {
-        switch (e.key.toLowerCase()) {
-          case 'z':
+        switch (e.code) {
+          // In a field these are the field's own
+          case 'KeyZ': if (typing) return; e.preventDefault(); e.shiftKey ? redo() : undo(); return
+          case 'KeyY': if (typing) return; e.preventDefault(); redo(); return
+          case 'KeyA':
+            if (typing || !pdfDoc) return
             e.preventDefault()
-            if (e.shiftKey) redo(); else undo()
-            break
-          case 'y':
-            e.preventDefault()
-            redo()
-            break
-          case '=': case '+':
-            e.preventDefault()
-            setZoom(zoom + 0.1)
-            break
-          case '-':
-            e.preventDefault()
-            setZoom(zoom - 0.1)
-            break
-          case '0':
-            e.preventDefault()
-            setZoom(1.0)
-            break
-          case 's':
-            e.preventDefault()
-            save.current()
-            break
-          case 'f':
-            e.preventDefault()
-            useUIStore.getState().setSearchOpen(true)
-            break
-          case 'd': {
-            const sel = useAnnotationsStore.getState().selectedId
-            if (!sel) break
-            e.preventDefault()
-            useAnnotationsStore.getState().pushHistory()
-            useAnnotationsStore.getState().duplicateAnnotation(sel)
-            break
-          }
-          case ']': case '[': {
-            const sel = useAnnotationsStore.getState().selectedId
-            if (!sel) break
-            e.preventDefault()
-            useAnnotationsStore.getState().pushHistory()
-            useAnnotationsStore.getState().reorderAnnotation(
-              sel,
-              e.key === ']' ? (e.shiftKey ? 'front' : 'forward') : (e.shiftKey ? 'back' : 'backward'),
-            )
-            break
-          }
-          case 'p':
-            e.preventDefault()
-            if (usePDFStore.getState().pdfDoc) navigate.current('/print')
-            break
+            setTool('select')
+            select(annotations.filter(a => a.pageIndex === currentPage && !(a.type === 'textbox' && a.gone)).map(a => a.id))
+            return
+          case 'KeyD': if (selectedIds.length && !typing) act('duplicate'); return
+          case 'BracketRight': if (selectedIds.length) act(e.shiftKey ? 'front' : 'forward'); return
+          case 'BracketLeft': if (selectedIds.length) act(e.shiftKey ? 'back' : 'backward'); return
+          case 'Equal': case 'NumpadAdd': e.preventDefault(); setZoom(zoom + 0.1); return
+          case 'Minus': case 'NumpadSubtract': e.preventDefault(); setZoom(zoom - 0.1); return
+          case 'Digit0': case 'Numpad0': e.preventDefault(); setZoom(1); return
+          case 'KeyS': e.preventDefault(); stopTyping(); if (pdfDoc) save.current(); return
+          case 'KeyF': e.preventDefault(); setSearchOpen(true); return
+          case 'KeyP': e.preventDefault(); stopTyping(); if (pdfDoc) navigate.current('/print'); return
         }
         return
       }
-
-      if (isInput) return
-
-      // With an object selected, the arrows belong to it — nudging by a point,
-      // or ten with Shift, is how every layout tool behaves
-      const selected = useAnnotationsStore.getState().selectedId
-      if (selected && e.key.startsWith('Arrow')) {
-        e.preventDefault()
-        const step = e.shiftKey ? 10 : 1
-        const { nudgeAnnotation, pushHistory } = useAnnotationsStore.getState()
-        if (!nudgeRepeat.current) { pushHistory(); nudgeRepeat.current = true }
-        if (e.key === 'ArrowRight') nudgeAnnotation(selected, step, 0)
-        else if (e.key === 'ArrowLeft') nudgeAnnotation(selected, -step, 0)
-        else if (e.key === 'ArrowDown') nudgeAnnotation(selected, 0, step)
-        else if (e.key === 'ArrowUp') nudgeAnnotation(selected, 0, -step)
+      if (e.key === 'Escape') {
+        // One thing at a time, the innermost first
+        if (cancelGesture()) return
+        if (typing) return
+        if (selectedIds.length) return select([])
+        if (useEdit.getState().placing) useEdit.setState({ placing: null, over: null })
+        if (activeTool !== 'select') setTool('select')
         return
       }
+      if (typing || e.altKey) return
 
+      if (selectedIds.length) {
+        const by = e.shiftKey ? 10 : 1
+        const way = ({ ArrowRight: [by, 0], ArrowLeft: [-by, 0], ArrowDown: [0, by], ArrowUp: [0, -by] } as Record<string, [number, number]>)[e.key]
+        if (way) {
+          e.preventDefault()
+          remember(`arrows ${selectedIds}`)
+          change(Object.fromEntries(annotations.filter(a => selectedIds.includes(a.id) && !('quads' in a && a.quads)).map(a => [a.id, moved(a, ...way) as Partial<Annotation>])))
+          return
+        }
+        if (e.key === 'Delete' || e.key === 'Backspace') return act('remove')
+        if (e.key === 'Enter' && selectedIds.length === 1) { e.preventDefault(); return openObject(selectedIds[0]) }
+      }
+      if (t.closest('button, [role=menu], [role=listbox]') && /^(Enter| |Arrow.*)$/.test(e.key)) return
       switch (e.key) {
-        case 'ArrowRight':
-        case 'ArrowDown':
-          e.preventDefault()
-          setCurrentPage(currentPage + 1)
-          break
-        case 'ArrowLeft':
-        case 'ArrowUp':
-          e.preventDefault()
-          setCurrentPage(currentPage - 1)
-          break
-        case 'Home':
-          e.preventDefault()
-          setCurrentPage(0)
-          break
-        case 'End':
-          e.preventDefault()
-          setCurrentPage(pageCount - 1)
-          break
-        case '+': case '=':
-          setZoom(zoom + 0.1)
-          break
-        case '-':
-          setZoom(zoom - 0.1)
-          break
-        case 'Escape':
-          setTool('select')
-          break
-        case 'Delete':
-        case 'Backspace': {
-          const { selectedId, removeAnnotation } = useAnnotationsStore.getState()
-          if (selectedId) {
-            removeAnnotation(selectedId)
-            useAnnotationsStore.getState().selectAnnotation(null)
-          }
-          break
-        }
-        // Tool shortcuts
-        case 'v': setTool('select'); break
-        case 't': setTool('text'); break
-        case 'h': setTool('highlight'); break
-        case 'd': setTool('draw'); break
-        case 's': setTool('shapes'); break
-        case 'n': setTool('stamp'); break
+        case 'ArrowRight': case 'ArrowDown': case 'PageDown': e.preventDefault(); setCurrentPage(currentPage + 1); return
+        case 'ArrowLeft': case 'ArrowUp': case 'PageUp': e.preventDefault(); setCurrentPage(currentPage - 1); return
+        case 'Home': e.preventDefault(); setCurrentPage(0); return
+        case 'End': e.preventDefault(); setCurrentPage(pageCount - 1); return
+        case '+': case '=': setZoom(zoom + 0.1); return
+        case '-': setZoom(zoom - 0.1); return
       }
+      if (pdfDoc && TOOLS[e.code] && !e.shiftKey) setTool(TOOLS[e.code])
     }
-
-    const onKeyUp = (e: KeyboardEvent) => {
-      if (e.key.startsWith('Arrow')) nudgeRepeat.current = false
-    }
-    window.addEventListener('keydown', handler)
-    window.addEventListener('keyup', onKeyUp)
-    return () => {
-      window.removeEventListener('keydown', handler)
-      window.removeEventListener('keyup', onKeyUp)
-    }
-  }, [zoom, currentPage, pageCount, undo, redo, setZoom, setCurrentPage, setTool])
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 }

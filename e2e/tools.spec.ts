@@ -158,9 +158,9 @@ test.describe('PDF tools', () => {
     await page.waitForTimeout(900)
 
     // The line arrives as a real text box, pre-filled with what was there
-    const editable = page.locator('[contenteditable="true"]')
+    const editable = page.locator('textarea[data-typing]')
     await expect(editable).toHaveCount(1)
-    await expect(editable).toContainText('PAGE 1')
+    await expect(editable).toHaveValue('PAGE 1')
 
     // Replace it and check the change reaches the file
     await page.keyboard.press('Control+a')

@@ -12,7 +12,7 @@ export async function closeDocument(only?: unknown) {
   await persistCurrentSession()
   if (usePDFStore.getState().pdfDoc !== pdfDoc) return
   clearPdf()
-  useAnnotationsStore.setState({ annotations: [], formFields: [], past: [], future: [], selectedId: null })
+  useAnnotationsStore.setState({ annotations: [], formFields: [], past: [], future: [], selectedIds: [], selectedId: null })
 }
 
 export const isOpen = (d: SessionMeta) => {
@@ -42,7 +42,7 @@ export function useDocuments() {
 
   return {
     openFile: (file: File, to: string | null = '/editor') => go(to, () => loadPDF(file)),
-    openBytes: (data: ArrayBuffer, name: string, to: string | null = '/editor') => go(to, () => loadPDF(data, { name })),
+    openBytes: (data: ArrayBuffer | Promise<ArrayBuffer>, name: string, to: string | null = '/editor') => go(to, async () => loadPDF(await data, { name })),
     openUrl: (url: string) => go('/editor', () => loadPDF(url)),
     openSaved: async (d: SessionMeta, to: string | null = '/editor') => {
       if (isOpen(d)) { if (to) navigate(to); return true }

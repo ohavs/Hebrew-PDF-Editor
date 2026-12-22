@@ -37,7 +37,7 @@ How to release: see CLAUDE.md.
 
 ## Known gaps
 
-- The limits of the old internals still apply (table in PLAN.md section 1): added text is saved as a picture, covering is not redaction, compression turns pages into pictures.
+- The limits of the old internals still apply (table in PLAN.md section 1): added text is saved as a picture, covering is not redaction (the tool says so), compression turns pages into pictures.
 - Flipbook from a URL is still subject to the other site's cross-origin rule, as on the website. The native side could fetch it instead.
 - Saving always goes to Downloads; there is no "save over the original" yet.
 - The Windows installer is not code-signed, so SmartScreen warns on the first install.
@@ -61,6 +61,23 @@ The user approved the design on 2026-12-22: https://claude.ai/artifact/RS8phpGVo
 - **Sheets on the phone are pulled down from anywhere in them** (`src/ui/usePull.ts`), and scroll normally otherwise.
 - **Nothing is lost without a question.** Leaving the editor with work that is in no file asks (`useLeave.ts`; `unsaved` in the store, kept with the session). Deleting a document asks and moves it to a recycle bin for 30 days (`Bin.tsx`, `sessions.ts`); deleting for good asks again. Deleting an object from a page offers "undo" instead of asking. Full storage empties the bin, oldest first, and never drops a document the user has not deleted.
 
+- **The editing tools must feel like Acrobat or Foxit, not like a cheap copy.** They were rewritten in `src/edit/` after 0.3.0 (see "The editing tools" below). PdfCraft (`storytold/pdfcraft`, Rust) is the user's reference for behaviour.
+- **Form fields are offered, not forced.** Opening a form asks whether to find its fields, and "no" is remembered. An answer sits exactly in its field.
+- **A file opened from outside opens in the document**, never through the home page (`src/native/start.ts`).
+- **No sideways scrolling on the phone.** `mobile.spec.ts` checks every screen at 360 px.
+- The side menu on a PC shows as many tools as the window has room for, and "all the tools" under them.
+- Signatures can be made in the settings too. A message with "undo" shows how long is left to press it, and is not black.
+- **Heavy files must open fast and never freeze.** Pages are drawn in a worker (`src/render/`).
+
+### The editing tools (`src/edit/`)
+
+- One gesture machine (`gestures.ts`) listens on the scroll container; one drawing of each object (`ObjectView.tsx`) is used by the screen, and `bake.ts` writes the same geometry to the file. A new kind of object needs all three, and a test that compares the page with the saved file.
+- Coordinates are points of the page as displayed, from its top left corner. `bake.ts` turns them into the file's own, for turned and cropped pages.
+- Anything of ours that is pressed above the page needs `data-ui`, or the gestures take the press.
+- The options of a tool are in one place: a row that is always there, and a panel (a card on a PC, a sheet on the phone) with everything.
+- Forms (`src/forms/`) keep the file's own fields: a filled form is still a form when it is saved, each answer with its own drawing. Until 0.3.0 they were flattened.
+- Comments are saved as real PDF comments, and those that came with a file can be read by pressing them.
+
 ### The brief
 
 - One design line for both apps, in the existing colours (white, `#e5e7eb`, black, mint `#d1ffca`, yellow for marks). Heebo. Line icons, no emoji.
@@ -80,7 +97,7 @@ Each version is complete and keeps all 17 tools. Every "engine" item needs phase
 | **0.3.0** | The whole new design on the existing tools; print page; follow-use blocks; favourites; default PDF app; resume at the last page |
 | 0.4.0, reader | Several open documents; contents and bookmarks; search with a result list; reading modes (night, warm, single, two pages, continuous); text only; automatic margin crop; select and copy with correct Hebrew order; one search for everything (Ctrl+K); all PDFs on the device; folders and tags |
 | 0.5.0, tools | Merge chosen pages; insert pages from another file; crop and resize pages; add a password; share straight into a tool; several actions in a row; one action on many files; rename and document details |
-| 0.6.0, engine | Edit existing text; real form filling; true redaction; notes with a list; several saved signatures; links; save over the original; earlier versions; remove protection and compress without turning pages into pictures |
+| 0.6.0, engine | Edit existing text in the file itself; true redaction; links; save over the original; earlier versions; remove protection and compress without turning pages into pictures |
 | 0.7.0, camera | Scan with straightening and cropping; OCR in Hebrew and English on the device |
 | 0.8.0 | Sync between PC and phone through the user's Google Drive; Android widget; stylus with palm rejection; signing with a certificate |
 

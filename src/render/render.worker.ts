@@ -8,13 +8,16 @@
  */
 import './polyfill'
 import { getDocument, PDFWorker, type PDFDocumentLoadingTask, type PDFDocumentProxy, type PDFPageProxy } from 'pdfjs-dist'
+import { emptied, type Blank } from './blank'
 import { parserBoot, sourceOptions } from './source'
 
 export interface Size { width: number; height: number }
+export interface Font { name: string; bold: boolean; italic: boolean; serif: boolean }
 export type ToWorker =
   | { type: 'open'; doc: number; data: ArrayBuffer; password?: string; base: string }
-  | { type: 'draw'; job: number; doc: number; page: number; scale: number; rotation: number; parts: boolean }
+  | { type: 'draw'; job: number; doc: number; page: number; scale: number; rotation: number; parts: boolean; /** Fields whose answers the interface shows by itself */ blank?: Blank }
   | { type: 'cancel'; job: number }
+  | { type: 'font'; ask: number; doc: number; page: number; index: number }
   | { type: 'close' }
 export type FromWorker =
   | { type: 'opened'; doc: number }
@@ -22,6 +25,7 @@ export type FromWorker =
   | { type: 'sizes'; doc: number; from: number; sizes: Size[] }
   | { type: 'drawn' | 'part'; job: number; bitmap: ImageBitmap }
   | { type: 'gone'; job: number; why: 'cancelled' | 'cannot' }
+  | { type: 'font'; ask: number; font: Font | null }
 
 const post = (m: FromWorker, transfer: Transferable[] = []) => (self as any).postMessage(m, transfer)
 
@@ -98,18 +102,18 @@ const pause = new MessageChannel()
 const waiting: Array<() => void> = []
 pause.port1.onmessage = () => waiting.shift()?.()
 
-async function draw({ job, doc, page: index, scale, rotation, parts }: Extract<ToWorker, { type: 'draw' }>) {
+async function draw({ job, doc, page: index, scale, rotation, parts, blank }: Extract<ToWorker, { type: 'draw' }>) {
   if (cancelled.delete(job)) return post({ type: 'gone', job, why: 'cancelled' })
   if (current?.id !== doc) return post({ type: 'gone', job, why: 'cannot' })
   let stopped = false
   drawing = { job, stop: () => { stopped = true } }
   try {
-    const page = await (await current.pdf).getPage(index + 1)
+    const pdf = await current.pdf, page = await pdf.getPage(index + 1)
     const viewport = page.getViewport({ scale, rotation: (((page.rotate + rotation) % 360) + 360) % 360 })
     const canvas = new OffscreenCanvas(Math.round(viewport.width), Math.round(viewport.height))
     needsDom = false
     if (!stopped) {
-      const task = page.render({ canvas: null, canvasContext: canvas.getContext('2d', { alpha: false, willReadFrequently: true }) as any, viewport, background: 'white' })
+      const task = page.render({ canvas: null, canvasContext: canvas.getContext('2d', { alpha: false, willReadFrequently: true }) as any, viewport, background: 'white', ...emptied(pdf, blank) })
       drawing.stop = () => { stopped = true; task.cancel() }
       let shown = performance.now()
       task.onContinue = (go: () => void) => {
@@ -145,10 +149,32 @@ async function draw({ job, doc, page: index, scale, rotation, parts }: Extract<T
   }
 }
 
+/** The font of one piece of a page's text. Known once the page was drawn, which it was: it is being looked at. */
+async function font({ ask, doc, page: number, index }: Extract<ToWorker, { type: 'font' }>) {
+  let found: Font | null = null
+  try {
+    if (current?.id === doc) {
+      const page = await (await current.pdf).getPage(number + 1)
+      const { items, styles } = await page.getTextContent()
+      const id = (items[index] as any)?.fontName
+      const f = id && page.commonObjs.has(id) ? page.commonObjs.get(id) : null
+      const name = String(f?.name ?? '').replace(/^[A-Z]{6}\+/, '')
+      if (id) found = {
+        name,
+        bold: !!f?.bold || !!f?.black || /bold|black|heavy|semibold|demi/i.test(name),
+        italic: !!f?.italic || /italic|oblique/i.test(name),
+        serif: styles[id]?.fontFamily === 'serif',
+      }
+    }
+  } catch { /* a guess will do */ }
+  post({ type: 'font', ask, font: found })
+}
+
 let last: Promise<unknown> = Promise.resolve()
 self.onmessage = ({ data }: MessageEvent<ToWorker>) => {
   if (data.type === 'open') open(data)
   else if (data.type === 'close') { current?.close(); current = null; warm.length = 0 }
+  else if (data.type === 'font') font(data)
   else if (data.type === 'draw') last = last.then(() => draw(data))
   else if (drawing?.job === data.job) drawing.stop()
   else cancelled.add(data.job)

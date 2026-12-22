@@ -1,0 +1,18 @@
+import { usePDFStore } from '../store'
+import { takeOpenedFile } from './host'
+
+let waiting: Awaited<ReturnType<typeof takeOpenedFile>> = null
+
+/**
+ * Asked before anything is drawn: an app that was started by opening a file
+ * starts in that file, and not on the home screen on the way to it.
+ */
+export async function start() {
+  waiting = await takeOpenedFile()
+  if (!waiting) return
+  history.replaceState(null, '', '#/editor')
+  usePDFStore.getState().setIsLoading(true, 0)
+}
+
+/** The file the app was started with. Once only. */
+export function startedWith() { const file = waiting; waiting = null; return file }

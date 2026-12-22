@@ -2,6 +2,8 @@ import { PDFDocument, degrees } from 'pdf-lib'
 import { usePDFStore, useAnnotationsStore, useUIStore, usePick } from '../store'
 import { usePDF } from './usePDF'
 import { persistCurrentSession } from './useSessions'
+import { changed } from '../forms/read'
+import { carryForm } from '../forms/write'
 import { embedAnnotationsIntoPdf, shareOrDownload, downloadBlob } from '../utils/pdfExport'
 import { askFileName } from '../components/ui/PromptDialog'
 
@@ -20,7 +22,7 @@ export function useEditedBytes() {
     const decorations = opts?.withDecorations ? { watermark, pageNumbers } : undefined
     const hasRotation = pageInfos.some(i => (i?.rotation || 0) % 360 !== 0)
     const isIdentity = pageOrder.every((n, i) => n === i)
-    if (annotations.length === 0 && formFields.every(f => !f.value) && !hasRotation && isIdentity && !decorations?.watermark && !decorations?.pageNumbers) {
+    if (annotations.length === 0 && !formFields.some(changed) && !hasRotation && isIdentity && !decorations?.watermark && !decorations?.pageNumbers) {
       return pdfBytes.slice()
     }
     return embedAnnotationsIntoPdf(pdfBytes, annotations, formFields, pageInfos, pageOrder, decorations)
@@ -100,6 +102,7 @@ export function usePageOps() {
     const src = await PDFDocument.load(await getEdited())
     const dest = await PDFDocument.create()
     await fn(src, dest)
+    carryForm(src, dest)
     await loadPDF((await dest.save()).buffer as ArrayBuffer, { name: fileName })
     if (newLabels) usePDFStore.getState().setPageLabels(newLabels)
   }

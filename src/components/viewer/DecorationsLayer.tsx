@@ -75,6 +75,7 @@ export const DecorationsLayer: React.FC<Props> = ({ pageIndex, naturalWidth, nat
       {/* Watermark */}
       {watermark?.text?.trim() && (
         <div
+          data-ui={interactive || undefined}
           onPointerDown={dragWatermark}
           onMouseEnter={() => interactive && setHovered('wm')}
           onMouseLeave={() => setHovered(null)}
@@ -110,6 +111,7 @@ export const DecorationsLayer: React.FC<Props> = ({ pageIndex, naturalWidth, nat
       {stamp && showStamp && (
         <div
           data-page-stamp
+          data-ui={interactive || undefined}
           onPointerDown={dragPageNumber}
           onMouseEnter={() => interactive && setHovered('pn')}
           onMouseLeave={() => setHovered(null)}

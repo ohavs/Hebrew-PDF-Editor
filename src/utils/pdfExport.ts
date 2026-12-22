@@ -1,11 +1,13 @@
 import { useLibrary } from '../store/library'
-import { PDFDocument, StandardFonts, rgb, degrees, PDFName, PDFDict } from 'pdf-lib'
-import type { Annotation, FormField, ImageAnnotation, PageInfo, Rect, Point } from '../store/types'
+import { PDFDocument, StandardFonts, rgb, degrees, type PDFPage } from 'pdf-lib'
+import { bakeObjects } from '../edit/bake'
+import { carryForm, writeAnswers } from '../forms/write'
+import type { Annotation, FormField, PageInfo, Rect, Point } from '../store/types'
 import type { PageNumberSettings } from '../store'
 import { stampConfig, stampText, stampApplies, stampPosition, needsHebrewFont } from './pageStamp'
 import { useUIStore } from '../store'
 import { isAndroid, isNative, saveToDownloads, shareFile } from '../native/host'
-import { rasterizeTextBox, rasterizeStamp, rasterizeStickyCard, rasterizePlainText, rasterizeStampText } from './textRaster'
+import { rasterizeStampText } from './textRaster'
 
 export interface ExportDecorations {
   watermark?: {
@@ -40,59 +42,11 @@ function rasterizeWatermark(text: string, fontSize: number): { dataUrl: string; 
   return { dataUrl: canvas.toDataURL('image/png'), side: 800 }
 }
 
-/**
- * Draw a picture rotated (and rounded) onto a canvas sized to its rotated
- * bounding box, so the caller only has to place an upright rectangle.
- */
-async function rasterizeImageObject(ann: ImageAnnotation): Promise<{ dataUrl: string; width: number; height: number }> {
-  const img = await loadImage(ann.imageData)
-  const S = 2 // supersample so rotated edges stay clean
-  const rad = (ann.rotation * Math.PI) / 180
-  const w = ann.rect.width
-  const h = ann.rect.height
-  const bw = Math.abs(w * Math.cos(rad)) + Math.abs(h * Math.sin(rad))
-  const bh = Math.abs(w * Math.sin(rad)) + Math.abs(h * Math.cos(rad))
-
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.max(1, Math.ceil(bw * S))
-  canvas.height = Math.max(1, Math.ceil(bh * S))
-  const ctx = canvas.getContext('2d')!
-  ctx.scale(S, S)
-  ctx.translate(bw / 2, bh / 2)
-  ctx.rotate(rad)
-  if (ann.cornerRadius > 0) {
-    const r = Math.min(ann.cornerRadius, w / 2, h / 2)
-    ctx.beginPath()
-    ctx.roundRect(-w / 2, -h / 2, w, h, r)
-    ctx.clip()
-  }
-  ctx.drawImage(img, -w / 2, -h / 2, w, h)
-  return { dataUrl: canvas.toDataURL('image/png'), width: bw, height: bh }
-}
-
-function loadImage(src: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const img = new Image()
-    img.onload = () => resolve(img)
-    img.onerror = () => reject(new Error('image decode failed'))
-    img.src = src
-  })
-}
-
 function hexToRgb(hex: string): [number, number, number] {
   const r = parseInt(hex.slice(1, 3), 16) / 255
   const g = parseInt(hex.slice(3, 5), 16) / 255
   const b = parseInt(hex.slice(5, 7), 16) / 255
   return [r, g, b]
-}
-
-function parseColor(color: string): [number, number, number] {
-  if (color.startsWith('#')) return hexToRgb(color)
-  const m = color.match(/[\d.]+/g)
-  if (m && m.length >= 3) {
-    return [+m[0] / 255, +m[1] / 255, +m[2] / 255]
-  }
-  return [0, 0, 0]
 }
 
 /**
@@ -101,46 +55,43 @@ function parseColor(color: string): [number, number, number] {
  * Annotations are stored in natural display coordinates: CSS pixels at
  * zoom 1, origin top-left, on the page as DISPLAYED (i.e. after any
  * /Rotate). At scale 1 a pdf.js CSS pixel equals one PDF point, so no
- * scaling is needed — only the axis flip and, for rotated pages, the
+ * scaling is needed: only the axis flip and, for rotated pages, the
  * inverse of the display rotation.
  *
  * R = total display rotation (intrinsic /Rotate + in-app delta), 0/90/180/270.
- * W, H = the UNROTATED page size in points (pdf-lib page.getSize()).
+ * box = the part of the page that is shown. It does not have to start at 0,0.
  */
-export function pageMapper(R: number, W: number, H: number) {
+export function pageMapper(R: number, box: Rect) {
   const rot = ((R % 360) + 360) % 360
+  const { x: X, y: Y, width: W, height: H } = box
+  const point = (p: Point): Point => {
+    switch (rot) {
+      case 90:  return { x: X + p.y, y: Y + p.x }
+      case 180: return { x: X + W - p.x, y: Y + p.y }
+      case 270: return { x: X + W - p.y, y: Y + H - p.x }
+      default:  return { x: X + p.x, y: Y + H - p.y }
+    }
+  }
   return {
+    turn: rot,
     /** Map a display point (y down) to page space (y up). */
-    point(p: Point): Point {
-      switch (rot) {
-        case 90:  return { x: p.y, y: p.x }
-        case 180: return { x: W - p.x, y: p.y }
-        case 270: return { x: W - p.y, y: H - p.x }
-        default:  return { x: p.x, y: H - p.y }
-      }
-    },
-    /** Map an axis-aligned display rect to a page-space rect (bottom-left anchored). */
-    rect(r: Rect): Rect {
-      switch (rot) {
-        case 90:  return { x: r.y, y: r.x, width: r.height, height: r.width }
-        case 180: return { x: W - r.x - r.width, y: r.y, width: r.width, height: r.height }
-        case 270: return { x: W - r.y - r.height, y: H - r.x - r.width, width: r.height, height: r.width }
-        default:  return { x: r.x, y: H - r.y - r.height, width: r.width, height: r.height }
-      }
-    },
+    point,
     /**
      * Anchor + rotation for drawing an image so that it fills the display
      * rect upright in the rotated view. pdf-lib rotates around the anchor.
      */
     imagePlacement(r: Rect): { x: number; y: number; width: number; height: number; rotate: number } {
-      switch (rot) {
-        case 90:  return { x: r.y + r.height, y: r.x, width: r.width, height: r.height, rotate: 90 }
-        case 180: return { x: W - r.x, y: r.y + r.height, width: r.width, height: r.height, rotate: 180 }
-        case 270: return { x: W - r.y - r.height, y: H - r.x, width: r.width, height: r.height, rotate: 270 }
-        default:  return { x: r.x, y: H - r.y - r.height, width: r.width, height: r.height, rotate: 0 }
-      }
+      return { ...point({ x: r.x, y: r.y + r.height }), width: r.width, height: r.height, rotate: rot }
     },
   }
+}
+
+/** The part of the page that readers show: its crop box, within the paper. */
+function shown(page: PDFPage): Rect {
+  const m = page.getMediaBox(), c = page.getCropBox()
+  const x = Math.max(m.x, c.x), y = Math.max(m.y, c.y)
+  const width = Math.min(m.x + m.width, c.x + c.width) - x, height = Math.min(m.y + m.height, c.y + c.height) - y
+  return width > 0 && height > 0 ? { x, y, width, height } : m
 }
 
 async function embedDataUrl(pdfDoc: PDFDocument, dataUrl: string) {
@@ -167,224 +118,16 @@ export async function embedAnnotationsIntoPdf(
   const totalRotation = (idx: number) =>
     (((pages[idx].getRotation().angle + (pageInfos[idx]?.rotation || 0)) % 360) + 360) % 360
 
-  for (const ann of annotations) {
-    const pageIdx = ann.pageIndex
-    if (pageIdx < 0 || pageIdx >= pages.length) continue
-    const page = pages[pageIdx]
-    const { width: W, height: H } = page.getSize()
-    const map = pageMapper(totalRotation(pageIdx), W, H)
-
-    try {
-      if (ann.type === 'textbox') {
-        const raster = rasterizeTextBox(ann)
-        if (raster) {
-          const img = await embedDataUrl(pdfDoc, raster.dataUrl)
-          // A rotated box was drawn into the bounding box of its rotated form,
-          // so it hangs off the corner — centre it on the box instead
-          const displayRect: Rect = raster.rotated
-            ? {
-                x: ann.rect.x + ann.rect.width / 2 - raster.width / 2,
-                y: ann.rect.y + ann.rect.height / 2 - raster.height / 2,
-                width: raster.width, height: raster.height,
-              }
-            : { ...ann.rect, width: raster.width, height: raster.height }
-          const place = map.imagePlacement(displayRect)
-          page.drawImage(img, { ...place, rotate: degrees(place.rotate) })
-        }
-      } else if (ann.type === 'highlight' || ann.type === 'underline' || ann.type === 'strikethrough') {
-        const [r, g, b] = parseColor(ann.color)
-        // Compute the drawn strip in display space, then map it.
-        let strip: Rect = ann.rect
-        if (ann.type === 'underline') {
-          strip = { x: ann.rect.x, y: ann.rect.y + ann.rect.height - 2, width: ann.rect.width, height: 2 }
-        } else if (ann.type === 'strikethrough') {
-          strip = { x: ann.rect.x, y: ann.rect.y + ann.rect.height / 2 - 1, width: ann.rect.width, height: 2 }
-        }
-        const rect = map.rect(strip)
-        page.drawRectangle({
-          ...rect,
-          color: rgb(r, g, b),
-          opacity: ann.type === 'highlight' ? ann.opacity : 1,
-          borderWidth: 0,
-        })
-      } else if (ann.type === 'draw') {
-        if (ann.points.length < 2) continue
-        const [r, g, b] = parseColor(ann.color)
-        for (let i = 1; i < ann.points.length; i++) {
-          page.drawLine({
-            start: map.point(ann.points[i - 1]),
-            end: map.point(ann.points[i]),
-            thickness: ann.strokeWidth,
-            color: rgb(r, g, b),
-            opacity: ann.opacity,
-            lineCap: 1, // round
-          })
-        }
-      } else if (ann.type === 'shape') {
-        const [sr, sg, sb] = parseColor(ann.strokeColor)
-        const hasFill = ann.fillColor !== 'transparent' && ann.fillColor !== ''
-        const [fr, fg, fb] = hasFill ? parseColor(ann.fillColor) : [0, 0, 0]
-        const rect = map.rect(ann.rect)
-
-        if (ann.shape === 'rect') {
-          page.drawRectangle({
-            ...rect,
-            borderColor: rgb(sr, sg, sb),
-            borderWidth: ann.strokeWidth,
-            opacity: hasFill ? ann.opacity : undefined,
-            borderOpacity: ann.opacity,
-            ...(hasFill ? { color: rgb(fr, fg, fb) } : {}),
-          })
-        } else if (ann.shape === 'ellipse') {
-          page.drawEllipse({
-            x: rect.x + rect.width / 2, y: rect.y + rect.height / 2,
-            xScale: rect.width / 2, yScale: rect.height / 2,
-            borderColor: rgb(sr, sg, sb),
-            borderWidth: ann.strokeWidth,
-            borderOpacity: ann.opacity,
-            ...(hasFill ? { color: rgb(fr, fg, fb), opacity: ann.opacity } : {}),
-          })
-        } else if (ann.shape === 'line' || ann.shape === 'arrow') {
-          // Display-space endpoints: bottom-left → top-right of the rect
-          const p1 = map.point({ x: ann.rect.x, y: ann.rect.y + ann.rect.height })
-          const p2 = map.point({ x: ann.rect.x + ann.rect.width, y: ann.rect.y })
-          page.drawLine({
-            start: p1, end: p2,
-            thickness: ann.strokeWidth,
-            color: rgb(sr, sg, sb),
-            opacity: ann.opacity,
-            lineCap: 1,
-          })
-          if (ann.shape === 'arrow') {
-            const dx = p2.x - p1.x, dy = p2.y - p1.y
-            const len = Math.hypot(dx, dy)
-            if (len >= 4) {
-              const headLen = Math.max(10, Math.min(24, len * 0.25))
-              const angle = Math.atan2(dy, dx)
-              const spread = 0.42
-              const h1 = { x: p2.x - headLen * Math.cos(angle - spread), y: p2.y - headLen * Math.sin(angle - spread) }
-              const h2 = { x: p2.x - headLen * Math.cos(angle + spread), y: p2.y - headLen * Math.sin(angle + spread) }
-              page.drawLine({ start: p2, end: h1, thickness: ann.strokeWidth, color: rgb(sr, sg, sb), opacity: ann.opacity, lineCap: 1 })
-              page.drawLine({ start: p2, end: h2, thickness: ann.strokeWidth, color: rgb(sr, sg, sb), opacity: ann.opacity, lineCap: 1 })
-            }
-          }
-        }
-      } else if (ann.type === 'stamp') {
-        const raster = rasterizeStamp(ann)
-        const img = await embedDataUrl(pdfDoc, raster.dataUrl)
-        // Center the rotated AABB on the stamp rect's center
-        const cx = ann.rect.x + ann.rect.width / 2
-        const cy = ann.rect.y + ann.rect.height / 2
-        const displayRect: Rect = {
-          x: cx - raster.width / 2, y: cy - raster.height / 2,
-          width: raster.width, height: raster.height,
-        }
-        const place = map.imagePlacement(displayRect)
-        page.drawImage(img, { ...place, rotate: degrees(place.rotate) })
-      } else if (ann.type === 'image') {
-        // Unrotated, square-cornered pictures go in at full quality; the rest
-        // are drawn through a canvas first, because compounding an object
-        // rotation with the page's own rotation in pdf-lib's anchor model is
-        // a source of subtle placement bugs.
-        if (!ann.rotation && !ann.cornerRadius) {
-          const img = await embedDataUrl(pdfDoc, ann.imageData)
-          const place = map.imagePlacement(ann.rect)
-          page.drawImage(img, { ...place, rotate: degrees(place.rotate), opacity: ann.opacity })
-        } else {
-          const raster = await rasterizeImageObject(ann)
-          const img = await embedDataUrl(pdfDoc, raster.dataUrl)
-          const cx = ann.rect.x + ann.rect.width / 2
-          const cy = ann.rect.y + ann.rect.height / 2
-          const displayRect: Rect = {
-            x: cx - raster.width / 2, y: cy - raster.height / 2,
-            width: raster.width, height: raster.height,
-          }
-          const place = map.imagePlacement(displayRect)
-          page.drawImage(img, { ...place, rotate: degrees(place.rotate), opacity: ann.opacity })
-        }
-      } else if (ann.type === 'signature') {
-        const img = await embedDataUrl(pdfDoc, ann.imageData)
-        const place = map.imagePlacement(ann.rect)
-        page.drawImage(img, { ...place, rotate: degrees(place.rotate) })
-      } else if (ann.type === 'sticky') {
-        const raster = rasterizeStickyCard(ann)
-        if (raster) {
-          const img = await embedDataUrl(pdfDoc, raster.dataUrl)
-          const displayRect: Rect = {
-            x: ann.position.x, y: ann.position.y,
-            width: raster.width, height: raster.height,
-          }
-          const place = map.imagePlacement(displayRect)
-          page.drawImage(img, { ...place, rotate: degrees(place.rotate) })
-        }
-      }
-    } catch (e) {
-      console.error('annotation export failed', ann.type, e)
-    }
+  let failed = 0
+  for (const [idx, page] of pages.entries()) {
+    const own = annotations.filter(a => a.pageIndex === idx)
+    if (own.length) failed += await bakeObjects(pdfDoc, page, pageMapper(totalRotation(idx), shown(page)), own)
   }
+  if (failed) useUIStore.getState().addToast(failed === 1 ? 'משהו אחד שהוספת לא נכנס לקובץ' : `${failed} דברים שהוספת לא נכנסו לקובץ`, 'error')
 
-  // Form field values (rasterized → Hebrew-safe)
-  for (const field of formFields) {
-    const pageIdx = field.pageIndex
-    if (pageIdx < 0 || pageIdx >= pages.length) continue
-    const page = pages[pageIdx]
-    const { width: W, height: H } = page.getSize()
-    const map = pageMapper(totalRotation(pageIdx), W, H)
-    try {
-      if (field.type === 'checkbox' || field.type === 'radio') {
-        if (field.value !== true) continue
-        // A tick sized to the box, centred — the widget it replaces is gone
-        const side = Math.min(field.rect.width, field.rect.height)
-        const raster = rasterizePlainText(field.type === 'radio' ? '●' : '✓', side * 0.8, '#000000', side * 2)
-        if (!raster) continue
-        const img = await embedDataUrl(pdfDoc, raster.dataUrl)
-        const displayRect: Rect = {
-          x: field.rect.x + (field.rect.width - raster.width) / 2,
-          y: field.rect.y + (field.rect.height - raster.height) / 2,
-          width: raster.width, height: raster.height,
-        }
-        const place = map.imagePlacement(displayRect)
-        page.drawImage(img, { ...place, rotate: degrees(place.rotate) })
-        continue
-      }
-
-      if (!field.value || typeof field.value !== 'string') continue
-      const text = String(field.value)
-      const raster = rasterizePlainText(text, 12, '#000000', field.rect.width - 8)
-      if (raster) {
-        const img = await embedDataUrl(pdfDoc, raster.dataUrl)
-        // Hebrew reads from the right edge of the box, like the form does
-        const rtl = /[֐-׿]/.test(text)
-        const displayRect: Rect = {
-          x: rtl
-            ? field.rect.x + field.rect.width - 4 - raster.width
-            : field.rect.x + 4,
-          y: field.rect.y + (field.rect.height - raster.height) / 2,
-          width: raster.width, height: raster.height,
-        }
-        const place = map.imagePlacement(displayRect)
-        page.drawImage(img, { ...place, rotate: degrees(place.rotate) })
-      }
-    } catch (e) { console.error('form field export failed', e) }
-  }
-
-  // The values above are page content, and a viewer paints a widget's own
-  // appearance stream on top of that — an empty text field would simply
-  // cover what was typed. Flatten by dropping the widgets and the AcroForm.
-  if (formFields.some(f => f.pdfFieldRef)) {
-    try {
-      pdfDoc.catalog.delete(PDFName.of('AcroForm'))
-      for (const page of pages) {
-        const annots = page.node.Annots()
-        if (!annots) continue
-        for (let i = annots.size() - 1; i >= 0; i--) {
-          const entry = page.node.context.lookup(annots.get(i))
-          if (entry instanceof PDFDict && String(entry.get(PDFName.of('Subtype'))) === '/Widget') {
-            annots.remove(i)
-          }
-        }
-      }
-    } catch (e) { console.error('form flatten failed', e) }
+  if (formFields.length) {
+    const lost = await writeAnswers(pdfDoc, formFields, pages, idx => pageMapper(totalRotation(idx), shown(pages[idx])))
+    if (lost) useUIStore.getState().addToast(lost === 1 ? 'תשובה אחת בטופס לא נכנסה לקובץ' : `${lost} תשובות בטופס לא נכנסו לקובץ`, 'error')
   }
 
   // Live decorations — watermark + page numbers on every page
@@ -394,7 +137,7 @@ export async function embedAnnotationsIntoPdf(
       const raster = rasterizeWatermark(wm.text, wm.fontSize)
       const img = await embedDataUrl(pdfDoc, raster.dataUrl)
       pages.forEach((page, idx) => {
-        const { width: W, height: H } = page.getSize()
+        const box = shown(page), { width: W, height: H } = box
         const R = totalRotation(idx)
         const [dw, dh] = R % 180 === 90 ? [H, W] : [W, H]
         const side = Math.min(dw, dh) * 0.8
@@ -403,7 +146,7 @@ export async function embedAnnotationsIntoPdf(
           y: (dh - side) / 2 + wm.dy,
           width: side, height: side,
         }
-        const map = pageMapper(R, W, H)
+        const map = pageMapper(R, box)
         const place = map.imagePlacement(displayRect)
         page.drawImage(img, { ...place, rotate: degrees(place.rotate), opacity: wm.opacity })
       })
@@ -419,7 +162,7 @@ export async function embedAnnotationsIntoPdf(
       const now = new Date()
 
       for (const [idx, page] of pages.entries()) {
-        const { width: W, height: H } = page.getSize()
+        const box = shown(page), { width: W, height: H } = box
         const R = totalRotation(idx)
         const [dw, dh] = R % 180 === 90 ? [H, W] : [W, H]
         // Number by DISPLAY position so it matches what the user sees
@@ -429,7 +172,7 @@ export async function embedAnnotationsIntoPdf(
 
         const label = stampText(pn, displayPos, total, now)
         if (!label.trim()) continue
-        const map = pageMapper(R, W, H)
+        const map = pageMapper(R, box)
 
         if (needsHebrewFont(label)) {
           // A built-in font cannot encode Hebrew, so the text is drawn the
@@ -476,6 +219,7 @@ export async function embedAnnotationsIntoPdf(
   const validOrder = pageOrder.filter(n => n >= 0 && n < pages.length)
   const copied = await ordered.copyPages(pdfDoc, validOrder)
   copied.forEach(p => ordered.addPage(p))
+  carryForm(pdfDoc, ordered)
   return ordered.save()
 }
 

@@ -31,24 +31,16 @@ async function dropImageOnPage(page: import('@playwright/test').Page, dataUrl: s
   await page.waitForTimeout(1200)
 }
 
-/**
- * Reveal the object/text controls. On a phone they live in a drawer that only
- * opens on request — deliberately, so picking a tool does not cover the page.
- */
-async function closePropertiesPanel(page: import('@playwright/test').Page) {
-  const grip = page.locator('.grab')
-  if (await grip.count() && await grip.isVisible()) {
-    await grip.click()
-    await page.waitForTimeout(500)
-  }
+/** All the settings of what is selected: in a sheet on a phone, beside the page on a PC. */
+async function openSettings(page: import('@playwright/test').Page, isMobile: boolean) {
+  if (!isMobile) return page.getByRole('complementary', { name: 'הגדרות הכלי' })
+  await page.getByRole('button', { name: 'הגדרות כלי' }).click()
+  return page.getByRole('dialog', { name: 'הגדרות כלי' })
 }
-
-async function openPropertiesPanel(page: import('@playwright/test').Page) {
-  const drawerButton = page.getByRole('button', { name: 'הגדרות כלי' })
-  if (await drawerButton.count()) {
-    await drawerButton.first().click()
-    await page.waitForTimeout(600)
-  }
+async function closeSettings(page: import('@playwright/test').Page, isMobile: boolean) {
+  if (!isMobile) return
+  await page.locator('.grab').click()
+  await expect(page.getByRole('dialog', { name: 'הגדרות כלי' })).toHaveCount(0)
 }
 
 test.describe('PDF authoring', () => {
@@ -76,7 +68,7 @@ test.describe('PDF authoring', () => {
     await newDocument(page)
 
     await dropImageOnPage(page, RED_SQUARE_PNG)
-    const object = page.locator('[data-image-object]')
+    const object = page.locator('[data-object][data-kind=image]')
     await expect(object).toHaveCount(1)
 
     // Dragging moves it
@@ -115,49 +107,34 @@ test.describe('PDF authoring', () => {
     await expect(page.getByText('שלום מהלוח')).toBeVisible()
   })
 
-  test('text boxes carry the advanced layout settings into the file', async ({ page }) => {
+  test('text boxes carry the advanced layout settings into the file', async ({ page, isMobile }) => {
     const errors = trackErrors(page)
     await newDocument(page)
 
-    // Place a text box and type into it
-    await page.getByRole('button', { name: 'טקסט' }).first().click()
-    await page.waitForTimeout(400)
+    await page.getByRole('button', { name: 'טקסט', exact: true }).first().click()
     const pageBox = (await page.locator('#page-0').boundingBox())!
     await page.mouse.click(pageBox.x + pageBox.width / 2, pageBox.y + 200)
-    await page.waitForTimeout(700)
+    await expect(page.locator('textarea[data-typing]')).toBeFocused()
     await page.keyboard.type('כותרת מעוצבת')
-    await page.waitForTimeout(400)
 
-    // The extra controls appear for a selected box. Both the desktop panel
-    // and the phone drawer are in the DOM — only one of them has a box.
-    await openPropertiesPanel(page)
-    await expect(page.getByText(/גובה שורה/).filter({ visible: true }).first()).toBeVisible()
+    const settings = await openSettings(page, isMobile)
+    await expect(settings.getByText('גובה שורה')).toBeVisible()
+    await settings.getByLabel('סיבוב').fill('20')
+    await settings.getByLabel('ריווח אותיות').fill('3')
+    await settings.getByRole('group', { name: 'רקע' }).getByRole('button', { name: 'צהוב' }).click()
+    await closeSettings(page, isMobile)
 
-    // Give it a background and a rotation
-    await page.evaluate(() => {
-      const setRange = (labelText: string, value: string) => {
-        const label = Array.from(document.querySelectorAll('label.label'))
-          .find(l => (l.textContent || '').includes(labelText)) as HTMLElement
-        const input = label.parentElement!.querySelector('input[type="range"]') as HTMLInputElement
-        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
-        setter.call(input, value)
-        input.dispatchEvent(new Event('input', { bubbles: true }))
-      }
-      setRange('סיבוב', '20')
-      setRange('ריווח אותיות', '3')
+    // The box on screen really is turned, spaced and filled
+    const box = page.locator('[data-object][data-kind=textbox]')
+    if (await page.locator('textarea[data-typing]').count()) await page.keyboard.press('Escape')
+    await expect(box).toHaveText('כותרת מעוצבת')
+    const shown = await box.evaluate(el => {
+      const all = [el, ...el.querySelectorAll('*')].map(e => getComputedStyle(e))
+      return { turned: all.some(c => c.transform !== 'none' && !c.transform.startsWith('matrix(1, 0, 0, 1')), spaced: all.some(c => c.letterSpacing !== 'normal' && parseFloat(c.letterSpacing) > 0), filled: all.some(c => c.backgroundColor !== 'rgba(0, 0, 0, 0)') }
     })
-    await page.waitForTimeout(600)
+    expect(shown).toEqual({ turned: true, spaced: true, filled: true })
 
-    // The box on screen really is rotated
-    const transform = await page.locator('[contenteditable]').first().evaluate(el => {
-      const boxEl = el.parentElement as HTMLElement
-      return getComputedStyle(boxEl).transform
-    })
-    expect(transform).not.toBe('none')
-
-    // ...and the document still exports cleanly with the text baked in.
-    // The drawer covers the header on a phone, so put it away first.
-    await closePropertiesPanel(page)
+    // ...and the document still exports cleanly with the text in it
     await page.getByRole('button', { name: /^(שמירה|הורד)$/ }).first().click()
     const download = await confirmDownload(page)
     const out = await PDFDocument.load(readFileSync((await download.path())!))
@@ -170,14 +147,14 @@ test.describe('PDF authoring', () => {
     const errors = trackErrors(page)
     await newDocument(page)
     await dropImageOnPage(page, RED_SQUARE_PNG)
-    await expect(page.locator('[data-image-object]')).toHaveCount(1)
+    await expect(page.locator('[data-object][data-kind=image]')).toHaveCount(1)
 
     await page.getByRole('button', { name: 'הוסף עמוד', exact: true }).click()
     await page.waitForTimeout(3500)
 
     // Two pages now — and the picture is still a live object, not baked flat
     await expect(page.locator('#page-1')).toBeVisible()
-    await expect(page.locator('[data-image-object]')).toHaveCount(1)
+    await expect(page.locator('[data-object][data-kind=image]')).toHaveCount(1)
 
     await page.getByRole('button', { name: /^(שמירה|הורד)$/ }).first().click()
     const download = await confirmDownload(page)
@@ -190,7 +167,7 @@ test.describe('PDF authoring', () => {
     const errors = trackErrors(page)
     await newDocument(page)
     await dropImageOnPage(page, RED_SQUARE_PNG)
-    const object = page.locator('[data-image-object]')
+    const object = page.locator('[data-object][data-kind=image]')
     await expect(object).toHaveCount(1)
 
     // Park it well away from the middle, then drag back to just-off-centre
@@ -218,40 +195,50 @@ test.describe('PDF authoring', () => {
     expect(errors).toEqual([])
   })
 
-  test('objects can be duplicated, restacked and nudged', async ({ page }) => {
+  test('objects can be duplicated, restacked and nudged', async ({ page, isMobile }) => {
     const errors = trackErrors(page)
     await newDocument(page)
     await dropImageOnPage(page, RED_SQUARE_PNG)
-    await expect(page.locator('[data-image-object]')).toHaveCount(1)
+    const pictures = page.locator('[data-object][data-kind=image]')
+    await expect(pictures).toHaveCount(1)
 
     // Duplicate: the copy is offset, and it is the one now selected
-    await openPropertiesPanel(page)
-    await page.getByRole('button', { name: /שכפל/ }).click()
-    await page.waitForTimeout(500)
-    await expect(page.locator('[data-image-object]')).toHaveCount(2)
-    const boxes = await page.locator('[data-image-object]').all()
-    const first = (await boxes[0].boundingBox())!
-    const second = (await boxes[1].boundingBox())!
+    await page.getByRole('button', { name: 'שכפול', exact: true }).first().click()
+    await expect(pictures).toHaveCount(2)
+    const first = (await pictures.nth(0).boundingBox())!, second = (await pictures.nth(1).boundingBox())!
     expect(Math.round(second.x - first.x)).not.toBe(0)
 
-    // Nudging moves the selection by exactly one point per press
-    const beforeNudge = (await page.locator('[data-image-object]').last().boundingBox())!
+    // The arrows move it by one point a press
+    const scale = (await page.locator('#page-0').boundingBox())!.width / 595
+    const beforeNudge = (await pictures.last().boundingBox())!
     await page.keyboard.press('ArrowDown')
     await page.keyboard.press('ArrowDown')
-    await page.waitForTimeout(400)
-    const afterNudge = (await page.locator('[data-image-object]').last().boundingBox())!
-    expect(afterNudge.y).toBeGreaterThan(beforeNudge.y)
+    await expect.poll(async () => ((await pictures.last().boundingBox())!.y - beforeNudge.y) / scale).toBeCloseTo(2, 0)
 
     // Restacking reorders the DOM, which is what decides what paints on top
-    const idsBefore = await page.locator('[data-image-object]').evaluateAll(
-      els => els.map(e => e.getAttribute('data-image-object')))
-    await page.getByRole('button', { name: /שלח לרקע/ }).click()
-    await page.waitForTimeout(400)
-    const idsAfter = await page.locator('[data-image-object]').evaluateAll(
-      els => els.map(e => e.getAttribute('data-image-object')))
-    expect(idsAfter).not.toEqual(idsBefore)
-    expect([...idsAfter].sort()).toEqual([...idsBefore].sort())
+    const order = () => pictures.evaluateAll(els => els.map(e => e.getAttribute('data-object')))
+    const idsBefore = await order()
+    const settings = await openSettings(page, isMobile)
+    await settings.getByRole('button', { name: 'שליחה לרקע' }).click()
+    await closeSettings(page, isMobile)
+    const idsAfter = await order()
+    expect(idsAfter).toEqual([...idsBefore].reverse())
 
     expect(errors).toEqual([])
+  })
+
+  test('every size can be seen and chosen, and nothing is wider than the screen', async ({ page }) => {
+    await page.goto('/#/create', { waitUntil: 'networkidle' })
+    const sizes = page.getByRole('group', { name: 'גודל דף' })
+    await expect(sizes.getByRole('button')).toHaveCount(8)
+    const { width } = page.viewportSize()!
+    for (const b of await sizes.getByRole('button').all()) {
+      const box = (await b.boundingBox())!
+      expect(box.x).toBeGreaterThanOrEqual(0)
+      expect(box.x + box.width).toBeLessThanOrEqual(width)
+    }
+    await sizes.getByRole('button', { name: 'A3' }).click()
+    await expect(sizes.getByRole('button', { name: 'A3' })).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByText('297 × 420')).toBeVisible()
   })
 })

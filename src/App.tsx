@@ -1,8 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { useAnnotationsStore, usePDFStore, useUIStore, usePick } from './store'
-import { MobilePropertiesDrawer } from './components/panels/MobilePropertiesDrawer'
 import { LeftPanel } from './components/panels/LeftPanel'
-import { RightPanel } from './components/panels/RightPanel'
+import { Badge, ContextMenu } from './edit/ContextMenu'
+import { OptionsCard, OptionsSheet } from './edit/Options'
+import { stopTyping, tapWasUsed } from './edit/gestures'
+import { useEdit } from './edit/state'
+import { FormBar } from './forms/FormBar'
+import { useForm } from './forms/state'
 import { PDFViewer } from './components/viewer/PDFViewer'
 import { NewDocumentPanel } from './components/create/NewDocumentPanel'
 import { AddPageBar } from './components/create/AddPageBar'
@@ -35,8 +39,10 @@ export default function App({ create }: { create: boolean }) {
 
   // Leaving puts the work away at once, not at the next autosave
   useEffect(() => () => {
+    stopTyping()
     if (usePDFStore.getState().hasUnsavedChanges) persistCurrentSession()
-    useUIStore.setState({ activeTool: 'select', searchOpen: false, searchMatches: [], toolboxOpen: false, rightPanelOpen: false })
+    useUIStore.setState({ activeTool: 'select', searchOpen: false, searchMatches: [], toolboxOpen: false })
+    useEdit.setState({ placing: null, menu: null, note: null, over: null })
     useAnnotationsStore.getState().selectAnnotation(null)
   }, [])
 
@@ -70,11 +76,14 @@ export default function App({ create }: { create: boolean }) {
         <div style={{ display: 'flex', flex: 1, minHeight: 0, position: 'relative' }}>
           <LeftPanel />
           {viewer}
-          <RightPanel />
+          <OptionsCard />
         </div>
       </>}
+      <FormBar />
       <SearchBar />
       <SignSheet />
+      <ContextMenu />
+      <Badge />
       {phone && <PDFToolsMobileSheet />}
     </>
   )
@@ -88,7 +97,8 @@ const PhoneEditor: React.FC<{ title: string; children: React.ReactNode }> = ({ t
   const [settings, setSettings] = useState(false)
   const busy = useUIStore(s => s.activeTool !== 'select' || s.searchOpen)
   const selected = useAnnotationsStore(s => !!s.selectedId)
-  const hide = quiet && !busy && !selected && !!pdfDoc
+  const writing = useEdit(s => !!s.typing), field = useForm(s => !!s.field)
+  const hide = quiet && !busy && !field && !selected && !!pdfDoc
 
   useEffect(() => {
     const el = box.current!
@@ -110,18 +120,18 @@ const PhoneEditor: React.FC<{ title: string; children: React.ReactNode }> = ({ t
   }, [pdfDoc])
 
   return (
-    <div ref={box} className={`ed ${hide ? 'quiet' : ''} ${busy || selected ? 'ctxon' : ''}`}
+    <div ref={box} className={`ed ${hide ? 'quiet' : ''} ${busy || selected || field ? 'ctxon' : ''} ${writing || field ? 'writing' : ''}`}
       onClick={e => {
         // A tap on the page itself brings the bars back or sends them away
-        if (busy || selected || !(e.target as HTMLElement).closest('.pdf-scroll-container')) return
-        if ((e.target as HTMLElement).closest('button, a, input, select, textarea, [data-annotation]')) return
+        if (busy || selected || tapWasUsed() || !(e.target as HTMLElement).closest('.pdf-scroll-container')) return
+        if ((e.target as HTMLElement).closest('button, a, input, select, textarea, [data-object], [data-ui]')) return
         setQuiet(q => !q)
       }}>
       {children}
       {pdfDoc && pageCount > 0 && <div className="pno no-print">{Math.max(0, pageOrder.indexOf(currentPage)) + 1} מתוך {pageCount}</div>}
       <EditorHeader title={title} />
       <EditorBar onSettings={() => setSettings(true)} />
-      <MobilePropertiesDrawer open={settings} onClose={() => setSettings(false)} />
+      <OptionsSheet open={settings} onClose={() => setSettings(false)} />
     </div>
   )
 }

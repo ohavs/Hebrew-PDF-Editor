@@ -86,9 +86,8 @@ test.describe('mobile interaction', () => {
     await page.mouse.click(pageBox.x + pageBox.width / 2, pageBox.y + 160)
     await page.waitForTimeout(600)
 
-    const editable = page.locator('[contenteditable="true"]')
+    const editable = page.locator('textarea[data-typing]')
     await expect(editable).toHaveCount(1)
-    await editable.fill?.('') // no-op guard for older Playwright
     await page.keyboard.type('שלום')
     await page.waitForTimeout(300)
 
@@ -104,14 +103,32 @@ test.describe('mobile interaction', () => {
     }
     await page.mouse.click(empty.x, empty.y)
     await page.waitForTimeout(400)
-    await expect(page.locator('[contenteditable="true"]')).toHaveCount(0)
+    await expect(page.locator('textarea[data-typing]')).toHaveCount(0)
 
-    const target = { x: pageBox.x + pageBox.width / 2, y: pageBox.y + 175 }
+    const words = (await page.locator('[data-object][data-kind=textbox]').boundingBox())!
+    const target = { x: words.x + words.width / 2, y: words.y + words.height / 2 }
     await page.mouse.click(target.x, target.y)   // first tap selects
     await page.waitForTimeout(300)
     await page.mouse.click(target.x, target.y)   // second tap edits — no 300ms race
     await page.waitForTimeout(500)
 
-    await expect(page.locator('[contenteditable="true"]')).toHaveCount(1)
+    await expect(page.locator('textarea[data-typing]')).toHaveCount(1)
+  })
+
+  test('no screen can be pushed sideways', async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'a narrow screen')
+    // The narrowest phones in use
+    await page.setViewportSize({ width: 360, height: 740 })
+    const wide = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('body, body *')].filter(el => {
+      if (el.scrollWidth <= el.clientWidth + 1 || !el.clientWidth) return false
+      const { overflowX } = getComputedStyle(el)
+      return overflowX === 'auto' || overflowX === 'scroll'
+    }).map(el => `${location.hash} ${el.tagName}.${el.className}`))
+    for (const path of ['/', '/files', '/tools', '/settings', '/bin', '/create', '/tools/merge', '/tools/organize', '/tools/watermark', '/tools/compress', '/tools/page-numbers', '/tools/split']) {
+      await page.goto('/#' + path)
+      await page.waitForTimeout(500)
+      expect(await wide()).toEqual([])
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
+    }
   })
 })

@@ -1,12 +1,13 @@
 import { usePDFStore } from '../store'
-import type { FromWorker, Size, ToWorker } from './render.worker'
+import type { Blank } from './blank'
+import type { Font, FromWorker, Size, ToWorker } from './render.worker'
 
 /**
  * The interface's side of render.worker.ts: one queue of pages to draw, the
  * most wanted first. Whoever cannot be served here (an old browser, a page with
  * unusual effects) is told so, and draws on the main thread instead.
  */
-interface Job { id: number; doc: number; page: number; scale: number; rotation: number; rank: number; onPart?: (b: ImageBitmap) => void; bumped?: boolean; done: (r: Drawn) => void }
+interface Job { id: number; doc: number; page: number; scale: number; rotation: number; rank: number; blank?: Blank; onPart?: (b: ImageBitmap) => void; bumped?: boolean; done: (r: Drawn) => void }
 export type Drawn = ImageBitmap | 'cancelled' | 'cannot'
 
 let worker: Worker | null | undefined
@@ -41,6 +42,7 @@ function start(): Worker | null {
 
 function receive(m: FromWorker) {
   if (m.type === 'opened' || m.type === 'failed') { if (ready?.doc === m.doc) ready.settle(m.type === 'opened') }
+  else if (m.type === 'font') { asked.get(m.ask)?.(m.font); asked.delete(m.ask) }
   else if (m.type === 'sizes') { if (ready?.doc === m.doc) { sizes.push(...m.sizes); applySizes(m.from) } }
   else {
     const job = running
@@ -86,22 +88,22 @@ function pump() {
     return
   }
   running = queue.shift()!
-  const { id, doc, page, scale, rotation, onPart } = running
-  send({ type: 'draw', job: id, doc, page, scale, rotation, parts: !!onPart })
+  const { id, doc, page, scale, rotation, blank, onPart } = running
+  send({ type: 'draw', job: id, doc, page, scale, rotation, blank, parts: !!onPart })
 }
 
 /**
  * Draws a page. `rank` 0 is what is being looked at; larger can wait.
  * 'cannot' means: draw it on this thread.
  */
-export function drawPage(pdfDoc: object, page: number, scale: number, rotation: number, rank: number, signal: AbortSignal, onPart?: (b: ImageBitmap) => void): Promise<Drawn> {
+export function drawPage(pdfDoc: object, page: number, scale: number, rotation: number, rank: number, signal: AbortSignal, onPart?: (b: ImageBitmap) => void, blank?: Blank): Promise<Drawn> {
   const doc = docs.get(pdfDoc)
   if (doc === undefined || ready?.doc !== doc || !worker) return Promise.resolve('cannot')
   return ready.ok.then(ok => {
     if (signal.aborted) return 'cancelled'
     if (!ok || !worker || ready?.doc !== doc) return 'cannot'
     return new Promise<Drawn>(done => {
-      const job: Job = { id: nextId++, doc, page, scale, rotation, rank, onPart, done }
+      const job: Job = { id: nextId++, doc, page, scale, rotation, rank, blank, onPart, done }
       queue.push(job)
       signal.addEventListener('abort', () => {
         const at = queue.indexOf(job)
@@ -109,6 +111,19 @@ export function drawPage(pdfDoc: object, page: number, scale: number, rotation: 
       }, { once: true })
       pump()
     })
+  })
+}
+
+const asked = new Map<number, (f: Font | null) => void>()
+/** What a piece of the page's text is set in, or null when no one can tell. */
+export function fontAt(pdfDoc: object, page: number, index: number): Promise<Font | null> {
+  const doc = docs.get(pdfDoc)
+  if (doc === undefined || ready?.doc !== doc || !worker) return Promise.resolve(null)
+  const ask = nextId++
+  send({ type: 'font', ask, doc, page, index })
+  return new Promise(done => {
+    asked.set(ask, done)
+    setTimeout(() => { if (asked.delete(ask)) done(null) }, 1500)
   })
 }
 

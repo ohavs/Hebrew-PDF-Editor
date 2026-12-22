@@ -1,5 +1,7 @@
 import { useEffect } from 'react'
 import { usePDFStore, useUIStore } from '../store'
+import { CLIP, put, take } from '../edit/actions'
+import { useAnnotationsStore } from '../store'
 import { useInsertImage, pointToPage } from './useInsertImage'
 
 /**
@@ -29,6 +31,20 @@ export function usePasteAndDrop(enabled = true) {
       if (!usePDFStore.getState().pageCount) return
       if (isEditingText()) return // the browser's own paste belongs to the field
 
+      // Objects that were copied here
+      const objects = e.clipboardData?.getData(CLIP)
+      if (objects) {
+        e.preventDefault()
+        const { currentPage } = usePDFStore.getState()
+        // The same objects a second time go a little further; from another window they are read
+        const mine = pasted === objects
+        const list = JSON.parse(objects)
+        const target = pointToPage(lastPointer.x, lastPointer.y)
+        pasted = objects
+        put(mine || !target ? currentPage : target.pageIndex, undefined, list)
+        return
+      }
+
       const items = Array.from(e.clipboardData?.items || [])
       const imageItems = items.filter(i => i.type.startsWith('image/'))
       const target = pointToPage(lastPointer.x, lastPointer.y)
@@ -44,8 +60,21 @@ export function usePasteAndDrop(enabled = true) {
       if (text?.trim()) {
         e.preventDefault()
         insertText(text, target ? { pageIndex: target.pageIndex, at: target.point } : undefined)
-        useUIStore.getState().addToast('הטקסט הודבק — אפשר לגרור ולערוך', 'success')
       }
+    }
+
+    let pasted = ''
+    const onCopy = (e: ClipboardEvent) => {
+      const { selectedIds, remove } = useAnnotationsStore.getState()
+      if (!selectedIds.length || isEditingText() || !window.getSelection()?.isCollapsed) return
+      e.preventDefault()
+      const list = take(selectedIds)
+      pasted = ''
+      e.clipboardData!.setData(CLIP, JSON.stringify(list))
+      // Elsewhere it is worth its words
+      const words = list.map(a => 'content' in a ? a.content : 'text' in a ? a.text : '').filter(Boolean).join('\n')
+      if (words) e.clipboardData!.setData('text/plain', words)
+      if (e.type === 'cut') remove(selectedIds)
     }
 
     const onDragOver = (e: DragEvent) => {
@@ -69,12 +98,16 @@ export function usePasteAndDrop(enabled = true) {
 
     window.addEventListener('pointermove', trackPointer)
     window.addEventListener('paste', onPaste)
+    window.addEventListener('copy', onCopy)
+    window.addEventListener('cut', onCopy)
     // Capture phase: this must win over App's "open the dropped file" handler
     document.addEventListener('dragover', onDragOver, true)
     document.addEventListener('drop', onDrop, true)
     return () => {
       window.removeEventListener('pointermove', trackPointer)
       window.removeEventListener('paste', onPaste)
+      window.removeEventListener('copy', onCopy)
+      window.removeEventListener('cut', onCopy)
       document.removeEventListener('dragover', onDragOver, true)
       document.removeEventListener('drop', onDrop, true)
     }

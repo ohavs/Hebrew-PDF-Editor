@@ -5,10 +5,12 @@ import { subscribeWithSelector } from 'zustand/middleware'
 import { v4 as uuidv4 } from 'uuid'
 import type {
   ToolType, ViewMode, SidePanel, Annotation, FormField,
-  PageInfo, HistoryEntry, AlignType, ShapeType, HighlightColor
+  PageInfo, HistoryEntry, TextBoxAnnotation
 } from './types'
 import { ensureAnnotationFonts } from '../utils/textUtils'
-import type { Guide } from '../utils/snapping'
+import { moved, turnedWithPage } from '../edit/geometry'
+import { settled } from '../edit/text'
+import { STYLES, type Styles } from '../edit/styles'
 
 /**
  * Some fields of a store. A component that takes the whole store is drawn again
@@ -73,29 +75,9 @@ interface UIState {
     resolve: ((v: string | null) => void) | null
   }
 
-  // Tool properties
-  drawColor: string
-  drawWidth: number
-  drawOpacity: number
-  shapeType: ShapeType
-  shapeFill: string
-  shapeStroke: string
-  shapeWidth: number
-  highlightColor: string
-  highlightOpacity: number
-  stampText: string
-  stampColor: string
-  stampIsHebrew: boolean
-
-  // Text tool
-  textFont: string
-  textSize: number
-  textBold: boolean
-  textItalic: boolean
-  textUnderline: boolean
-  textColor: string
-  textAlign: AlignType
-  textDirection: 'rtl' | 'ltr' | 'auto'
+  /** How each tool draws. Kept for the next time. */
+  styles: Styles
+  setStyle: <K extends keyof Styles>(kind: K, patch: Partial<Styles[K]>) => void
 
   // Settings
   authorName: string
@@ -120,17 +102,6 @@ interface UIState {
   setToolboxOpen: (v: boolean) => void
   setToolboxCategory: (cat: string) => void
   setSettingsOpen: (v: boolean) => void
-  /** Alignment lines to draw while an object is being dragged. */
-  alignGuides: Guide[]
-  alignGuidesPage: number
-  setAlignGuides: (guides: Guide[], pageIndex: number) => void
-  /**
-   * A text box that should open for typing as soon as it mounts. Used when a
-   * box is created to replace existing text: it arrives pre-filled, so the
-   * empty-box auto-focus does not apply, but editing is the whole point.
-   */
-  pendingEditId: string | null
-  setPendingEditId: (id: string | null) => void
   setSearchOpen: (v: boolean) => void
   setSearchMatches: (m: UIState['searchMatches']) => void
   setSearchActiveIdx: (i: number) => void
@@ -148,35 +119,21 @@ interface UIState {
     hint?: string
   }) => Promise<string | null>
   resolvePrompt: (v: string | null) => void
-  setDrawColor: (c: string) => void
-  setDrawWidth: (w: number) => void
-  setDrawOpacity: (o: number) => void
-  setShapeType: (t: ShapeType) => void
-  setShapeFill: (c: string) => void
-  setShapeStroke: (c: string) => void
-  setShapeWidth: (w: number) => void
-  setHighlightColor: (c: string) => void
-  setHighlightOpacity: (o: number) => void
-  setStampText: (t: string) => void
-  setStampColor: (c: string) => void
-  setStampIsHebrew: (v: boolean) => void
-  setTextFont: (f: string) => void
-  setTextSize: (s: number) => void
-  setTextBold: (v: boolean) => void
-  setTextItalic: (v: boolean) => void
-  setTextUnderline: (v: boolean) => void
-  setTextColor: (c: string) => void
-  setTextAlign: (a: AlignType) => void
-  setTextDirection: (d: 'rtl'|'ltr'|'auto') => void
   setAuthorName: (n: string) => void
   setAutoSaveInterval: (n: number) => void
   setDateFormat: (f: 'gregorian'|'hebrew') => void
 }
 
-export const useUIStore = create<UIState>()((set) => ({
+function savedStyles(): Styles {
+  let saved: Partial<Styles> = {}
+  try { saved = JSON.parse(localStorage.getItem('toolStyles') || '{}') } catch { /* starts over */ }
+  return Object.fromEntries(Object.entries(STYLES).map(([k, v]) => [k, { ...v, ...saved[k as keyof Styles] }])) as unknown as Styles
+}
+
+export const useUIStore = create<UIState>()((set, get) => ({
   activeTool: 'select',
   sidePanel: 'thumbnails',
-  rightPanelOpen: false,
+  rightPanelOpen: localStorage.getItem('toolPanel') !== 'closed',
   darkMode: localStorage.getItem('darkMode') === 'true',
   isFullscreen: false,
   isMobileMenuOpen: false,
@@ -185,9 +142,6 @@ export const useUIStore = create<UIState>()((set) => ({
   toolboxOpen: false,
   toolboxCategory: 'organize',
   settingsOpen: false,
-  alignGuides: [],
-  alignGuidesPage: -1,
-  pendingEditId: null,
   searchOpen: false,
   searchMatches: [],
   searchActiveIdx: 0,
@@ -202,27 +156,7 @@ export const useUIStore = create<UIState>()((set) => ({
     password: false, confirmLabel: 'אישור', hint: '', resolve: null,
   },
 
-  drawColor: '#ef4444',
-  drawWidth: 3,
-  drawOpacity: 1,
-  shapeType: 'rect',
-  shapeFill: 'transparent',
-  shapeStroke: '#2563eb',
-  shapeWidth: 2,
-  highlightColor: 'rgba(255,235,59,0.45)',
-  highlightOpacity: 0.45,
-  stampText: 'אושר',
-  stampColor: '#dc2626',
-  stampIsHebrew: true,
-
-  textFont: 'Heebo',
-  textSize: 16,
-  textBold: false,
-  textItalic: false,
-  textUnderline: false,
-  textColor: '#0f172a',
-  textAlign: 'right',
-  textDirection: 'auto',
+  styles: savedStyles(),
 
   authorName: localStorage.getItem('authorName') || '',
   autoSaveInterval: 30,
@@ -236,11 +170,13 @@ export const useUIStore = create<UIState>()((set) => ({
       localStorage.setItem('redactWarned', '1')
       setTimeout(() => useUIStore.getState().addToast('שים לב: הכיסוי מסתיר ויזואלית בלבד — הטקסט המקורי נשאר בקובץ', 'warning'), 300)
     }
+    // From here on the options are the tool's, not those of what was selected
+    if (tool !== 'select') useAnnotationsStore.getState().select([])
     set({ activeTool: tool })
   },
   setSidePanel: (panel) => set({ sidePanel: panel }),
   toggleSidePanel: (panel) => set((s) => ({ sidePanel: s.sidePanel === panel ? null : panel })),
-  setRightPanelOpen: (open) => set({ rightPanelOpen: open }),
+  setRightPanelOpen: (open) => { localStorage.setItem('toolPanel', open ? 'open' : 'closed'); set({ rightPanelOpen: open }) },
   toggleDarkMode: () => set((s) => {
     const v = !s.darkMode
     localStorage.setItem('darkMode', String(v))
@@ -258,16 +194,13 @@ export const useUIStore = create<UIState>()((set) => ({
     if (type === 'success' && useLibrary.getState().result) return
     const id = uuidv4()
     set((s) => ({ toasts: [...s.toasts, { id, message, type, undo }].slice(-3) }))
-    setTimeout(() => {
-      set((s) => ({ toasts: s.toasts.filter(t => t.id !== id) }))
-    }, undo ? 6000 : 3500)
+    // One that can be undone goes when the line under it has run out
+    if (!undo) setTimeout(() => get().removeToast(id), 3500)
   },
   removeToast: (id) => set((s) => ({ toasts: s.toasts.filter(t => t.id !== id) })),
   setToolboxOpen: (v) => set({ toolboxOpen: v }),
   setToolboxCategory: (cat) => set({ toolboxCategory: cat }),
   setSettingsOpen: (v) => set({ settingsOpen: v }),
-  setAlignGuides: (guides, pageIndex) => set({ alignGuides: guides, alignGuidesPage: pageIndex }),
-  setPendingEditId: (id) => set({ pendingEditId: id }),
   setSearchOpen: (v) => set(v ? { searchOpen: true } : { searchOpen: false, searchMatches: [], searchActiveIdx: 0 }),
   setSearchMatches: (m) => set({ searchMatches: m, searchActiveIdx: 0 }),
   setSearchActiveIdx: (i) => set({ searchActiveIdx: i }),
@@ -311,26 +244,11 @@ export const useUIStore = create<UIState>()((set) => ({
     s.promptDialog.resolve?.(v)
     return { promptDialog: { ...s.promptDialog, open: false, resolve: null } }
   }),
-  setDrawColor: (c) => set({ drawColor: c }),
-  setDrawWidth: (w) => set({ drawWidth: w }),
-  setDrawOpacity: (o) => set({ drawOpacity: o }),
-  setShapeType: (t) => set({ shapeType: t }),
-  setShapeFill: (c) => set({ shapeFill: c }),
-  setShapeStroke: (c) => set({ shapeStroke: c }),
-  setShapeWidth: (w) => set({ shapeWidth: w }),
-  setHighlightColor: (c) => set({ highlightColor: c }),
-  setHighlightOpacity: (o) => set({ highlightOpacity: o }),
-  setStampText: (t) => set({ stampText: t }),
-  setStampColor: (c) => set({ stampColor: c }),
-  setStampIsHebrew: (v) => set({ stampIsHebrew: v }),
-  setTextFont: (f) => set({ textFont: f }),
-  setTextSize: (s) => set({ textSize: s }),
-  setTextBold: (v) => set({ textBold: v }),
-  setTextItalic: (v) => set({ textItalic: v }),
-  setTextUnderline: (v) => set({ textUnderline: v }),
-  setTextColor: (c) => set({ textColor: c }),
-  setTextAlign: (a) => set({ textAlign: a }),
-  setTextDirection: (d) => set({ textDirection: d }),
+  setStyle: (kind, patch) => set((s) => {
+    const styles = { ...s.styles, [kind]: { ...s.styles[kind], ...patch } }
+    localStorage.setItem('toolStyles', JSON.stringify(styles))
+    return { styles }
+  }),
   setAuthorName: (n) => { localStorage.setItem('authorName', n); set({ authorName: n }) },
   setAutoSaveInterval: (n) => set({ autoSaveInterval: n }),
   setDateFormat: (f) => set({ dateFormat: f }),
@@ -405,6 +323,8 @@ interface PDFState {
   hasUnsavedChanges: boolean
   /** Work that is kept in the app but is in no file yet */
   unsaved: boolean
+  /** The form was offered, and left as it is */
+  formDeclined: boolean
   recentFiles: Array<{ name: string; size: number; lastOpened: number; dataUrl?: string }>
 
   setPdfDoc: (doc: any, bytes: Uint8Array, name: string, pageCount: number) => void
@@ -444,6 +364,7 @@ export const usePDFStore = create<PDFState>()((set, get) => ({
   isSaving: false,
   hasUnsavedChanges: false,
   unsaved: false,
+  formDeclined: false,
   recentFiles: JSON.parse(localStorage.getItem('recentFiles') || '[]'),
 
   setPdfDoc: (doc, bytes, name, pageCount) => {
@@ -451,12 +372,12 @@ export const usePDFStore = create<PDFState>()((set, get) => ({
     const infos: PageInfo[] = order.map(i => ({ index: i, width: 595, height: 842, rotation: 0, scale: 1 }))
     // A watermark or numbering belongs to the document it was put on, and
     // stays through that document's own rebuilds
-    if (name !== get().fileName) set({ watermark: null, pageNumbers: null })
+    if (name !== get().fileName) set({ watermark: null, pageNumbers: null, formDeclined: false })
     // The same document again: a tool rebuilt it
     const rebuilt = !!get().pdfDoc && name === get().fileName
     set({ unsaved: rebuilt, pdfDoc: doc, pdfBytes: bytes, fileName: name, pageCount, pageOrder: order, pageInfos: infos, pageLabels: new Array(pageCount).fill(null), currentPage: 0, hasUnsavedChanges: false })
   },
-  clearPdf: () => set({ pdfDoc: null, pdfBytes: null, fileName: '', pageCount: 0, currentPage: 0, pageOrder: [], pageInfos: [], pageLabels: [], watermark: null, pageNumbers: null, hasUnsavedChanges: false, unsaved: false }),
+  clearPdf: () => set({ pdfDoc: null, pdfBytes: null, fileName: '', pageCount: 0, currentPage: 0, pageOrder: [], pageInfos: [], pageLabels: [], watermark: null, pageNumbers: null, hasUnsavedChanges: false, unsaved: false, formDeclined: false }),
   setCurrentPage: (page) => set({ currentPage: Math.max(0, Math.min(page, get().pageCount - 1)) }),
   setZoom: (zoom) => set({ zoom: Math.max(0.25, Math.min(zoom, 5.0)) }),
   setViewMode: (mode) => set({ viewMode: mode }),
@@ -517,32 +438,22 @@ export const usePDFStore = create<PDFState>()((set, get) => ({
   }),
 }))
 
-/**
- * Rotate all annotations on a page by `steps` quarter-turns clockwise,
- * starting from a view of size (w, h), so they track the rotated content.
- * One CW step maps a display point (x, y) → (h − y, x).
- */
+/** The page's objects turn with it, by quarter-turns, starting from a view w × h. */
 function rotatePageAnnotations(pageIndex: number, steps: number, w: number, h: number) {
-  if (steps === 0) return
-  const state = useAnnotationsStore.getState()
-  const rotPoint = (p: { x: number; y: number }, vh: number) => ({ x: vh - p.y, y: p.x })
-  const rotRect = (r: { x: number; y: number; width: number; height: number }, vh: number) => ({
-    x: vh - r.y - r.height, y: r.x, width: r.height, height: r.width,
-  })
-
-  const updated = state.annotations.map(a => {
-    if (a.pageIndex !== pageIndex) return a
-    let vw = w, vh = h
-    let ann: any = { ...a }
-    for (let s = 0; s < steps; s++) {
-      if ('rect' in ann && ann.rect) ann = { ...ann, rect: rotRect(ann.rect, vh) }
-      if ('points' in ann && ann.points) ann = { ...ann, points: ann.points.map((p: any) => rotPoint(p, vh)) }
-      if ('position' in ann && ann.position) ann = { ...ann, position: rotPoint(ann.position, vh) }
-      ;[vw, vh] = [vh, vw]
-    }
-    return ann
-  })
-  useAnnotationsStore.setState({ annotations: updated })
+  if (!steps) return
+  useAnnotationsStore.setState(s => ({
+    annotations: s.annotations.map(a => {
+      if (a.pageIndex !== pageIndex) return a
+      for (let i = 0; i < steps; i++) a = turnedWithPage(a, i % 2 ? w : h)
+      return a
+    }),
+    formFields: s.formFields.map(f => {
+      if (f.pageIndex !== pageIndex) return f
+      let r = f.rect
+      for (let i = 0; i < steps; i++) r = { x: (i % 2 ? w : h) - r.y - r.height, y: r.x, width: r.height, height: r.width }
+      return { ...f, rect: r, turn: ((f.turn ?? 0) + steps * 90) % 360 }
+    }),
+  }))
 }
 
 // ────────────────────────────────────────────────
@@ -550,6 +461,8 @@ function rotatePageAnnotations(pageIndex: number, steps: number, w: number, h: n
 // ────────────────────────────────────────────────
 interface AnnotationsState {
   annotations: Annotation[]
+  /** All that is selected, and the last of them */
+  selectedIds: string[]
   selectedId: string | null
   past: HistoryEntry[]
   future: HistoryEntry[]
@@ -557,36 +470,59 @@ interface AnnotationsState {
 
   addAnnotation: (ann: Omit<Annotation, 'id' | 'createdAt'>) => string
   updateAnnotation: (id: string, changes: Partial<Annotation>) => void
+  /** Several objects at once, each with its own change. A text box gets the size its text needs. */
+  change: (patches: Record<string, Partial<Annotation>>) => void
   deleteAnnotation: (id: string) => void
   /** The user's own delete: says so, and offers it back. */
   removeAnnotation: (id: string) => void
+  remove: (ids: string[]) => void
   deleteAllOnPage: (pageIndex: number) => void
   /** Stacking: annotations paint in array order, so this is a reorder. */
-  reorderAnnotation: (id: string, to: 'front' | 'back' | 'forward' | 'backward') => void
-  /** Copy an object slightly offset from the original, and select the copy. */
-  duplicateAnnotation: (id: string) => string | null
-  /** Move an object by a delta in natural page units. */
-  nudgeAnnotation: (id: string, dx: number, dy: number) => void
+  reorder: (ids: string[], to: 'front' | 'back' | 'forward' | 'backward') => void
+  /** Copies, slightly off the originals, and selected in their place. */
+  duplicate: (ids: string[]) => void
+  /** Puts in copies of objects that were cut or copied. */
+  paste: (objects: Annotation[], pageIndex: number, dx: number, dy: number) => void
   selectAnnotation: (id: string | null) => void
+  select: (ids: string[]) => void
   undo: () => void
   redo: () => void
   pushHistory: () => void
+  /**
+   * The same before a row of small steps of one thing (a slider, arrow keys):
+   * together they are one step back.
+   */
+  remember: (what: string) => void
+  /** Takes back the last pushHistory: nothing came of it. */
+  forgetHistory: () => void
   clearHistory: () => void
   getPageAnnotations: (pageIndex: number) => Annotation[]
-
-  addFormField: (field: Omit<FormField, 'id'>) => string
-  updateFormField: (id: string, changes: Partial<FormField>) => void
-  deleteFormField: (id: string) => void
-  getPageFormFields: (pageIndex: number) => FormField[]
-  clearFormData: () => void
-  importFormFields: (fields: FormField[]) => void
 
   loadFromStorage: (fileName: string) => void
   saveToStorage: (fileName: string) => void
 }
 
+const chosen = (ids: string[]) => ({ selectedIds: ids, selectedId: ids[ids.length - 1] ?? null })
+let row = '', rowAt = 0
+
+function step(get: () => AnnotationsState, set: (s: Partial<AnnotationsState>) => void, from: 'past' | 'future', to: 'past' | 'future') {
+  const s = get()
+  // The past ends with the nearest step, the future starts with it
+  const entry = from === 'past' ? s.past[s.past.length - 1] : s.future[0]
+  if (!entry) return
+  row = ''
+  const now = { annotations: s.annotations, formFields: s.formFields }
+  set({
+    ...entry,
+    ...(from === 'past' ? { past: s.past.slice(0, -1), future: [now, ...s.future] } : { past: [...s.past, now], future: s.future.slice(1) }),
+    ...chosen(s.selectedIds.filter(id => entry.annotations.some(a => a.id === id))),
+  })
+  usePDFStore.getState().setHasUnsavedChanges(true)
+}
+
 export const useAnnotationsStore = create<AnnotationsState>()(subscribeWithSelector((set, get) => ({
   annotations: [],
+  selectedIds: [],
   selectedId: null,
   past: [],
   future: [],
@@ -599,139 +535,101 @@ export const useAnnotationsStore = create<AnnotationsState>()(subscribeWithSelec
     usePDFStore.getState().setHasUnsavedChanges(true)
     return id
   },
-  updateAnnotation: (id, changes) => {
-    set((s) => ({
-      annotations: s.annotations.map(a => a.id === id ? { ...a, ...changes } as Annotation : a),
-      future: []
-    }))
-    usePDFStore.getState().setHasUnsavedChanges(true)
-  },
-  deleteAnnotation: (id) => {
-    set((s) => ({ annotations: s.annotations.filter(a => a.id !== id), selectedId: s.selectedId === id ? null : s.selectedId }))
-    usePDFStore.getState().setHasUnsavedChanges(true)
-  },
-
-  removeAnnotation: (id) => {
-    const gone = get().annotations.find(a => a.id === id)
-    if (!gone) return
-    get().pushHistory()
-    get().deleteAnnotation(id)
-    useUIStore.getState().addToast('נמחק מהדף', 'info', () => {
-      const list = get().annotations
-      if (list.some(a => a.id === id)) return
-      get().pushHistory()
-      set({ annotations: [...list, gone] })
-      usePDFStore.getState().setHasUnsavedChanges(true)
-    })
-  },
-
-  reorderAnnotation: (id, to) => {
-    set((s) => {
-      const list = [...s.annotations]
-      const from = list.findIndex(a => a.id === id)
-      if (from < 0) return {}
-      // Only objects sharing the page compete for stacking, so a step moves
-      // past the next one ON THIS PAGE, not the next one in the array
-      const page = list[from].pageIndex
-      const samePage = list.map((a, i) => ({ a, i })).filter(x => x.a.pageIndex === page)
-      const pos = samePage.findIndex(x => x.i === from)
-      let targetIndex: number
-      if (to === 'front') targetIndex = samePage[samePage.length - 1].i
-      else if (to === 'back') targetIndex = samePage[0].i
-      else if (to === 'forward') targetIndex = samePage[Math.min(pos + 1, samePage.length - 1)].i
-      else targetIndex = samePage[Math.max(pos - 1, 0)].i
-      if (targetIndex === from) return {}
-      const [moved] = list.splice(from, 1)
-      list.splice(targetIndex, 0, moved)
-      return { annotations: list, future: [] }
-    })
-    usePDFStore.getState().setHasUnsavedChanges(true)
-  },
-
-  duplicateAnnotation: (id) => {
-    const original = get().annotations.find(a => a.id === id)
-    if (!original) return null
-    const copy: any = { ...original, id: uuidv4(), createdAt: Date.now() }
-    if ('rect' in copy && copy.rect) copy.rect = { ...copy.rect, x: copy.rect.x + 14, y: copy.rect.y + 14 }
-    if ('position' in copy && copy.position) copy.position = { x: copy.position.x + 14, y: copy.position.y + 14 }
-    if ('points' in copy && Array.isArray(copy.points)) copy.points = copy.points.map((p: any) => ({ x: p.x + 14, y: p.y + 14 }))
-    set((s) => ({ annotations: [...s.annotations, copy], selectedId: copy.id, future: [] }))
-    usePDFStore.getState().setHasUnsavedChanges(true)
-    return copy.id
-  },
-
-  nudgeAnnotation: (id, dx, dy) => {
+  updateAnnotation: (id, changes) => get().change({ [id]: changes }),
+  change: (patches) => {
+    const { pageInfos } = usePDFStore.getState()
     set((s) => ({
       annotations: s.annotations.map(a => {
-        if (a.id !== id) return a
-        const next: any = { ...a }
-        if (next.rect) next.rect = { ...next.rect, x: next.rect.x + dx, y: next.rect.y + dy }
-        else if (next.position) next.position = { x: next.position.x + dx, y: next.position.y + dy }
-        else if (Array.isArray(next.points)) next.points = next.points.map((p: any) => ({ x: p.x + dx, y: p.y + dy }))
-        return next
+        const patch = patches[a.id]
+        if (!patch) return a
+        const next = { ...a, ...patch } as Annotation
+        return next.type === 'textbox' ? settled(next, pageInfos[next.pageIndex] ?? { width: 595 }) : next
       }),
       future: [],
     }))
     usePDFStore.getState().setHasUnsavedChanges(true)
   },
-  deleteAllOnPage: (pageIndex) => {
-    set((s) => ({ annotations: s.annotations.filter(a => a.pageIndex !== pageIndex) }))
+  deleteAnnotation: (id) => {
+    set((s) => ({ annotations: s.annotations.filter(a => a.id !== id), ...chosen(s.selectedIds.filter(x => x !== id)) }))
     usePDFStore.getState().setHasUnsavedChanges(true)
   },
-  selectAnnotation: (id) => set({ selectedId: id }),
 
-  pushHistory: () => set((s) => ({
+  removeAnnotation: (id) => get().remove([id]),
+  remove: (ids) => {
+    const before = get().annotations
+    const gone = before.filter(a => ids.includes(a.id))
+    if (!gone.length) return
+    get().pushHistory()
+    // Text that replaced the page's own leaves its place covered
+    set((s) => ({
+      annotations: s.annotations.flatMap(a => !ids.includes(a.id) ? [a] : a.type === 'textbox' && a.cover && !a.gone ? [{ ...a, gone: true, content: '' } as TextBoxAnnotation] : []),
+      ...chosen([]),
+    }))
+    usePDFStore.getState().setHasUnsavedChanges(true)
+    useUIStore.getState().addToast(gone.length > 1 ? `${gone.length} אובייקטים נמחקו מהדף` : 'נמחק מהדף', 'info', () => {
+      get().pushHistory()
+      set((s) => {
+        const list = s.annotations.filter(a => !ids.includes(a.id))
+        for (const a of gone) list.splice(Math.min(before.indexOf(a), list.length), 0, a)
+        return { annotations: list }
+      })
+      usePDFStore.getState().setHasUnsavedChanges(true)
+    })
+  },
+
+  reorder: (ids, to) => {
+    set((s) => {
+      const list = [...s.annotations]
+      const picked = list.filter(a => ids.includes(a.id))
+      for (const a of to === 'front' || to === 'backward' ? picked : picked.reverse()) {
+        const from = list.indexOf(a)
+        // Only objects sharing the page compete, so a step moves past the next
+        // one on this page and not the next one in the list
+        const mates = list.map((b, i) => ({ b, i })).filter(x => x.b.pageIndex === a.pageIndex)
+        const pos = mates.findIndex(x => x.i === from)
+        const at = to === 'front' ? mates.length - 1 : to === 'back' ? 0 : to === 'forward' ? Math.min(pos + 1, mates.length - 1) : Math.max(pos - 1, 0)
+        list.splice(from, 1)
+        list.splice(mates[at].i, 0, a)
+      }
+      return { annotations: list, future: [] }
+    })
+    usePDFStore.getState().setHasUnsavedChanges(true)
+  },
+
+  duplicate: (ids) => {
+    const objects = get().annotations.filter(a => ids.includes(a.id))
+    if (objects.length) get().paste(objects, objects[0].pageIndex, 14, 14)
+  },
+  paste: (objects, pageIndex, dx, dy) => {
+    const copies = objects.map(a => {
+      const copy = { ...a, ...moved(a, dx, dy), id: uuidv4(), createdAt: Date.now(), pageIndex } as Annotation
+      // The page's own text is covered once; a copy is just text
+      if (copy.type === 'textbox') delete copy.cover
+      return copy
+    })
+    set((s) => ({ annotations: [...s.annotations, ...copies], future: [], ...chosen(copies.map(a => a.id)) }))
+    usePDFStore.getState().setHasUnsavedChanges(true)
+  },
+
+  deleteAllOnPage: (pageIndex) => get().remove(get().annotations.filter(a => a.pageIndex === pageIndex && !(a.type === 'textbox' && a.gone)).map(a => a.id)),
+  selectAnnotation: (id) => get().select(id ? [id] : []),
+  select: (ids) => { const s = get().selectedIds; if (ids.length !== s.length || ids.some((id, i) => id !== s[i])) set(chosen(ids)) },
+
+  pushHistory: () => { row = ''; set((s) => ({
     past: [...s.past.slice(-MAX_HISTORY), { annotations: s.annotations, formFields: s.formFields }],
     future: []
-  })),
-  undo: () => set((s) => {
-    if (!s.past.length) return s
-    const prev = s.past[s.past.length - 1]
-    return {
-      past: s.past.slice(0, -1),
-      future: [{ annotations: s.annotations, formFields: s.formFields }, ...s.future],
-      annotations: prev.annotations,
-      formFields: prev.formFields
-    }
-  }),
-  redo: () => set((s) => {
-    if (!s.future.length) return s
-    const next = s.future[0]
-    return {
-      past: [...s.past, { annotations: s.annotations, formFields: s.formFields }],
-      future: s.future.slice(1),
-      annotations: next.annotations,
-      formFields: next.formFields
-    }
-  }),
+  })) },
+  remember: (what) => {
+    const now = performance.now()
+    if (row !== what || now - rowAt > 1000) get().pushHistory()
+    row = what
+    rowAt = now
+  },
+  forgetHistory: () => set((s) => ({ past: s.past.slice(0, -1) })),
+  undo: () => step(get, set, 'past', 'future'),
+  redo: () => step(get, set, 'future', 'past'),
   clearHistory: () => set({ past: [], future: [] }),
   getPageAnnotations: (pageIndex) => get().annotations.filter(a => a.pageIndex === pageIndex),
-
-  // Every form mutation marks the document dirty — autosave only persists
-  // when that flag is set, so without it a filled-in form was lost on reload.
-  addFormField: (field) => {
-    const id = uuidv4()
-    set((s) => ({ formFields: [...s.formFields, { ...field, id }] }))
-    usePDFStore.getState().setHasUnsavedChanges(true)
-    return id
-  },
-  updateFormField: (id, changes) => {
-    set((s) => ({ formFields: s.formFields.map(f => f.id === id ? { ...f, ...changes } : f) }))
-    usePDFStore.getState().setHasUnsavedChanges(true)
-  },
-  deleteFormField: (id) => {
-    set((s) => ({ formFields: s.formFields.filter(f => f.id !== id) }))
-    usePDFStore.getState().setHasUnsavedChanges(true)
-  },
-  getPageFormFields: (pageIndex) => get().formFields.filter(f => f.pageIndex === pageIndex),
-  clearFormData: () => {
-    set((s) => ({ formFields: s.formFields.map(f => ({ ...f, value: f.type === 'checkbox' ? false : '' })) }))
-    usePDFStore.getState().setHasUnsavedChanges(true)
-  },
-  importFormFields: (fields) => {
-    set({ formFields: fields })
-    usePDFStore.getState().setHasUnsavedChanges(true)
-  },
 
   loadFromStorage: (fileName) => {
     try {

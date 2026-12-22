@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { usePDFStore, useUIStore, usePick } from '../../store'
 import { useLibrary } from '../../store/library'
 import { placeSignature } from '../../utils/placeSignature'
+import { useEdit } from '../../edit/state'
 import { Icon } from '../../ui/Icon'
 import { Sheet } from '../../ui/Sheet'
 import { SignatureModal } from '../tools/SignatureModal'
@@ -12,11 +13,14 @@ export const SignSheet: React.FC = () => {
   const { pdfDoc, isLoading } = usePick(usePDFStore, 'pdfDoc', 'isLoading')
   const { sign, setSign } = useLibrary()
   const [drawing, setDrawing] = useState(false)
-  const on = activeTool === 'signature' && !!pdfDoc
+  const placing = useEdit(s => !!s.placing)
+  const on = activeTool === 'signature' && !!pdfDoc && !placing
 
   // Came here through the signing tool
   useEffect(() => { if (sign && pdfDoc && !isLoading) { setSign(false); setTool('signature') } }, [sign, pdfDoc, isLoading, setSign, setTool])
   useEffect(() => { if (!on) setDrawing(false) }, [on])
+  // Another tool was taken instead
+  useEffect(() => { if (activeTool !== 'signature') useEdit.setState({ placing: null }) }, [activeTool])
 
   const drawNew = drawing || !savedSignatures.length
   const close = () => { setDrawing(false); setTool('select') }

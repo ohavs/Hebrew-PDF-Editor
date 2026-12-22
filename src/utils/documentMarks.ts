@@ -33,6 +33,9 @@ export interface DocumentMark {
   subtype: string
   /** The note's own text, when it carries any. */
   contents: string
+  /** What someone wrote on it, and who */
+  says: string
+  author: string
   /** Whether anything draws it. Without that, it is in the file and not on the page. */
   hasAppearance: boolean
   /** Rect in display coordinates: CSS px at zoom 1, origin top-left. */
@@ -82,6 +85,8 @@ export async function pageMarks(pdfDoc: any, pageIndex: number): Promise<Documen
       ref: a.id,
       subtype: a.subtype || 'Annot',
       contents: (a.contentsObj?.str || a.titleObj?.str || '').trim(),
+      says: (a.contentsObj?.str || '').trim(),
+      author: (a.titleObj?.str || '').trim(),
       // pdf.js draws the words of a text box by itself when the file does not
       hasAppearance: Boolean(a.hasAppearance || (a.subtype === 'FreeText' && a.contentsObj?.str)),
       rect: {

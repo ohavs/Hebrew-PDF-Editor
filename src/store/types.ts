@@ -6,7 +6,8 @@ export type ToolType =
 export type ShapeType = 'rect' | 'ellipse' | 'line' | 'arrow'
 export type ViewMode = 'continuous' | 'two-page'
 export type HighlightColor = 'yellow' | 'green' | 'pink' | 'blue'
-export type AlignType = 'left' | 'center' | 'right' | 'justify'
+/** 'start' is the side the writing starts at: right in Hebrew, left in English. */
+export type AlignType = 'left' | 'center' | 'right' | 'justify' | 'start'
 export type ExportFormat = 'pdf' | 'flattened' | 'pdfa'
 export type SidePanel = 'thumbnails' | 'annotations' | null
 
@@ -23,7 +24,10 @@ export interface BaseAnnotation {
 
 export interface HighlightAnnotation extends BaseAnnotation {
   type: 'highlight' | 'underline' | 'strikethrough'
+  /** Around all of it */
   rect: Rect
+  /** The marked lines of text. Without them it is one free rectangle. */
+  quads?: Rect[]
   color: string
   opacity: number
 }
@@ -44,6 +48,10 @@ export interface ShapeAnnotation extends BaseAnnotation {
   fillColor: string
   strokeWidth: number
   opacity: number
+  /** From where to where, for a line or an arrow. Without them: corner to corner. */
+  points?: [Point, Point]
+  /** Made by the covering tool */
+  redact?: boolean
 }
 
 export interface TextBoxAnnotation extends BaseAnnotation {
@@ -76,6 +84,14 @@ export interface TextBoxAnnotation extends BaseAnnotation {
   rotation?: number
   /** 0..1. Default 1. */
   opacity?: number
+  /** As wide as what is written, instead of a width the text wraps at. */
+  autoWidth?: boolean
+  /** The height it was stretched to; it is never lower than its text. */
+  minHeight?: number
+  /** Replaces text of the page: where that was, and the paper colour to hide it with. */
+  cover?: { rect: Rect; color: string }
+  /** The replaced text was deleted: only the cover is left. */
+  gone?: boolean
 }
 
 export interface StickyAnnotation extends BaseAnnotation {
@@ -95,6 +111,7 @@ export interface StampAnnotation extends BaseAnnotation {
   color: string
   fontSize: number
   rotation: number
+  opacity?: number
 }
 
 export interface SignatureAnnotation extends BaseAnnotation {
@@ -102,6 +119,7 @@ export interface SignatureAnnotation extends BaseAnnotation {
   rect: Rect
   imageData: string
   rotation: number
+  opacity?: number
 }
 
 /**
@@ -131,6 +149,25 @@ export interface FormField {
   required: boolean
   placeholder: string
   pdfFieldRef?: string
+  /** What the file itself says. Unknown for fields read before version 0.4 */
+  was?: string | boolean
+  /** What the form calls it, for people */
+  label?: string
+  /** What the file writes for each option, and for a ticked box */
+  exports?: string[]
+  on?: string
+  /** As the form asks for it; size 0 means as fits */
+  font?: { size: number; color: string; family: string }
+  align?: 'center' | 'right'
+  /** Several lines, one letter to a cell, and how many letters at most */
+  lines?: boolean
+  cells?: number
+  max?: number
+  /** The page is read from right to left */
+  rtl?: boolean
+  /** How far it is turned on the page as shown, clockwise */
+  turn?: number
+  edge?: { color?: string; fill?: string; width: number }
 }
 
 export type Annotation =

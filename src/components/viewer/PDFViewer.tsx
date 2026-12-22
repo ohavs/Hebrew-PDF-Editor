@@ -1,5 +1,7 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } from 'react'
-import { usePDFStore, useUIStore, useAnnotationsStore, usePick } from '../../store'
+import { usePDFStore, useUIStore, usePick } from '../../store'
+import { menuAt, pointerDown, pointerOver } from '../../edit/gestures'
+import { useEdit } from '../../edit/state'
 import { PDFPage } from './PDFPage'
 import { useDocuments } from '../../hooks/useDocuments'
 import { useIsMobile } from '../../hooks/useIsMobile'
@@ -162,7 +164,7 @@ export const PDFViewer: React.FC<{ emptyState?: React.ReactNode; footer?: React.
         return
       }
       // Double-tap to zoom (select mode only — tools use taps for editing)
-      if (useUIStore.getState().activeTool !== 'select' || (e.target as Element).closest?.('[data-object], input, textarea, button')) return
+      if (useUIStore.getState().activeTool !== 'select' || (e.target as Element).closest?.('[data-object], [data-body], [data-ui], input, textarea, button')) return
       if (e.changedTouches.length !== 1 || e.touches.length !== 0) return
       const t = e.changedTouches[0]
       const now = Date.now()
@@ -188,6 +190,23 @@ export const PDFViewer: React.FC<{ emptyState?: React.ReactNode; footer?: React.
       el.removeEventListener('touchcancel', onTouchEnd)
     }
   }, [pdfDoc, applyZoom])
+
+  // ── Everything the pointer does on the pages ──────────────────────────────
+  const tool = useUIStore(s => s.activeTool)
+  useEffect(() => {
+    const el = containerRef.current!
+    const away = () => { if (useEdit.getState().over) useEdit.setState({ over: null }) }
+    el.addEventListener('pointerdown', pointerDown)
+    el.addEventListener('pointermove', pointerOver)
+    el.addEventListener('pointerleave', away)
+    el.addEventListener('contextmenu', menuAt)
+    return () => {
+      el.removeEventListener('pointerdown', pointerDown)
+      el.removeEventListener('pointermove', pointerOver)
+      el.removeEventListener('pointerleave', away)
+      el.removeEventListener('contextmenu', menuAt)
+    }
+  }, [])
 
   // ── Lazy rendering + current-page sync from scroll ────────────────────────
   const scrollSetPage = useRef<number | null>(null)
@@ -306,19 +325,12 @@ export const PDFViewer: React.FC<{ emptyState?: React.ReactNode; footer?: React.
     <div
       ref={containerRef}
       className="flex-1 relative pdf-scroll-container"
+      data-tool={tool}
       style={{
         background: 'var(--canvas)',
         overflow: phone && !sideways ? 'hidden auto' : 'auto',
         // Browser handles panning; two-finger pinch reaches our JS handler
         touchAction: phone && !sideways ? 'pan-y' : 'pan-x pan-y',
-      }}
-      // Click on empty space (canvas / background) deselects. In select mode
-      // the annotation layer is pointer-transparent, so this is the only
-      // element that hears the click; overlays stop propagation themselves.
-      onClick={() => {
-        if (useUIStore.getState().activeTool === 'select') {
-          useAnnotationsStore.getState().selectAnnotation(null)
-        }
       }}
     >
       {showDropOverlay && (

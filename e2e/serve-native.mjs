@@ -43,7 +43,7 @@ function nativeSide() {
     haptic() {},
     catch_back({ on }) { window.__catchesBack = on },
     set_system_bars() {},
-    take_opened_file: () => null,
+    take_opened_file: () => { const f = window.__opened; window.__opened = null; return f ?? null },
     check_update: () => window.__update ?? null,
     install_update({ progress }) { window.__TAURI_INTERNALS__.runCallback(progress.id, { index: 0, message: 0.4 }) },
     'plugin:event|listen': () => 1,

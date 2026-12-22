@@ -23,7 +23,10 @@ export const ToastContainer: React.FC = () => {
           >
             {t.type !== 'info' && <Icon name={t.type === 'success' ? 'check' : 'warn'} size={20} />}
             <span>{t.message}</span>
-            {t.undo && <button onClick={t.undo}>ביטול</button>}
+            {t.undo && <>
+              <button onClick={t.undo}>ביטול</button>
+              <i className="left-to-undo" aria-hidden="true" onAnimationEnd={() => removeToast(t.id)} />
+            </>}
           </m.div>
         ))}
       </AnimatePresence>

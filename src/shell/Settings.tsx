@@ -1,7 +1,8 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { useUIStore, usePick } from '../store'
 import { Icon } from '../ui/Icon'
 import { Seg, Toggle } from '../ui/controls'
+import { SignatureModal } from '../components/tools/SignatureModal'
 import { InstallButton } from '../components/ui/InstallButton'
 import { DefaultApp } from '../native/DefaultApp'
 import { isNative } from '../native/host'
@@ -14,13 +15,15 @@ export const SettingsBody: React.FC = () => {
     darkMode, toggleDarkMode, authorName, setAuthorName, autoSaveInterval, setAutoSaveInterval,
     dateFormat, setDateFormat, savedSignatures, removeSavedSignature, confirm,
   } = usePick(useUIStore, 'darkMode', 'toggleDarkMode', 'authorName', 'setAuthorName', 'autoSaveInterval', 'setAutoSaveInterval', 'dateFormat', 'setDateFormat', 'savedSignatures', 'removeSavedSignature', 'confirm')
+  const [signing, setSigning] = useState(false)
   return (
     <div className="stack" style={{ maxWidth: 640, gap: 10 }}>
       <div className="f"><Icon name="moon" size={24} /><span className="grow"><b>מצב כהה</b></span><Toggle label="מצב כהה" checked={darkMode} onChange={toggleDarkMode} /></div>
       {isNative && <DefaultApp />}
       <div className="f" style={{ flexWrap: 'wrap' }}>
         <Icon name="sign" size={24} />
-        <span className="grow"><b style={{ display: 'block' }}>החתימות שלי</b><span className="m">{savedSignatures.length ? 'כל חתימה שנשמרה בעורך' : 'חתימה שתישמר בעורך תופיע כאן'}</span></span>
+        <span className="grow"><b style={{ display: 'block' }}>החתימות שלי</b><span className="m">{savedSignatures.length ? 'מוכנות להוספה לכל מסמך' : 'חתימה שתיצור כאן תחכה לך בעורך'}</span></span>
+        <button type="button" className="pill" onClick={() => setSigning(true)}><Icon name="plus" />חתימה חדשה</button>
         {savedSignatures.map(s => (
           <span key={s.id} className="row" style={{ width: '100%', gap: 12 }}>
             <img src={s.imageData} alt="" style={{ height: 44, maxWidth: 140, objectFit: 'contain', background: '#fff', borderRadius: 10, padding: 5 }} />
@@ -28,6 +31,7 @@ export const SettingsBody: React.FC = () => {
             <button type="button" className="ib" aria-label={`מחיקת החתימה ${s.name}`} onClick={async () => { if (await confirm({ title: 'מחיקת חתימה', message: `החתימה "${s.name}" תימחק לתמיד. מסמכים שכבר נחתמו בה לא ישתנו.`, confirmLabel: 'מחק', danger: true })) removeSavedSignature(s.id) }}><Icon name="trash" /></button>
           </span>
         ))}
+        {signing && <SignatureModal saveOnly onClose={() => setSigning(false)} />}
       </div>
       <label className="f"><Icon name="note" size={24} /><b>מחבר</b><input className="t grow" value={authorName} onChange={e => setAuthorName(e.target.value)} placeholder="השם שיופיע בהערות" /></label>
       <div className="f">

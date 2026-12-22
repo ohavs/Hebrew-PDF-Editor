@@ -7,7 +7,7 @@ const open = async (page: Page, pages: number) => {
 }
 
 declare global {
-  interface Window { __update?: { version: string; notes: string }; __nativeCalls: string[]; __printed: unknown; __printers?: unknown[]; __isDefault?: boolean; __catchesBack?: boolean }
+  interface Window { __update?: { version: string; notes: string }; __nativeCalls: string[]; __printed: unknown; __printers?: unknown[]; __isDefault?: boolean; __catchesBack?: boolean; __opened?: { id: string; name: string } | null }
 }
 
 // Runs only with NATIVE=1: what the installed app adds to the website
@@ -53,6 +53,37 @@ test.describe('inside the app', () => {
     await page.getByRole('button', { name: 'הגדרה', exact: true }).click()
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
     await expect(page.getByText('זו אפליקציית ברירת המחדל')).toBeVisible()
+  })
+
+  test.describe('started by opening a file', () => {
+    const start = async (page: Page, answer: 'file' | 'nothing') => {
+      const body = await makePdf(2)
+      let ready = () => {}
+      const held = new Promise<void>(r => { ready = r })
+      await page.route('**/__opened/**', async route => { await held; await route.fulfill(answer === 'file' ? { contentType: 'application/pdf', body } : { status: 404 }) })
+      await page.addInitScript(() => { window.__opened = { id: 'f1', name: 'מכתב.pdf' } })
+      await page.goto('/')
+      return ready
+    }
+    test('it is in the file from the first moment, and home is behind it', async ({ page, isMobile }) => {
+      const ready = await start(page, 'file')
+      await expect(page).toHaveURL(/#\/editor$/)
+      await expect(page.getByRole('progressbar').or(page.getByText(/טוען|פותח/)).first()).toBeVisible()
+      await expect(page.getByText(/המסמכים שלי|מה פותחים היום/)).toHaveCount(0)
+      ready()
+      await expect(page.locator('#page-0 canvas[data-drawn]')).toBeVisible()
+      await expect(page.getByText('מכתב.pdf').first()).toBeVisible()
+      // To read, with everything to edit at hand
+      await expect(page.getByRole('button', { name: 'טקסט', exact: true }).first()).toBeEnabled()
+      if (isMobile) await page.getByRole('button', { name: 'עוד', exact: true }).click()
+      await page.getByRole('button', { name: isMobile ? 'דף הבית' : 'דף ראשי' }).click()
+      await expect(page.getByText(/המסמכים שלי|מה פותחים היום/).first()).toBeVisible()
+    })
+    test('a file that cannot be read says so, at home', async ({ page }) => {
+      (await start(page, 'nothing'))()
+      await expect(page.locator('.toast')).toBeVisible()
+      await expect(page.getByText(/המסמכים שלי|מה פותחים היום/).first()).toBeVisible()
+    })
   })
 
   test('Windows: prints straight to the chosen printer', async ({ page }) => {

@@ -37,6 +37,7 @@ export interface PdfSession {
   updatedAt: number
   /** Holds work that is in no file yet */
   unsaved?: boolean
+  formDeclined?: boolean
   /** In the recycle bin: since when, and the id to return to */
   trashed?: { at: number; id: string }
 }

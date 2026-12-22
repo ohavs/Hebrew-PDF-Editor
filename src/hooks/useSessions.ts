@@ -68,6 +68,7 @@ async function persist(pdf: ReturnType<typeof usePDFStore.getState>, ann: Return
     createdAt: existing?.createdAt ?? Date.now(),
     updatedAt: Date.now(),
     unsaved: pdf.unsaved,
+    formDeclined: pdf.formDeclined,
   }
   try {
     await saveSession(session, kept ? undefined : bytes)
@@ -107,13 +108,14 @@ export function useSessions() {
       zoom: session.zoom,
       hasUnsavedChanges: false,
       unsaved: !!session.unsaved,
+      formDeclined: !!session.formDeclined,
     })
     // The sizes it was saved with are guesses for pages never looked at
     applySizes()
     useAnnotationsStore.setState({
       annotations: session.annotations,
       formFields: session.formFields,
-      past: [], future: [], selectedId: null,
+      past: [], future: [], selectedIds: [], selectedId: null,
     })
     return true
   }, [loadPDF, addToast])
