@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { PDFDocument } from 'pdf-lib'
+import { PDFDocument, type PDFPage } from 'pdf-lib'
+import { copyPages } from '../../../utils/copyPages'
 import * as pdfjsLib from 'pdfjs-dist'
 import { usePDFStore, useUIStore, usePick } from '../../../store'
 import { usePDF } from '../../../hooks/usePDF'
@@ -243,23 +244,16 @@ export const MergePanel: React.FC = () => {
   /** Build the merged document in the exact page order shown. */
   const buildMerged = async (): Promise<Uint8Array> => {
     const out = await PDFDocument.create()
-    const libDocs = new Map<string, PDFDocument>()
-
-    for (const key of mergePageOrder) {
-      const { itemId, page } = splitKey(key)
-      if (!libDocs.has(itemId)) {
-        const item = items.find(i => i.id === itemId)
-        if (!item) continue
-        const bytes = item.kind === 'current'
-          ? await getEdited({ withDecorations: true })
-          : plain.current.get(itemId)!
-        libDocs.set(itemId, await PDFDocument.load(bytes))
-      }
-      const src = libDocs.get(itemId)!
-      if (page >= src.getPageCount()) continue
-      const [copied] = await out.copyPages(src, [page])
-      out.addPage(copied)
+    const pages = new Map<string, PDFPage>()
+    // All the pages of a file at once: what they share, such as fonts, comes along once
+    for (const item of items) {
+      const mine = mergePageOrder.map(splitKey).filter(k => k.itemId === item.id)
+      if (!mine.length) continue
+      const src = await PDFDocument.load(item.kind === 'current' ? await getEdited({ withDecorations: true }) : plain.current.get(item.id)!)
+      const which = mine.map(k => k.page).filter(p => p < src.getPageCount())
+      ;(await copyPages(src, out, which)).forEach((p, i) => pages.set(pageKey(item.id, which[i]), p))
     }
+    for (const key of mergePageOrder) { const page = pages.get(key); if (page) out.addPage(page) }
     return out.save()
   }
 

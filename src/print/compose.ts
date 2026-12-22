@@ -1,3 +1,4 @@
+import { copyPages } from '../utils/copyPages'
 import { PDFDocument, PDFPage, degrees } from 'pdf-lib'
 
 export type Range = 'all' | 'first' | 'odd' | 'even'
@@ -40,7 +41,7 @@ export async function compose(bytes: Uint8Array, sizes: Size[], setup: PrintSetu
   const margin = setup.margin ? 42 : setup.per > 1 ? 18 : 0
   const plain = setup.per === 1 && !setup.margin
 
-  const copied = plain ? await out.copyPages(source, all.map(s => s[0])) : []
+  const copied = plain ? await copyPages(source, out, all.map(s => s[0])) : []
   for (const [i, side] of all.entries()) {
     let page: PDFPage
     if (plain) page = out.addPage(copied[i])

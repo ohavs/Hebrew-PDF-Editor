@@ -82,6 +82,7 @@ test.describe('the name of a document and what it says about itself', () => {
     const rename = async (from: string, to: string) => {
       if (isMobile) {
         await page.goto('/#/files')
+        await expect(page.locator('.view')).toHaveCount(1) // the screen before is gone
         await page.getByRole('button', { name: `עוד על ${from}` }).click()
         await page.getByRole('button', { name: 'שינוי שם' }).click()
       } else {

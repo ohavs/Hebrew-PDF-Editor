@@ -37,7 +37,7 @@ How to release: see CLAUDE.md.
 
 ## Known gaps
 
-- The limits of the old internals still apply (table in PLAN.md section 1): added text is saved as a picture, covering is not redaction (the tool says so), compression turns pages into pictures.
+- The limits of the old internals still apply (table in PLAN.md section 1): added text is saved as a picture, covering is not redaction (the tool says so).
 - Flipbook from a URL is still subject to the other site's cross-origin rule, as on the website. The native side could fetch it instead.
 - Saving always goes to Downloads; there is no "save over the original" yet.
 - The Windows installer is not code-signed, so SmartScreen warns on the first install.
@@ -113,8 +113,19 @@ The user approved the design on 2026-12-22: https://claude.ai/artifact/RS8phpGVo
 
 - **Name and details** (`utils/details.ts`, `DetailsPanel.tsx`). A document is known by its name, so another name is another id: `renameDocument` (`useDocuments.ts`) carries the star, folder, tags, bookmarks and last page along, and the tab. Anything new that is kept by document id must be added to `follow` in `store/library.ts`. Whatever copies pages to a new document calls `carryDetails` next to `carryForm`. The details are written without reloading the document, so undo and page order stay; `readDetails` remembers what was written, as the pdf.js document is still the old one.
 - **Crop and size** (`utils/pageSize.ts`, `CropPanel.tsx`). Cropping sets the crop box: hidden, not deleted, and the tool says so. Resizing wraps the content in a scale and moves annotations with it (`moveNotes`). Sides are by the page as it is seen, whatever its `/Rotate`.
-- **Several files together** (`BatchPanel.tsx`, tool id `batch`). Everything is made first and saved at the end, so stopping leaves nothing behind. The last password that worked is tried on the next file. Compressing keeps no copy that is not smaller; the single tool still may, until 0.6.0 compresses properly.
+- **Several files together** (`BatchPanel.tsx`, tool id `batch`). Everything is made first and saved at the end, so stopping leaves nothing behind. The last password that worked is tried on the next file. Compressing keeps no copy that is not smaller.
 - **Shared to the app** (Android, `native/Arrived.tsx`). `Opened.shared` is how many files came together: 0 opened, 1 shared (opens in the document and asks what to do), more go to the `batch` tool. `serve_opened` deletes the file after reading **on Android only**, where it is a copy; on Windows it is the user's own file.
+
+### Copying pages (`src/utils/copyPages.ts`)
+
+- **Never call pdf-lib's `copyPages` directly.** It takes along every page that a link on the copied page leads to: until 0.3.1 a page that was extracted, split off or left after deleting another one carried the content of other pages inside the file, unseen but there for whoever looks. In a long document full of links it ran out of stack and the action failed. Use `copyPages` here, or `withPages` for "this document with these of its pages", which also keeps the form, the details and the table of contents.
+- Field answers of pages that are out go too (`pruneFields`). `e2e/pages-out.spec.ts` looks for both in everything the file holds.
+- The live website still has this, and the empty pages of protected files, until its branch gets the fixes. That is the user's to decide, as pushing there deploys.
+
+### Compressing (`src/utils/shrink.ts`, from 0.6.0)
+
+- Pictures are saved again as JPEG, no finer than the page needs at the chosen dots to an inch, and only if they come out smaller; text and lines are not touched; whatever nothing refers to is left out. Left alone: CMYK, black and white, JPEG 2000, pictures with a colour key or inverted, and anything that only gives another its transparency. Turning pages into pictures is still there as a second way.
+- Checked on 14 made files against MuPDF (looks the same, text, links and contents the same) and `qpdf --check`.
 
 ### The brief
 
@@ -136,7 +147,7 @@ Each version is complete and keeps all 17 tools. Every "engine" item needs phase
 | **0.3.1** | The user's comments on 0.3.0: new editing engine, heavy files, forms in place, opening straight into the document; most of the reader; several open documents; Ctrl+K; and the fix for unsaved work that was replaced |
 | 0.4.0, reader | Done, out with 0.3.1: select and copy, search with a result list, contents, bookmarks, links, reading modes (night, warm, page by page, two pages, continuous), text only, zoom to the width of the words, several open documents, one search for everything (Ctrl+K). Built since, not released: folders and tags, and from 0.5.0 and 0.6.0: a password tool, removing protection with the text kept, pages from another file in the organizer, another tool on a finished file |
 | 0.5.0, tools | Built, not released: crop and resize pages; sharing into a tool; one action on many files; rename and document details. (Merging chosen pages was there already) |
-| 0.6.0, engine | Edit existing text in the file itself; true redaction; links; save over the original; earlier versions; compress without turning pages into pictures |
+| 0.6.0, engine | Built, not released: compress without turning pages into pictures. Left: edit existing text in the file itself; true redaction; links; save over the original; earlier versions |
 | 0.7.0, camera | Scan with straightening and cropping; OCR in Hebrew and English on the device |
 | 0.8.0 | Android widget; stylus with palm rejection; signing with a certificate. Dropping the widget, the certificate, and scanning with the camera (0.7.0) was suggested to the user on 2026-12-22 and is not decided: ask before starting any of them, and before OCR |
 

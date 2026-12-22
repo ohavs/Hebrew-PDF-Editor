@@ -92,7 +92,7 @@ test.describe('one action on many files', () => {
     const p = (await PDFDocument.load(out)).getPage(0)
     expect([p.getWidth(), p.getHeight()].map(Math.round)).toEqual([600, 800])
     await page.keyboard.press('Escape')
-    await expect(row(page, 'small.pdf')).toContainText('כבר קטן')
+    await expect(row(page, 'small.pdf')).toContainText('אין בו מה להקטין')
   })
 
   test('merging goes on in the merge tool with the same files', async ({ page }) => {

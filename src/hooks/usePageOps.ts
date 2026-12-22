@@ -4,7 +4,7 @@ import { usePDF } from './usePDF'
 import { persistCurrentSession } from '../store/keep'
 import { changed } from '../forms/read'
 import { carryForm } from '../forms/write'
-import { carryDetails } from '../utils/details'
+import { copyPages, withPages } from '../utils/copyPages'
 import { embedAnnotationsIntoPdf, shareOrDownload, downloadBlob } from '../utils/pdfExport'
 import { lock, passwordOf, unlock } from '../utils/lock'
 import { askFileName, openFile } from '../components/ui/PromptDialog'
@@ -106,17 +106,12 @@ export function usePageOps() {
     return pageOrder.map(n => pageLabels[n] ?? null)
   }
 
-  const rebuild = async (
-    fn: (src: PDFDocument, dest: PDFDocument) => Promise<void>,
-    newLabels?: (string | null)[],
-  ) => {
+  /** The document with other pages than it had: `order` gets their numbers and gives the new ones. */
+  const rebuild = async (order: (now: number[]) => number[], newLabels: (string | null)[]) => {
     const src = await PDFDocument.load(await getEdited())
-    const dest = await PDFDocument.create()
-    await fn(src, dest)
-    carryForm(src, dest)
-    carryDetails(src, dest)
+    const dest = await withPages(src, order(src.getPageIndices()))
     await loadPDF((await dest.save()).buffer as ArrayBuffer, { name: fileName })
-    if (newLabels) usePDFStore.getState().setPageLabels(newLabels)
+    usePDFStore.getState().setPageLabels(newLabels)
   }
 
   const deletePage = async (pos: number): Promise<boolean> => {
@@ -130,11 +125,7 @@ export function usePageOps() {
     try {
       const labels = bakedLabels()
       labels.splice(pos, 1)
-      await rebuild(async (src, dest) => {
-        const order = src.getPageIndices().filter(i => i !== pos)
-        const pages = await dest.copyPages(src, order)
-        pages.forEach(p => dest.addPage(p))
-      }, labels)
+      await rebuild(now => now.filter(i => i !== pos), labels)
       addToast('הדף נמחק', 'success')
       return true
     } catch (e) { console.error(e); addToast('שגיאה במחיקה', 'error'); return false }
@@ -144,12 +135,7 @@ export function usePageOps() {
     try {
       const labels = bakedLabels()
       labels.splice(pos + 1, 0, `עותק של עמוד ${pos + 1}`)
-      await rebuild(async (src, dest) => {
-        const order = src.getPageIndices()
-        order.splice(pos + 1, 0, pos)
-        const pages = await dest.copyPages(src, order)
-        pages.forEach(p => dest.addPage(p))
-      }, labels)
+      await rebuild(now => [...now.slice(0, pos + 1), ...now.slice(pos)], labels)
       addToast(`עמוד ${pos + 1} שוכפל — העותק נוסף אחריו`, 'success')
       return true
     } catch (e) { console.error(e); addToast('שגיאה בשכפול', 'error'); return false }
@@ -181,7 +167,7 @@ export function usePageOps() {
       const labels = bakedLabels()
       labels.splice(pos + 1, 0, ...wanted.map(p => `${file.name.replace(/\.pdf$/i, '')} · ${p}`))
       const doc = await PDFDocument.load(await getEdited())
-      const pages = await doc.copyPages(other, wanted.map(p => p - 1))
+      const pages = await copyPages(other, doc, wanted.map(p => p - 1))
       pages.forEach((p, i) => doc.insertPage(pos + 1 + i, p))
       carryForm(other, doc)
       await loadPDF((await doc.save()).buffer as ArrayBuffer, { name: fileName })

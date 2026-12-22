@@ -6,12 +6,14 @@ import { lock, passwordOf } from '../../../utils/lock'
 import { STAMP_DEFAULTS } from '../../../utils/pageStamp'
 import { askToUnlock } from '../../ui/PromptDialog'
 import { Options, Seg } from '../../../ui/controls'
-import { FilePicker, FileRow, GhostButton, InfoBar, PrimaryButton, Spinner, ToolSide, loadEditedForRender, pagesAsPictures } from '../toolsShared'
+import type { Level } from '../../../utils/shrink'
+import { LEVEL_OPTIONS } from './CompressPanel'
+import { FilePicker, FileRow, GhostButton, InfoBar, PrimaryButton, Spinner, ToolSide } from '../toolsShared'
 
 type Action = 'merge' | 'compress' | 'watermark' | 'page-numbers' | 'size' | 'protect' | 'unlock'
 const ACTIONS: Array<{ value: Action; label: string; desc: string; suffix: string }> = [
   { value: 'merge', label: 'מיזוג', desc: 'כולם לקובץ אחד', suffix: '' },
-  { value: 'compress', label: 'דחיסה', desc: 'הדפים הופכים לתמונות', suffix: '-דחוס' },
+  { value: 'compress', label: 'דחיסה', desc: 'הקטנת התמונות, הטקסט נשאר', suffix: '-דחוס' },
   { value: 'watermark', label: 'סימן מים', desc: 'טקסט על כל הדפים', suffix: '-סימן-מים' },
   { value: 'page-numbers', label: 'מספור עמודים', desc: 'בתחתית הדף, כל קובץ מ-1', suffix: '-ממוספר' },
   { value: 'size', label: 'גודל A4', desc: 'כל הדפים בגודל אחד', suffix: '-A4' },
@@ -19,14 +21,14 @@ const ACTIONS: Array<{ value: Action; label: string; desc: string; suffix: strin
   { value: 'unlock', label: 'הסרת סיסמה', desc: 'והגבלות של הדפסה והעתקה', suffix: '-ללא-הגנה' },
 ]
 /** What became of a file. */
-const SAID = { done: 'מוכן', small: 'כבר קטן, אין מה לדחוס', skipped: 'דולג, אין סיסמה', failed: 'הקובץ לא נקרא' } as const
+const SAID = { done: 'מוכן', small: 'אין בו מה להקטין', skipped: 'דולג, אין סיסמה', failed: 'הקובץ לא נקרא' } as const
 
 export const BatchPanel: React.FC = () => {
   const { batch, setBatch, setMergeItems, setMergePageOrder, addToast } = usePick(useUIStore, 'batch', 'setBatch', 'setMergeItems', 'setMergePageOrder', 'addToast')
   const navigate = useNavigate()
   const { files, coming } = batch
   const [action, setAction] = useState<Action>('merge')
-  const [quality, setQuality] = useState('0.6')
+  const [level, setLevel] = useState<Level>('middle')
   const [text, setText] = useState('טיוטה'), [password, setPassword] = useState('')
   const [said, setSaid] = useState<Map<File, keyof typeof SAID>>(new Map())
   const [at, setAt] = useState(0)
@@ -37,7 +39,7 @@ export const BatchPanel: React.FC = () => {
 
   /** The file after the action. The bytes come without a password, and go back with the one they had. */
   const act = async (plain: Uint8Array): Promise<Uint8Array> => {
-    if (action === 'compress') return pagesAsPictures(await loadEditedForRender(async () => plain), Number(quality))
+    if (action === 'compress') return (await import('../../../utils/shrink')).shrink(plain, level)
     if (action === 'watermark') return embedAnnotationsIntoPdf(plain, [], [], [], [], { watermark: { text: text.trim(), fontSize: 80, opacity: 0.2, dx: 0, dy: 0 } })
     if (action === 'page-numbers') return embedAnnotationsIntoPdf(plain, [], [], [], [], { pageNumbers: { ...STAMP_DEFAULTS, position: 'center', startAt: 1, dx: 0, dy: 0 } })
     if (action === 'size') {
@@ -69,7 +71,7 @@ export const BatchPanel: React.FC = () => {
           if (plain) {
             const own = passwordOf(bytes), made = await act(plain.slice())
             known = own || known
-            if (action === 'compress' && made.length >= bytes.length) became.set(file, 'small')
+            if (action === 'compress' && made.length > plain.length * 0.97) became.set(file, 'small')
             else {
               const closed = action === 'protect' ? await lock(made, password) : own && action !== 'unlock' ? await lock(made, own) : made
               // Kept as blobs, which the browser may put on the disk
@@ -100,7 +102,7 @@ export const BatchPanel: React.FC = () => {
       {files.length > 1 && !busy && <GhostButton onClick={() => { setBatch({ files: [] }); setSaid(new Map()) }}>ניקוי הרשימה</GhostButton>}
       <ToolSide>
         <Options label="מה לעשות עם כולם?" value={action} options={ACTIONS} onChange={a => { if (!busy) choose(a) }} />
-        {action === 'compress' && <Seg<string> label="כמה להקטין?" value={quality} options={[{ value: '0.8', label: 'קצת' }, { value: '0.6', label: 'מאוזן' }, { value: '0.4', label: 'הכי הרבה' }]} onChange={setQuality} />}
+        {action === 'compress' && <Seg<Level> label="כמה להקטין?" value={level} options={LEVEL_OPTIONS} onChange={setLevel} />}
         {action === 'watermark' && <label className="stack" style={{ gap: 6 }}><b>הטקסט</b><input className="t" value={text} onChange={e => setText(e.target.value)} dir="auto" /></label>}
         {action === 'protect' && <>
           <label className="stack" style={{ gap: 6 }}><b>הסיסמה</b>

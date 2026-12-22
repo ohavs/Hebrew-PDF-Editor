@@ -1,8 +1,8 @@
-import { carryDetails } from './details'
+import { withPages } from './copyPages'
 import { useLibrary } from '../store/library'
 import { PDFDocument, StandardFonts, rgb, degrees, type PDFPage } from 'pdf-lib'
 import { bakeObjects } from '../edit/bake'
-import { carryForm, writeAnswers } from '../forms/write'
+import { writeAnswers } from '../forms/write'
 import type { Annotation, FormField, PageInfo, Rect, Point } from '../store/types'
 import type { PageNumberSettings } from '../store'
 import { stampConfig, stampText, stampApplies, stampPosition, needsHebrewFont } from './pageStamp'
@@ -216,13 +216,7 @@ export async function embedAnnotationsIntoPdf(
   const isIdentity = pageOrder.length === 0 || pageOrder.every((n, i) => n === i)
   if (isIdentity) return pdfDoc.save()
 
-  const ordered = await PDFDocument.create()
-  const validOrder = pageOrder.filter(n => n >= 0 && n < pages.length)
-  const copied = await ordered.copyPages(pdfDoc, validOrder)
-  copied.forEach(p => ordered.addPage(p))
-  carryForm(pdfDoc, ordered)
-  carryDetails(pdfDoc, ordered)
-  return ordered.save()
+  return (await withPages(pdfDoc, pageOrder.filter(n => n >= 0 && n < pages.length))).save()
 }
 
 export async function downloadBlob(bytes: Uint8Array, filename: string) {
