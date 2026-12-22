@@ -33,8 +33,10 @@ test.describe('unlock PDF', () => {
     await pick(page, 'restricted.pdf')
 
     await page.getByRole('button', { name: 'הסר הגנה והורד' }).click()
-    const download = await confirmDownload(page)
-    await expectUnencrypted(readFileSync((await download.path())!), 3)
+    const download = await confirmDownload(page), bytes = readFileSync((await download.path())!)
+    await expectUnencrypted(bytes, 3)
+    // Still text, not a picture of it
+    expect((await PDFDocument.load(bytes)).context.enumerateIndirectObjects().filter(([, o]) => String(o).includes('/Subtype /Image'))).toHaveLength(0)
 
     expect(errors).toEqual([])
   })

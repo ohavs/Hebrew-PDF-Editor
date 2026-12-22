@@ -24,6 +24,7 @@ import { ComparePanel } from './panels/ComparePanel'
 import { FlipbookPanel } from './panels/FlipbookPanel'
 import { MarksPanel } from './panels/MarksPanel'
 import { UnlockPanel } from './panels/UnlockPanel'
+import { ProtectPanel } from './panels/ProtectPanel'
 
 // In the editor, signing has a button of its own
 const INSIDE = TOOLS.filter(t => t.id !== 'sign')
@@ -118,6 +119,7 @@ export const ToolPanel: React.FC<{ tool: ToolId }> = ({ tool }) => {
     case 'compare': return <ComparePanel />
     case 'flipbook': return <FlipbookPanel />
     case 'unlock': return <UnlockPanel />
+    case 'protect': return <ProtectPanel />
     case 'marks': return <MarksPanel />
     default: return null // signing happens on the page
   }

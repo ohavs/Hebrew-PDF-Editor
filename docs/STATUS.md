@@ -103,6 +103,12 @@ The user approved the design on 2026-12-22: https://claude.ai/artifact/RS8phpGVo
 - **A list of every PDF on the device was built and then taken out, by the user's decision on 2026-12-22**: it needed code of its own on each system, a walk over the drives and Android's "access to all files", and dragging a file in or choosing one is enough for them. Do not build it again unless they ask. It is in commit d27d5c9.
 - The user would rather go without a feature that is heavy to build and keep. Say what a big one costs before starting it.
 
+### Files with a password (`src/utils/lock.ts`, 0.4.0)
+
+- pdf-lib neither writes encryption nor reads it. Told to `ignoreEncryption`, it copies pages that are still encrypted into a file that no longer says so, and they come out empty: until 0.3.1 that is what saving or merging a protected file did. **Never use `ignoreEncryption`**; the bytes of the open document (`pdfBytes`) may be locked, so take them through `unlock()`, or `useEditedBytes`, which does. A file from outside goes through `openFile` (`PromptDialog.tsx`), which asks for the password.
+- `unlock` reads every kind (RC4 40 and 128, AES 128 and 256; either password), `lock` writes AES-256. Checked against `qpdf` in all of them, with and without object streams, 102 combinations. `instanceof EncryptedPDFError` is always false, as pdf-lib is compiled for old browsers.
+- A document opened with a password stays closed with it: what is kept on the device, what a page operation makes of it, and what is saved, split, extracted or compressed (`closedAgain`). A merge, and a conversion to another format, do not.
+
 ### The brief
 
 - One design line for both apps, in the existing colours (white, `#e5e7eb`, black, mint `#d1ffca`, yellow for marks). Heebo. Line icons, no emoji.
@@ -121,9 +127,9 @@ Each version is complete and keeps all 17 tools. Every "engine" item needs phase
 |---|---|
 | **0.3.0** | The whole new design on the existing tools; print page; follow-use blocks; favourites; default PDF app; resume at the last page |
 | **0.3.1** | The user's comments on 0.3.0: new editing engine, heavy files, forms in place, opening straight into the document; most of the reader; several open documents; Ctrl+K; and the fix for unsaved work that was replaced |
-| 0.4.0, reader | Done, out with 0.3.1: select and copy, search with a result list, contents, bookmarks, links, reading modes (night, warm, page by page, two pages, continuous), text only, zoom to the width of the words, several open documents, one search for everything (Ctrl+K). Built since, not released: folders and tags |
-| 0.5.0, tools | Merge chosen pages; insert pages from another file; crop and resize pages; add a password; share straight into a tool; several actions in a row; one action on many files; rename and document details |
-| 0.6.0, engine | Edit existing text in the file itself; true redaction; links; save over the original; earlier versions; remove protection and compress without turning pages into pictures |
+| 0.4.0, reader | Done, out with 0.3.1: select and copy, search with a result list, contents, bookmarks, links, reading modes (night, warm, page by page, two pages, continuous), text only, zoom to the width of the words, several open documents, one search for everything (Ctrl+K). Built since, not released: folders and tags, and from 0.5.0 and 0.6.0: a password tool, removing protection with the text kept, pages from another file in the organizer, another tool on a finished file |
+| 0.5.0, tools | Left: crop and resize pages; share straight into a tool; one action on many files; rename and document details. (Merging chosen pages was there already) |
+| 0.6.0, engine | Edit existing text in the file itself; true redaction; links; save over the original; earlier versions; compress without turning pages into pictures |
 | 0.7.0, camera | Scan with straightening and cropping; OCR in Hebrew and English on the device |
 | 0.8.0 | Android widget; stylus with palm rejection; signing with a certificate. Dropping the widget, the certificate, and scanning with the camera (0.7.0) was suggested to the user on 2026-12-22 and is not decided: ask before starting any of them, and before OCR |
 

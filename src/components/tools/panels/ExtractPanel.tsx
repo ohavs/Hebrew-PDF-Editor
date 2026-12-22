@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { PDFDocument } from 'pdf-lib'
 import { usePDFStore, useUIStore, usePick } from '../../../store'
 import { downloadBlob } from '../../../utils/pdfExport'
-import { useEditedBytes } from '../../../hooks/usePageOps'
+import { closedAgain, useEditedBytes } from '../../../hooks/usePageOps'
 import { askFileName } from '../../ui/PromptDialog'
 import { EmptyHint, InfoBar, PrimaryButton, ToolSide, parseRanges } from '../toolsShared'
 
@@ -26,7 +26,7 @@ export const ExtractPanel: React.FC = () => {
       const dest = await PDFDocument.create()
       const copied = await dest.copyPages(src, pages.map(p => p - 1))
       copied.forEach(p => dest.addPage(p))
-      await downloadBlob(await dest.save(), extractName)
+      await downloadBlob(await closedAgain(await dest.save()), extractName)
       addToast(`${pages.length} דפים חולצו`, 'success')
     } catch { addToast('שגיאה בחילוץ', 'error') } finally { setBusy(false) }
   }

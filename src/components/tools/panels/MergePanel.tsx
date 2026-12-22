@@ -7,7 +7,7 @@ import { renderThumbnail } from '../../../render/pages'
 import { useEditedBytes } from '../../../hooks/usePageOps'
 import { useGridReorder, moveItem, moveMany } from '../../../hooks/useGridReorder'
 import { downloadBlob } from '../../../utils/pdfExport'
-import { askFileName } from '../../ui/PromptDialog'
+import { askFileName, openFile } from '../../ui/PromptDialog'
 import { pagesText } from '../../../shell/Docs'
 import { Icon } from '../../../ui/Icon'
 import { Options } from '../../../ui/controls'
@@ -38,8 +38,9 @@ export const MergePanel: React.FC = () => {
   const { loadPDF } = usePDF()
   const [busy, setBusy] = useState(false)
   const [counts, setCounts] = useState<Record<string, number>>({})
-  const [loadingSources, setLoadingSources] = useState(false)
   const jsDocs = useRef<Map<string, any>>(new Map())
+  /** What each file holds, without its password. */
+  const plain = useRef<Map<string, Uint8Array>>(new Map())
   const getEdited = useEditedBytes()
 
   // Where the next file's pages go. Appending was the only option, which
@@ -78,26 +79,32 @@ export const MergePanel: React.FC = () => {
     const load = async () => {
       const missing = items.filter(it => !jsDocs.current.has(it.id))
       if (!missing.length) return
-      setLoadingSources(true)
       for (const item of missing) {
         try {
-          const doc = item.kind === 'current'
-            ? pdfDoc
-            : await pdfjsLib.getDocument({ data: new Uint8Array(await item.file.arrayBuffer()) }).promise
+          let doc = pdfDoc
+          if (item.kind === 'file') {
+            const bytes = await openFile(item.file)
+            if (cancelled) return
+            if (!bytes) { setMergeItems(useUIStore.getState().mergeItems.filter(i => i.id !== item.id)); continue }
+            plain.current.set(item.id, bytes)
+            doc = await pdfjsLib.getDocument({ data: bytes.slice() }).promise
+          }
           if (cancelled) return
           jsDocs.current.set(item.id, doc)
           setCounts(c => ({ ...c, [item.id]: doc?.numPages || 0 }))
         } catch (e) {
           console.error('merge source failed to load', e)
+          setCounts(c => ({ ...c, [item.id]: 0 }))
           addToast('אחד הקבצים לא נטען', 'error')
         }
       }
-      if (!cancelled) setLoadingSources(false)
     }
     load()
     return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items.map(i => i.id).join('|'), pdfDoc])
+
+  const loadingSources = items.some(it => counts[it.id] === undefined)
 
   // Every page currently available, in file order
   const availableKeys = useMemo(
@@ -245,8 +252,8 @@ export const MergePanel: React.FC = () => {
         if (!item) continue
         const bytes = item.kind === 'current'
           ? await getEdited({ withDecorations: true })
-          : new Uint8Array(await item.file.arrayBuffer())
-        libDocs.set(itemId, await PDFDocument.load(bytes, { ignoreEncryption: true }))
+          : plain.current.get(itemId)!
+        libDocs.set(itemId, await PDFDocument.load(bytes))
       }
       const src = libDocs.get(itemId)!
       if (page >= src.getPageCount()) continue
@@ -278,14 +285,15 @@ export const MergePanel: React.FC = () => {
     try {
       const bytes = await buildMerged()
       await loadPDF(bytes.buffer as ArrayBuffer, { name: suggestedName(), made: true })
-      setMergeItems([]); setMergePageOrder([]); jsDocs.current.clear(); setCounts({})
+      setMergeItems([]); setMergePageOrder([]); jsDocs.current.clear(); plain.current.clear(); setCounts({})
       addToast('הקובץ הממוזג נפתח בעורך', 'success')
       window.location.hash = '#/editor'
     } catch (e) { console.error(e); addToast('שגיאה במיזוג', 'error') } finally { setBusy(false) }
   }
 
   const totalPages = mergePageOrder.length
-  const canMerge = items.length >= 1 && totalPages >= 1
+  // Pages of a file that is still being read would be missing, and no one would know
+  const canMerge = items.length >= 1 && totalPages >= 1 && !loadingSources
 
   return (
     <div className="panel">

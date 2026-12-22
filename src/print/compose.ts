@@ -30,7 +30,7 @@ export interface Composed { bytes: Uint8Array; landscape: boolean }
  * upright when they are mixed with upright ones (`turn`).
  */
 export async function compose(bytes: Uint8Array, sizes: Size[], setup: PrintSetup, { turn, copies }: { turn: boolean; copies: number }): Promise<Composed> {
-  const source = await PDFDocument.load(bytes, { ignoreEncryption: true })
+  const source = await PDFDocument.load(bytes)
   // Placing a page on another drops its form fields; as plain drawing they stay
   try { source.getForm().flatten({ updateFieldAppearances: false }) } catch (e) { console.warn('form kept as is', e) }
   const out = await PDFDocument.create()

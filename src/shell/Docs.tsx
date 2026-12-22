@@ -1,10 +1,12 @@
 import React, { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useUIStore, usePick } from '../store'
+import { usePDFStore, useUIStore, usePick } from '../store'
 import { useFiling } from '../store/filing'
 import { useLibrary } from '../store/library'
 import { getSession, sessionBytes, type SessionMeta } from '../utils/sessions'
 import { embedAnnotationsIntoPdf, shareOrDownload } from '../utils/pdfExport'
+import { keepPassword, lock, passwordOf } from '../utils/lock'
+import { askToUnlock } from '../components/ui/PromptDialog'
 import { persistCurrentSession, persisted } from '../store/keep'
 import { useDocuments, isOpen, trashDocument } from '../hooks/useDocuments'
 import { Icon, type IconName } from '../ui/Icon'
@@ -23,16 +25,23 @@ export function timeAgo(ts: number): string {
 }
 export const pagesText = (n: number) => n === 1 ? 'עמוד אחד' : `${n} עמודים`
 
-/** Saved documents as finished files, with everything done to them drawn in. */
-export async function asFile(id: string): Promise<File> {
+/** A saved document as a finished file, with everything done to it drawn in. One that has a password asks for it, and
+    comes out `closed` with it or without it. Null for whoever would rather not say. */
+export async function asFile(id: string, closed = false): Promise<File | null> {
   // An open one with what was done to it a moment ago
-  await (useLibrary.getState().documents.some(d => d.id === id && isOpen(d)) ? persistCurrentSession() : persisted())
+  const open = useLibrary.getState().documents.some(d => d.id === id && isOpen(d))
+  await (open ? persistCurrentSession() : persisted())
   const s = await getSession(id)
   if (!s) throw new Error('document is gone')
   const { watermark = null, pageNumbers = null } = s as { watermark?: any; pageNumbers?: any }
+  const kept = new Uint8Array(await sessionBytes(s))
+  if (open) keepPassword(kept, passwordOf(usePDFStore.getState().pdfBytes))
+  const plain = await askToUnlock(kept)
+  if (!plain) return null
   const bytes = await embedAnnotationsIntoPdf(
-    new Uint8Array(await sessionBytes(s)), s.annotations as any, s.formFields as any, s.pageInfos as any, s.pageOrder, { watermark, pageNumbers })
-  return new File([bytes as BlobPart], s.name, { type: 'application/pdf' })
+    plain, s.annotations as any, s.formFields as any, s.pageInfos as any, s.pageOrder, { watermark, pageNumbers })
+  const password = closed && passwordOf(kept)
+  return new File([(password ? await lock(bytes, password) : bytes) as BlobPart], s.name, { type: 'application/pdf' })
 }
 
 /** What can be done with a document from any list. */
@@ -52,7 +61,8 @@ export function useDocActions() {
     use: (d: SessionMeta, tool: string) => openSaved(d, null).then(ok => ok && navigate(`/tools/${tool}`)),
     share: async (d: SessionMeta) => {
       try {
-        const file = await asFile(d.id)
+        const file = await asFile(d.id, true)
+        if (!file) return
         const how = await shareOrDownload(new Uint8Array(await file.arrayBuffer()), d.name)
         if (how === 'downloaded') addToast('הקובץ ירד', 'success')
       } catch (e) { console.error(e); addToast('שגיאה בשיתוף', 'error') }

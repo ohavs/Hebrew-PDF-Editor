@@ -111,7 +111,7 @@ export async function embedAnnotationsIntoPdf(
   pageOrder: number[],
   decorations?: ExportDecorations,
 ): Promise<Uint8Array> {
-  const pdfDoc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true })
+  const pdfDoc = await PDFDocument.load(pdfBytes)
   const pages = pdfDoc.getPages()
 
   // Per-page display rotation = intrinsic /Rotate + in-app delta

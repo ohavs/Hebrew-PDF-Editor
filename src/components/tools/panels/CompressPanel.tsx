@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { PDFDocument } from 'pdf-lib'
 import { usePDFStore, useUIStore, usePick } from '../../../store'
 import { downloadBlob } from '../../../utils/pdfExport'
-import { useEditedBytes } from '../../../hooks/usePageOps'
+import { closedAgain, useEditedBytes } from '../../../hooks/usePageOps'
 import { Options } from '../../../ui/controls'
 import { askFileName } from '../../ui/PromptDialog'
 import { EmptyHint, InfoBar, PrimaryButton, ToolSide, renderPageCanvas, loadEditedForRender } from '../toolsShared'
@@ -35,7 +35,7 @@ export const CompressPanel: React.FC = () => {
       }
       edited.destroy()
       const saved = await out.save()
-      await downloadBlob(saved, outName)
+      await downloadBlob(await closedAgain(saved), outName)
       addToast(`הקובץ נדחס (${(saved.length / 1024 / 1024).toFixed(1)}MB)`, 'success')
     } catch (e) { console.error(e); addToast('שגיאה בדחיסה', 'error') } finally { setBusy(false) }
   }

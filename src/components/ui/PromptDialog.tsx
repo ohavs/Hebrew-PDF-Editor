@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
+import { PasswordError, keepPassword, passwordOf, unlock } from '../../utils/lock'
 import { useUIStore, usePick } from '../../store'
 import { Sheet } from '../../ui/Sheet'
 
@@ -83,3 +84,18 @@ export async function askPassword(wrongSoFar = false): Promise<string | null> {
     hint: wrongSoFar ? 'הסיסמה שגויה — נסה שוב' : '',
   })
 }
+
+/** A file without its password, asked for if there is one. Null for whoever would rather not say. */
+export async function askToUnlock(bytes: Uint8Array): Promise<Uint8Array | null> {
+  for (let password = passwordOf(bytes), first = true; ; first = false) {
+    try {
+      const plain = await unlock(bytes, password)
+      if (password) keepPassword(bytes, password)
+      return plain
+    } catch (e) { if (!(e instanceof PasswordError)) throw e }
+    const said = await askPassword(!first)
+    if (!said) return null
+    password = said
+  }
+}
+export const openFile = async (file: File) => askToUnlock(new Uint8Array(await file.arrayBuffer()))

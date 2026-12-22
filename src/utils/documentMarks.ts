@@ -145,7 +145,7 @@ export async function removeMarks(
   bytes: Uint8Array,
   marks: DocumentMark[],
 ): Promise<Uint8Array> {
-  const doc = await PDFDocument.load(bytes, { ignoreEncryption: true })
+  const doc = await PDFDocument.load(bytes)
 
   const byPage = new Map<number, string[]>()
   for (const m of marks) {

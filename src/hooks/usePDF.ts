@@ -2,7 +2,8 @@ import * as pdfjsLib from 'pdfjs-dist'
 import { usePDFStore, useAnnotationsStore, useUIStore } from '../store'
 import { lookForForm } from '../forms/state'
 import { lastPage } from '../store/library'
-import { keepPassword, nameFor, park } from '../store/tabs'
+import { nameFor, park } from '../store/tabs'
+import { isLocked, keepPassword, lock, passwordOf } from '../utils/lock'
 import { askPassword } from '../components/ui/PromptDialog'
 import { parserBoot, sourceOptions } from '../render/source'
 import { applySizes, atHand, belongs, openForDrawing } from '../render/renderer'
@@ -49,14 +50,19 @@ export async function loadPDF(source: File | string | ArrayBuffer, opts?: LoadOp
       data = source
     }
 
-    const bytes = new Uint8Array(data)
+    let bytes = new Uint8Array(data)
     setIsLoading(true, 30)
+
+    // What a tool made of a document that has a password stays closed with it
+    const was = usePDFStore.getState()
+    let password = was.pdfDoc && was.fileName === name && !isLocked(bytes) ? passwordOf(was.pdfBytes) : ''
+    if (password) bytes = await lock(bytes, password)
 
     // Opened twice at once: here for its text and structure, and in the worker
     // that draws the pages
-    let drawn = openForDrawing(bytes.slice().buffer)
-    let password = ''
-    const loadingTask = pdfjsLib.getDocument({ ...sourceOptions(), data: bytes.slice() })
+    let drawn = openForDrawing(bytes.slice().buffer, password || undefined)
+    const known = password
+    const loadingTask = pdfjsLib.getDocument({ ...sourceOptions(), data: bytes.slice(), password: password || undefined })
     loadingTask.onProgress = (p: { loaded: number; total: number }) => {
       if (p.total > 0) setIsLoading(true, 30 + Math.round((p.loaded / p.total) * 60))
     }
@@ -79,7 +85,7 @@ export async function loadPDF(source: File | string | ArrayBuffer, opts?: LoadOp
     }
 
     const pdfDoc = await loadingTask.promise
-    if (password) drawn = openForDrawing(bytes.slice().buffer, password)
+    if (password !== known) drawn = openForDrawing(bytes.slice().buffer, password)
     setIsLoading(true, 95)
 
     const fileSize = source instanceof File ? source.size : data.byteLength
@@ -93,7 +99,7 @@ export async function loadPDF(source: File | string | ArrayBuffer, opts?: LoadOp
     if (!atHand(drawn)) drawn = openForDrawing(bytes.slice().buffer, password || undefined)
     belongs(pdfDoc, drawn)
     setPdfDoc(pdfDoc, bytes, name, pdfDoc.numPages)
-    if (password) keepPassword(pdfDoc, password)
+    if (password) keepPassword(bytes, password)
     if (opts?.origin) usePDFStore.setState({ origin: opts.origin })
     if (opts?.made) usePDFStore.setState({ unsaved: true })
     if (!opts?.preserveAnnotations) loadFromStorage(name)

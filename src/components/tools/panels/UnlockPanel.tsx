@@ -4,6 +4,7 @@ import { PDFDocument } from 'pdf-lib'
 import { useUIStore, usePick } from '../../../store'
 import { usePDF } from '../../../hooks/usePDF'
 import { downloadBlob } from '../../../utils/pdfExport'
+import { PasswordError, unlock } from '../../../utils/lock'
 import { askFileName } from '../../ui/PromptDialog'
 import {
   InfoBar, FilePicker, FileRow, PrimaryButton, ToolSide, GhostButton, renderPageCanvas,
@@ -23,48 +24,46 @@ export const UnlockPanel: React.FC = () => {
   const [progress, setProgress] = useState('')
   const [status, setStatus] = useState<Status>({ kind: 'idle' })
 
-  /** Open with pdf.js — the only part of the stack that can decrypt. */
-  const openDecrypted = async (bytes: Uint8Array) => {
+  /** For a file that cannot be taken apart: a new one made of what its pages look like. */
+  const picturesOf = async (bytes: Uint8Array) => {
     const base = import.meta.env.BASE_URL || '/'
-    return pdfjsLib.getDocument({
+    const src = await pdfjsLib.getDocument({
       data: bytes,
       password: password || undefined,
       cMapUrl: `${base}cmaps/`, cMapPacked: true,
       standardFontDataUrl: `${base}standard_fonts/`,
       disableFontFace: true, useSystemFonts: false,
     }).promise
+    const out = await PDFDocument.create()
+    for (let i = 1; i <= src.numPages; i++) {
+      setProgress(`עמוד ${i} מתוך ${src.numPages}`)
+      const canvas = await renderPageCanvas(src, i, RENDER_SCALE)
+      const jpeg = canvas.toDataURL('image/jpeg', 0.92)
+      const img = await out.embedJpg(Uint8Array.from(atob(jpeg.split(',')[1]), c => c.charCodeAt(0)))
+      const page = out.addPage([canvas.width / RENDER_SCALE, canvas.height / RENDER_SCALE])
+      page.drawImage(img, { x: 0, y: 0, width: page.getWidth(), height: page.getHeight() })
+      canvas.width = 0
+    }
+    src.destroy()
+    addToast('הקובץ נבנה מחדש מתמונות של הדפים, ולכן אי אפשר לחפש בו טקסט', 'info')
+    return out.save()
   }
 
-  /**
-   * Rebuild the document from its rendered pages.
-   *
-   * pdf.js decrypts on the way in, but nothing in the browser can re-emit the
-   * original streams without their encryption, so the unlocked copy is built
-   * from what the pages actually draw. Layout and appearance are exact; the
-   * text becomes part of the image, as with the compress tool.
-   */
-  const unlock = async (then: 'download' | 'open') => {
+  const open = async (then: 'download' | 'open') => {
     if (!file) return
     setBusy(true)
     setStatus({ kind: 'idle' })
     try {
-      const src = await openDecrypted(new Uint8Array(await file.arrayBuffer()))
-      const out = await PDFDocument.create()
-      for (let i = 1; i <= src.numPages; i++) {
-        setProgress(`עמוד ${i} מתוך ${src.numPages}`)
-        const canvas = await renderPageCanvas(src, i, RENDER_SCALE)
-        const jpeg = canvas.toDataURL('image/jpeg', 0.92)
-        const img = await out.embedJpg(Uint8Array.from(atob(jpeg.split(',')[1]), c => c.charCodeAt(0)))
-        const page = out.addPage([canvas.width / RENDER_SCALE, canvas.height / RENDER_SCALE])
-        page.drawImage(img, { x: 0, y: 0, width: page.getWidth(), height: page.getHeight() })
-        canvas.width = 0
-      }
-      src.destroy()
-      const saved = await out.save()
+      const bytes = new Uint8Array(await file.arrayBuffer())
+      const saved = await unlock(bytes, password).catch(e => {
+        if (e instanceof PasswordError) throw e
+        console.warn('taken as pictures', e)
+        return picturesOf(bytes)
+      })
 
       const baseName = file.name.replace(/\.pdf$/i, '')
       if (then === 'open') {
-        await loadPDF(saved.buffer as ArrayBuffer, { name: `${baseName}-ללא-הגנה.pdf`, made: true })
+        await loadPDF(saved.slice().buffer as ArrayBuffer, { name: `${baseName}-ללא-הגנה.pdf`, made: true })
         setFile(null)
         setPassword('')
         window.location.hash = '#/editor'
@@ -78,12 +77,10 @@ export const UnlockPanel: React.FC = () => {
       setPassword('')
     } catch (e: any) {
       console.error(e)
-      // pdf.js reports a missing password and a wrong one separately
-      if (e?.name === 'PasswordException') {
+      if (e instanceof PasswordError || e?.name === 'PasswordException') {
         // The message belongs next to the field it is about, not floating over
         // the page — the input already says what is wrong and where to fix it
-        const wrong = e?.code === 2 || /incorrect/i.test(String(e?.message))
-        setStatus({ kind: wrong ? 'wrong-password' : 'needs-password' })
+        setStatus({ kind: password ? 'wrong-password' : 'needs-password' })
         document.getElementById('unlock-password')?.focus()
       } else {
         addToast('שגיאה בהסרת ההגנה', 'error')
@@ -93,7 +90,7 @@ export const UnlockPanel: React.FC = () => {
 
   return (
     <div className="panel">
-      <InfoBar text="מסיר סיסמה והגבלות (הדפסה, העתקה) מקובץ שיש לך גישה אליו. הקובץ נבנה מחדש מהעמודים כפי שהם מוצגים — המראה נשמר במדויק, אך הטקסט הופך לחלק מהתמונה ולא יהיה ניתן לחיפוש." />
+      <InfoBar text="מסיר סיסמה והגבלות (הדפסה, העתקה) מקובץ שיש לך גישה אליו. התוכן נשאר כמו שהוא." />
 
       <FilePicker accept=".pdf" label="בחר קובץ מוגן" onPick={fs => { setFile(fs[0] || null); setStatus({ kind: 'idle' }) }} />
       {file && <FileRow name={file.name} size={file.size} onRemove={() => { setFile(null); setPassword(''); setStatus({ kind: 'idle' }) }} />}
@@ -119,10 +116,10 @@ export const UnlockPanel: React.FC = () => {
             </div>
           )}
         </div>
-        <PrimaryButton onClick={() => unlock('download')} busy={busy} disabled={busy || !file}>
+        <PrimaryButton onClick={() => open('download')} busy={busy} disabled={busy || !file}>
           {busy ? progress || 'מסיר הגנה…' : 'הסר הגנה והורד'}
         </PrimaryButton>
-        <GhostButton onClick={() => unlock('open')} disabled={busy || !file}>
+        <GhostButton onClick={() => open('open')} disabled={busy || !file}>
           פתח בעורך
         </GhostButton>
       </ToolSide>

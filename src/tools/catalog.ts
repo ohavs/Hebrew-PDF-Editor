@@ -23,6 +23,7 @@ const TOOLS_BY_ID = {
   'to-excel': ['PDF ל-Excel', 'טבלאות לגיליון', 'excel', 'convert', 'הגיליון מוכן'],
   flipbook: ['פליפבוק ל-PDF', 'מקישור או מתמונות', 'book', 'convert', 'הקובץ מוכן'],
   unlock: ['הסרת הגנה', 'הסרת סיסמה והגבלות', 'unlock', 'document', 'ההגנה הוסרה'],
+  protect: ['הוספת סיסמה', 'הקובץ ייפתח רק איתה', 'lock', 'document', 'הקובץ ננעל'],
   sign: ['חתימה', 'חתימה על מסמך ושליחה', 'sign', 'document', ''],
   compress: ['דחיסה', 'הקטנת הקובץ', 'squeeze', 'document', 'הקובץ נדחס'],
   watermark: ['סימן מים', 'טקסט על כל הדפים', 'drop', 'document', 'סימן המים נוסף'],

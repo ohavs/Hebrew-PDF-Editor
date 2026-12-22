@@ -68,7 +68,9 @@ export const DocBar: React.FC<{ docs: SessionMeta[]; choice: Choice }> = ({ docs
   const one = picked.length === 1
   const merge = async () => {
     try {
-      const files = await Promise.all(picked.map(d => asFile(d.id)))
+      // One after the other: some may ask for their passwords
+      const files: File[] = []
+      for (const d of picked) { const file = await asFile(d.id); if (!file) return; files.push(file) }
       setMergePageOrder([])
       setMergeItems(files.map(fileItem))
       navigate('/tools/merge')

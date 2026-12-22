@@ -4,7 +4,7 @@ import { PDFDocument, rgb } from 'pdf-lib'
 import { usePDFStore, useUIStore, usePick } from '../../../store'
 import { downloadBlob } from '../../../utils/pdfExport'
 import { useEditedBytes } from '../../../hooks/usePageOps'
-import { askFileName } from '../../ui/PromptDialog'
+import { askFileName, openFile } from '../../ui/PromptDialog'
 import { extractLines, diffLines, diffCanvases, type PageDiff } from '../../../utils/compare'
 import {
   EmptyHint, InfoBar, FilePicker, FileRow, PrimaryButton, GhostButton,
@@ -28,7 +28,8 @@ export const ComparePanel: React.FC = () => {
     setBusy(true)
     setDiffs(null)
     try {
-      const bytes = new Uint8Array(await other.arrayBuffer())
+      const bytes = await openFile(other)
+      if (!bytes) return
       const base = import.meta.env.BASE_URL || '/'
       const older = await pdfjsLib.getDocument({
         data: bytes.slice(),

@@ -115,6 +115,11 @@ const ART = {
     <Go to="rotate(24deg) translate(1px, -3px)" at="73px 55px"><path d="M49 57V45a12 12 0 0124 0v12" fill="none" stroke={INK} strokeWidth="5.6" strokeLinecap="round" /></Go>
     <rect x="41" y="53" width="40" height="33" rx="7" fill={GREEN} /><path d="M61 66v8" stroke={INK} strokeWidth="5.6" strokeLinecap="round" />
   </>,
+  protect: <>
+    <Page x={14} y={10} w={54} h={72} r={-4} fill={LEAF}><Text x={45} y={13} w={[33, 25, 34]} c={GREEN} /></Page>
+    <circle cx="42" cy="55" r="15" fill={INK} /><path d="M42 49a4.4 4.4 0 012.6 8l1.6 6h-8.4l1.6-6a4.4 4.4 0 012.6-8z" fill="#fff" />
+    <Go to="translate(-9px, 0px)"><path d="M61 55h20M61 55v7M67 55v5" fill="none" stroke={YELLOW} strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" /><circle cx="83" cy="55" r="7.5" fill="none" stroke={YELLOW} strokeWidth="5" /></Go>
+  </>,
   sign: <>
     <Page x={17} y={12} w={56} h={72} r={-3}>
       <Text x={49} y={12} w={[37, 29, 38, 22]} /><path d="M9 60h38" stroke={RULE} strokeWidth="1.6" />

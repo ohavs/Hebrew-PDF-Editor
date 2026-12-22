@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import { PDFDocument } from 'pdf-lib'
 import { usePDFStore, useAnnotationsStore, useUIStore, usePick } from '../store'
+import { unlock } from '../utils/lock'
 import { usePDF } from './usePDF'
 
 /**
@@ -19,7 +20,7 @@ export function useAuthoringPages() {
     const { pdfBytes, pageOrder, pageCount, fileName } = usePDFStore.getState()
     if (!pdfBytes) return false
     try {
-      const doc = await PDFDocument.load(pdfBytes.slice())
+      const doc = await PDFDocument.load(await unlock(pdfBytes))
       // Display position → index in the file
       const refDocIndex = after === 'end'
         ? (pageOrder[pageCount - 1] ?? pageCount - 1)

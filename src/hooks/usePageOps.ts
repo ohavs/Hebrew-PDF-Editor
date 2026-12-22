@@ -1,11 +1,12 @@
-import { EncryptedPDFError, PDFDocument, degrees } from 'pdf-lib'
+import { PDFDocument, degrees } from 'pdf-lib'
 import { usePDFStore, useAnnotationsStore, useUIStore, usePick } from '../store'
 import { usePDF } from './usePDF'
 import { persistCurrentSession } from '../store/keep'
 import { changed } from '../forms/read'
 import { carryForm } from '../forms/write'
 import { embedAnnotationsIntoPdf, shareOrDownload, downloadBlob } from '../utils/pdfExport'
-import { askFileName } from '../components/ui/PromptDialog'
+import { lock, passwordOf, unlock } from '../utils/lock'
+import { askFileName, openFile } from '../components/ui/PromptDialog'
 import { parseRanges } from '../components/tools/toolsShared'
 
 /**
@@ -14,12 +15,14 @@ import { parseRanges } from '../components/tools/toolsShared'
  * `withDecorations` is set — final outputs (save, split, compress, images)
  * want them; intermediate rebuilds (organize ops, merge-reload) must NOT
  * bake them, or they would duplicate on the next save.
+ * A document that has a password comes out without it: see `closedAgain`.
  */
 export function useEditedBytes() {
   return async (opts?: { withDecorations?: boolean }): Promise<Uint8Array> => {
-    const { pdfBytes, pageInfos, pageOrder, watermark, pageNumbers } = usePDFStore.getState()
+    const { pdfBytes: kept, pageInfos, pageOrder, watermark, pageNumbers } = usePDFStore.getState()
     const { annotations, formFields } = useAnnotationsStore.getState()
-    if (!pdfBytes) throw new Error('no pdf')
+    if (!kept) throw new Error('no pdf')
+    const pdfBytes = await unlock(kept)
     const decorations = opts?.withDecorations ? { watermark, pageNumbers } : undefined
     const hasRotation = pageInfos.some(i => (i?.rotation || 0) % 360 !== 0)
     const isIdentity = pageOrder.every((n, i) => n === i)
@@ -28,6 +31,12 @@ export function useEditedBytes() {
     }
     return embedAnnotationsIntoPdf(pdfBytes, annotations, formFields, pageInfos, pageOrder, decorations)
   }
+}
+
+/** A file made of the open document, closed with the password that opened it. */
+export const closedAgain = (bytes: Uint8Array) => {
+  const password = passwordOf(usePDFStore.getState().pdfBytes)
+  return password ? lock(bytes, password) : Promise.resolve(bytes)
 }
 
 /**
@@ -54,7 +63,7 @@ export function useDownloadDocument() {
     const outName = await askFileName(suggested, '.pdf')
     if (!outName) return false
     try {
-      const bytes = await getEdited({ withDecorations: true })
+      const bytes = await closedAgain(await getEdited({ withDecorations: true }))
       if (mode === 'share') {
         const outcome = await shareOrDownload(bytes, outName)
         savedToFile()
@@ -62,7 +71,7 @@ export function useDownloadDocument() {
       } else {
         await downloadBlob(bytes, outName)
         savedToFile()
-        addToast('הקובץ ירד בהצלחה', 'success')
+        addToast(passwordOf(usePDFStore.getState().pdfBytes) ? 'הקובץ ירד, עם אותה סיסמה' : 'הקובץ ירד בהצלחה', 'success')
       }
       return true
     } catch (e) {
@@ -160,7 +169,9 @@ export function usePageOps() {
   /** Pages of another file, all or some, after the one at `pos`. */
   const addFromFile = async (file: File, pos: number): Promise<boolean> => {
     try {
-      const other = await PDFDocument.load(await file.arrayBuffer()), n = other.getPageCount()
+      const bytes = await openFile(file)
+      if (!bytes) return false
+      const other = await PDFDocument.load(bytes), n = other.getPageCount()
       const asked = n === 1 ? '1' : await promptText({ title: `אילו דפים להוסיף, מתוך ${n}?`, value: `1-${n}`, hint: 'אפשר גם חלק מהם, למשל: 1-3, 8', confirmLabel: 'הוספה' })
       if (asked === null) return false
       const wanted = parseRanges(asked, n)
@@ -177,7 +188,7 @@ export function usePageOps() {
       return true
     } catch (e) {
       console.error(e)
-      addToast(e instanceof EncryptedPDFError ? 'הקובץ מוגן. צריך קודם להסיר את ההגנה בכלי "הסרת הגנה"' : 'לא ניתן להוסיף את הקובץ הזה', 'error')
+      addToast('לא ניתן להוסיף את הקובץ הזה', 'error')
       return false
     }
   }

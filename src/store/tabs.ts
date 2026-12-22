@@ -5,6 +5,7 @@ import { useEdit } from '../edit/state'
 import { useForm } from '../forms/state'
 import { applySizes, belongs, held, letGo, openForDrawing } from '../render/renderer'
 import { useDisplay } from '../read/view'
+import { passwordOf } from '../utils/lock'
 import { freeName, listSessions, sessionBytes, sessionIdForName, getSession, type SessionMeta } from '../utils/sessions'
 import { persistCurrentSession } from './keep'
 
@@ -34,9 +35,6 @@ let next = 1
 
 const phone = () => document.documentElement.classList.contains('phone')
 const HERE = ['pdfDoc', 'pdfBytes', 'fileName', 'pageCount', 'currentPage', 'zoom', 'pageOrder', 'pageInfos', 'pageLabels', 'watermark', 'pageNumbers', 'unsaved', 'formDeclined', 'origin', 'authored'] as const
-
-const passwords = new WeakMap<object, string>()
-export const keepPassword = (pdfDoc: object, password: string) => { passwords.set(pdfDoc, password) }
 
 // The tab follows the document on the screen: its name, whether it is saved, and that it is gone
 usePDFStore.subscribe((s, was) => {
@@ -121,7 +119,7 @@ export function show(key: number): boolean {
   if (tab.parked === 'kept') return false
   const { pdf, notes, form, place: at } = tab.parked
   const tabs = usePDFStore.getState().pdfDoc && get().active !== null ? snapshot() : get().tabs
-  belongs(pdf.pdfDoc, openForDrawing(pdf.pdfBytes!.slice().buffer, passwords.get(pdf.pdfDoc)))
+  belongs(pdf.pdfDoc, openForDrawing(pdf.pdfBytes!.slice().buffer, passwordOf(pdf.pdfBytes) || undefined))
   held.delete(pdf.pdfDoc)
   place = at
   set({ tabs: tabs.map(t => t.key === key ? { ...t, parked: null } : t), active: key })
