@@ -122,6 +122,21 @@ test.describe('editing on the page', () => {
     await expect(objects(page, 'shape')).toHaveCount(2)
   })
 
+  test('the options have a place of their own beside the page', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'a sheet there')
+    await open(page, await makeTextPdf([['One line']]))
+    const still = (await page.locator('#page-0').boundingBox())!
+    await tool(page, 'טקסט', false)
+    const panel = page.getByRole('complementary', { name: 'הגדרות הכלי' }), sheet = page.locator('#page-0')
+    await expect(panel).toBeVisible()
+    const p = (await panel.boundingBox())!, s = (await sheet.boundingBox())!
+    expect(p.x + p.width).toBeLessThan(s.x)
+    // And the page does not jump when they come and go
+    expect(s.x).toBe(still.x)
+    await page.getByLabel('גודל התצוגה').selectOption('fit-width')
+    await expect.poll(async () => { const s = (await sheet.boundingBox())!; return s.x - p.x - p.width }).toBeGreaterThan(0)
+  })
+
   test('marking follows the lines of the text', async ({ page, isMobile }) => {
     await open(page, await makeTextPdf([['First line of the page', 'Second line of the page']]))
     await tool(page, 'הדגשה', isMobile)
@@ -322,16 +337,36 @@ test.describe('editing on the page', () => {
 test.describe('with a finger', () => {
   test.skip(({ isMobile }) => !isMobile, 'touch')
 
-  test('a chosen thing follows the finger, and the page scrolls when nothing is chosen', async ({ page, context }) => {
-    await open(page, await makeTextPdf([['One line'], ['Two'], ['Three']]))
-    await rectangle(page, true, [150, 300], [350, 450])
-    const touch = await context.newCDPSession(page)
-    const swipe = async (from: readonly [number, number], to: readonly [number, number]) => {
+  const finger = async (page: Page) => {
+    const touch = await page.context().newCDPSession(page)
+    return async (from: readonly [number, number], to: readonly [number, number]) => {
       const send = (type: string, p?: readonly [number, number]) => touch.send('Input.dispatchTouchEvent', { type: type as any, touchPoints: p ? [{ x: p[0], y: p[1] }] : [] })
       await send('touchStart', from)
       for (let i = 1; i <= 10; i++) { await send('touchMove', [from[0] + (to[0] - from[0]) * i / 10, from[1] + (to[1] - from[1]) * i / 10]); await page.waitForTimeout(16) }
       await send('touchEnd')
     }
+  }
+
+  test('a text box that was just written follows the finger, and the bars stay when the work is done', async ({ page }) => {
+    await open(page, await makeTextPdf([['One line'], ['Two']]))
+    await tool(page, 'טקסט', true)
+    const swipe = await finger(page), at = await onPage(page), words = objects(page, 'textbox')
+    await page.touchscreen.tap(...at(400, 300))
+    await page.keyboard.type('שלום לכולם')
+    await page.keyboard.press('Escape')
+    const before = (await words.boundingBox())!, middle = [before.x + before.width / 2, before.y + before.height / 2] as const
+    await swipe(middle, [middle[0] - 40, middle[1] + 90])
+    await expect.poll(async () => (await words.boundingBox())!.y - before.y).toBeGreaterThan(60)
+    await expect(page.locator('textarea[data-typing]')).toHaveCount(0)
+    await page.getByRole('button', { name: 'סיום', exact: true }).click()
+    await expect(page.locator('[data-frame]')).toHaveCount(0)
+    await expect(page.locator('.ed.quiet')).toHaveCount(0)
+  })
+
+  test('a chosen thing follows the finger, and the page scrolls when nothing is chosen', async ({ page }) => {
+    await open(page, await makeTextPdf([['One line'], ['Two'], ['Three']]))
+    await rectangle(page, true, [150, 300], [350, 450])
+    const swipe = await finger(page)
     const scrolled = () => page.locator('.pdf-scroll-container').evaluate(el => el.scrollTop)
     const at = await onPage(page), before = (await objects(page, 'shape').boundingBox())!, top = await scrolled()
     await swipe(at(250, 380), at(270, 520))

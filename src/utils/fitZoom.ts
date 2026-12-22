@@ -24,7 +24,8 @@ export function computeFitZoom(kind: 'width' | 'page'): number | null {
   const pageH = rotated ? info.width : info.height
 
   const perSpread = viewMode === 'two-page' ? 2 : 1
-  const availableW = container.clientWidth - 48 - (perSpread - 1) * SPREAD_GAP
+  const { paddingLeft, paddingRight } = getComputedStyle(container.querySelector('.pdf-pages-container')!)
+  const availableW = container.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight) - 48 - (perSpread - 1) * SPREAD_GAP
   const widthZoom = availableW / (pageW * perSpread)
   if (kind === 'width') return clamp(widthZoom)
 

@@ -98,7 +98,10 @@ const PhoneEditor: React.FC<{ title: string; children: React.ReactNode }> = ({ t
   const busy = useUIStore(s => s.activeTool !== 'select' || s.searchOpen)
   const selected = useAnnotationsStore(s => !!s.selectedId)
   const writing = useEdit(s => !!s.typing), field = useForm(s => !!s.field)
-  const hide = quiet && !busy && !field && !selected && !!pdfDoc
+  const working = busy || !!field || selected
+  const hide = quiet && !working && !!pdfDoc
+  // The bars are there when the work is done, however the page moved during it
+  useEffect(() => { if (working) return () => setQuiet(false) }, [working])
 
   useEffect(() => {
     const el = box.current!

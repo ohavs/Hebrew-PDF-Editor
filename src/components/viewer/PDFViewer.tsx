@@ -37,6 +37,9 @@ export const PDFViewer: React.FC<{ emptyState?: React.ReactNode; footer?: React.
     usePick(usePDFStore, 'pdfDoc', 'pageCount', 'currentPage', 'setCurrentPage', 'zoom', 'setZoom', 'viewMode', 'pageOrder', 'isLoading', 'loadingProgress')
   const showDropOverlay = useUIStore(s => s.showDropOverlay)
   const phone = useIsMobile()
+  // The options have room of their own beside the pages, whether or not there are any just now:
+  // pages that step aside whenever something is selected would never hold still
+  const panel = useUIStore(s => s.rightPanelOpen)
   const containerRef = useRef<HTMLDivElement>(null)
   const pagesRef = useRef<HTMLDivElement>(null)
   const [visiblePages, setVisiblePages] = useState<Set<number>>(new Set([0]))
@@ -326,6 +329,7 @@ export const PDFViewer: React.FC<{ emptyState?: React.ReactNode; footer?: React.
       ref={containerRef}
       className="flex-1 relative pdf-scroll-container"
       data-tool={tool}
+      data-panel={panel || undefined}
       style={{
         background: 'var(--canvas)',
         overflow: phone && !sideways ? 'hidden auto' : 'auto',

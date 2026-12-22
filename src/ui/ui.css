@@ -195,6 +195,14 @@ input.t:focus { border-color: var(--fg); }
 .ed-tools hr { width: 1px; height: 34px; border: 0; background: var(--line); margin: 0 6px; flex: none; }
 .ctx { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 16px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: 14.5px; }
 .ctx .ib { width: 40px; height: 40px; }
+.ed-top .ctx > * { flex: none; }
+.ed-top .ctx > .optrow { flex: 0 1 auto; }
+.ed-top .ctx > .m { flex: 0 1000 auto; min-width: 0; }
+.ed-top .ctx > .grow { flex: 1; }
+.ctx .m { white-space: nowrap; }
+/* The app's own words are not text to be marked */
+:is(.ed-top, .left, .nav, .bar, .side, .props, .quick, .formbar, .toast, .ctxmenu, button, label, summary) { user-select: none; -webkit-user-select: none; }
+:is(input, textarea) { user-select: text; -webkit-user-select: text; }
 .ctx select, .ctx .num { height: 38px; min-height: 38px !important; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); font-weight: 600; font-size: 14px !important; }
 .pno { position: absolute; bottom: 20px; left: 50%; translate: -50% 0; padding: 7px 15px; border-radius: 99px; background: #000c; color: #fff; font-size: 14px; font-weight: 600; z-index: 5; pointer-events: none; transition: bottom .5s var(--soft-sp); }
 .vh { position: absolute; top: 0; right: 0; left: 0; z-index: 200; }
@@ -469,6 +477,7 @@ input[type=color].sw::-webkit-color-swatch { border: 0; border-radius: 50%; }
 .stampname { max-width: 130px; font-weight: 800; }
 
 .props { position: absolute; top: 14px; left: 14px; width: 284px; max-height: calc(100% - 28px); overflow-y: auto; scrollbar-width: thin; padding: 16px; border-radius: 22px; background: var(--card); z-index: 30; box-shadow: 0 0 0 1px var(--line), 0 12px 40px #0002; }
+@media (min-width: 1180px) { .desk .pdf-scroll-container[data-panel] .pdf-pages-container { padding-left: 312px; } }
 .props > .ib { position: absolute; top: 10px; left: 10px; z-index: 1; width: 34px; height: 34px; }
 .options-panel { display: grid; gap: 16px; }
 .options-panel h2 { margin: 0; font-size: 18px; font-weight: 800; }

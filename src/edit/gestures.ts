@@ -194,8 +194,17 @@ function existingDown(e: PointerEvent, page: number) {
   })
 }
 
-function textDown(e: PointerEvent, page: number, hit: string | null) {
-  if (hit) return onTap(e, at => type(hit, toPage(page, at)))
+function textDown(e: PointerEvent, page: number, hit: string | null, chosen: boolean) {
+  if (hit) {
+    // Pressed, it is written in; held and moved, it moves. A finger going over
+    // a box that was not chosen scrolls.
+    const write = (at: Spot) => type(hit, toPage(page, at)), mouse = e.pointerType === 'mouse'
+    if (!mouse && !chosen) return onTap(e, write)
+    if (!chosen) doc().select([hit])
+    moveObjects(e, page, mouse ? write : undefined)
+    if (!mouse) onTap(e, write)
+    return
+  }
   const from = toPage(page, e)
   const box = (rect: Rect, more: Partial<TextBoxAnnotation>) => {
     const a = settled({ type: 'textbox', id: '', createdAt: 0, pageIndex: page, content: '', ...ui().styles.textbox, rect, ...more }, sizeOf(page))
@@ -576,7 +585,7 @@ export function pointerDown(e: PointerEvent) {
       // Going out of one box is not yet the start of another
       if (ended && !(id && id !== typing)) { doc().select([]); noted(); return }
       if (!id) doc().select([])
-      return textDown(e, page, id && find(id)?.type === 'textbox' ? id : null)
+      return textDown(e, page, id && find(id)?.type === 'textbox' ? id : null, !!id && doc().selectedIds.includes(id))
     case 'edit-text':
       doc().select([])
       return id && find(id)?.type === 'textbox' ? onTap(e, at => type(id, toPage(page, at))) : existingDown(e, page)
