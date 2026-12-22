@@ -47,7 +47,7 @@ export function useKeyboard() {
       const { pdfDoc, zoom, setZoom, currentPage, setCurrentPage, pageOrder } = usePDFStore.getState()
       const { activeTool, setTool } = useUIStore.getState()
       // What is open above the editor has the keys
-      if (document.querySelector('.scrim, .modal-overlay')) return
+      if (document.querySelector('.no-print:not([inert]) > .scrim, .modal-overlay')) return
       const act = (id: Action) => { e.preventDefault(); ACTIONS[id].run(selectedIds) }
 
       if (e.ctrlKey || e.metaKey) {

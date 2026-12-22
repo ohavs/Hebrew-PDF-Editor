@@ -46,7 +46,7 @@ export const Finder: React.FC = () => {
       if (!(e.ctrlKey || e.metaKey) || e.code !== 'KeyK' || e.shiftKey || e.altKey) return
       e.preventDefault()
       if (useFinder.getState().open) close()
-      else if (!document.querySelector('.scrim, .modal-overlay')) openFinder()
+      else if (!document.querySelector('.no-print:not([inert]) > .scrim, .modal-overlay')) openFinder()
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
