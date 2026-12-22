@@ -8,7 +8,7 @@ import { embedAnnotationsIntoPdf, shareOrDownload } from '../utils/pdfExport'
 import { keepPassword, lock, passwordOf } from '../utils/lock'
 import { askToUnlock } from '../components/ui/PromptDialog'
 import { persistCurrentSession, persisted } from '../store/keep'
-import { useDocuments, isOpen, trashDocument } from '../hooks/useDocuments'
+import { useDocuments, isOpen, renameDocument, trashDocument } from '../hooks/useDocuments'
 import { Icon, type IconName } from '../ui/Icon'
 import { Sheet } from '../ui/Sheet'
 import { fileAway } from './Filing'
@@ -48,7 +48,7 @@ export async function asFile(id: string, closed = false): Promise<File | null> {
 export function useDocActions() {
   const navigate = useNavigate()
   const { openSaved } = useDocuments()
-  const { addToast, confirm } = usePick(useUIStore, 'addToast', 'confirm')
+  const { addToast, confirm, promptText } = usePick(useUIStore, 'addToast', 'confirm', 'promptText')
 
   const open = (d: SessionMeta, e?: React.MouseEvent) => {
     const picture = e?.currentTarget.closest('[data-doc]')?.querySelector<HTMLElement>('.pg')
@@ -66,6 +66,15 @@ export function useDocActions() {
         const how = await shareOrDownload(new Uint8Array(await file.arrayBuffer()), d.name)
         if (how === 'downloaded') addToast('הקובץ ירד', 'success')
       } catch (e) { console.error(e); addToast('שגיאה בשיתוף', 'error') }
+    },
+    rename: async (d: SessionMeta) => {
+      const base = d.name.replace(/\.pdf$/i, ''), to = await promptText({ title: 'שם המסמך', value: base, suffix: '.pdf', confirmLabel: 'שמירה' })
+      if (!to || to === base) return
+      try {
+        const now = await renameDocument(d.name, to)
+        if (!now) addToast('המסמך לא נמצא', 'error')
+        else if (now.replace(/\.pdf$/i, '') !== to.replace(/\.pdf$/i, '')) addToast(`השם תפוס, המסמך נקרא "${now.replace(/\.pdf$/i, '')}"`, 'info')
+      } catch (e) { console.error(e); addToast('השם לא השתנה', 'error') }
     },
     remove: async (docs: SessionMeta[]) => {
       const one = docs.length === 1
@@ -144,6 +153,7 @@ export const DocList: React.FC<{ docs: SessionMeta[]; empty: React.ReactNode }> 
             {item('share', 'שיתוף', () => act.share(shown))}
             {item('print', 'הדפסה', () => act.print(shown))}
             {item('pages', 'ארגון דפים', () => act.use(shown, 'organize'))}
+            {item('pen', 'שינוי שם', () => act.rename(shown))}
             {item('folder', 'תיקייה ותגיות', () => fileAway([shown]))}
             {item('trash', 'מחיקה', () => act.remove([shown]))}
           </div>

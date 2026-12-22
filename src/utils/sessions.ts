@@ -187,6 +187,14 @@ async function move(id: string, change: (s: PdfSession) => PdfSession): Promise<
 export const trashSession = (id: string) =>
   move(id, s => ({ ...s, id: `bin_${Date.now()}_${id}`, trashed: { at: Date.now(), id } }))
 
+/** The same document under another name. Null if it is gone. */
+export function renameSession(id: string, name: string): Promise<PdfSession | null> {
+  const to = sessionIdForName(name)
+  if (to !== id) return move(id, s => ({ ...s, id: to, name }))
+  // Letters the id does not tell apart
+  return getSession(id).then(async s => { if (!s) return null; const next = { ...s, name }; await saveSession(next); return next })
+}
+
 /** Back from the bin. If its name was taken meanwhile, it gets a number. */
 export async function restoreSession(id: string): Promise<PdfSession | null> {
   const taken = new Set((await listSessions()).map(m => m.id))

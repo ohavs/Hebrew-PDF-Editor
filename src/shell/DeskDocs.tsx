@@ -81,13 +81,14 @@ export const DocBar: React.FC<{ docs: SessionMeta[]; choice: Choice }> = ({ docs
       {picked.length > 0 && (
         <m.div className="selbar" role="toolbar" aria-label="פעולות על הנבחרים"
           initial={{ y: 90, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 90, opacity: 0, transition: { duration: 0.18 } }} transition={glide}>
-          <button type="button" className="pill mint" disabled={picked.length < 2} onClick={merge}><Icon name="merge" />מיזוג</button>
+          {!one && <button type="button" className="pill mint" onClick={merge}><Icon name="merge" />מיזוג</button>}
           {one && <button type="button" className="pill" onClick={() => act.share(picked[0])}><Icon name="share" />שיתוף</button>}
           {one && <button type="button" className="pill" onClick={() => act.print(picked[0])}><Icon name="print" />הדפסה</button>}
+          {one && <button type="button" className="pill" onClick={() => act.rename(picked[0]).then(choice.clear)}><Icon name="pen" />שינוי שם</button>}
           <button type="button" className="pill" onClick={() => fileAway(picked)}><Icon name="folder" />תיקייה ותגיות</button>
           <button type="button" className="pill" onClick={async () => { if (await act.remove(picked)) choice.clear() }}><Icon name="trash" />מחיקה</button>
           <span className="grow" />
-          <m.b key={picked.length} initial={{ y: 10, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={touch}>{one ? 'מסמך אחד נבחר' : `${picked.length} מסמכים נבחרו`}</m.b>
+          <m.b key={picked.length} style={{ whiteSpace: 'nowrap' }} initial={{ y: 10, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={touch}>{one ? 'נבחר אחד' : `נבחרו ${picked.length}`}</m.b>
           <IconButton icon="x" label="ביטול הבחירה" onClick={choice.clear} />
         </m.div>
       )}

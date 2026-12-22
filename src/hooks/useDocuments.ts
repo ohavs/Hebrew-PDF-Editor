@@ -2,9 +2,10 @@ import { useMemo } from 'react'
 import { useNavigate, type NavigateFunction } from 'react-router-dom'
 import { usePDFStore, useAnnotationsStore, useUIStore } from '../store'
 import { persistCurrentSession, persisted } from '../store/keep'
-import { useLibrary } from '../store/library'
-import { beside, comeBack, drop, nameFor, openedBefore, originOf, park, show, startAnew, tabOf, useTabs, type Tab } from '../store/tabs'
-import { sessionIdForName, type SessionMeta } from '../utils/sessions'
+import { follow, useLibrary } from '../store/library'
+import { beside, comeBack, drop, nameFor, openedBefore, originOf, park, renameTab, show, startAnew, tabOf, useTabs, type Tab } from '../store/tabs'
+import { freeName, listSessions, renameSession, sessionIdForName, type SessionMeta } from '../utils/sessions'
+import { setBookmarks, useBookmarks } from '../read/places'
 import { loadPDF } from './usePDF'
 import { resumeSession } from './useSessions'
 
@@ -92,6 +93,24 @@ function documents(navigate: NavigateFunction) {
 export function useDocuments() {
   const navigate = useNavigate()
   return useMemo(() => documents(navigate), [navigate])
+}
+
+/** Gives a document another name; one that is taken gets a number. The name it has now, or null if it is gone. */
+export async function renameDocument(from: string, to: string): Promise<string | null> {
+  const id = sessionIdForName(from), onScreen = () => !!usePDFStore.getState().pdfDoc && usePDFStore.getState().fileName === from
+  await (onScreen() ? persistCurrentSession() : persisted())
+  const others = [...(await listSessions()).filter(d => !d.trashed), ...useTabs.getState().tabs].map(d => d.id).filter(x => x !== id)
+  const name = freeName(`${to.trim().replace(/\.pdf$/i, '')}.pdf`, new Set(others)), next = sessionIdForName(name)
+  if (!await renameSession(id, name)) return null
+  if (next !== id) {
+    follow(id, next)
+    const { [id]: marks } = useBookmarks.getState().all
+    if (marks) { setBookmarks(marks, next); setBookmarks([], id) }
+  }
+  if (onScreen()) usePDFStore.setState({ fileName: name })
+  else renameTab(id, name)
+  await useLibrary.getState().refresh()
+  return name
 }
 
 /** To the recycle bin, with everything done to it so far. */

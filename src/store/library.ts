@@ -123,6 +123,19 @@ export function favouriteTools(uses: Uses): ToolId[] {
   return [...ids].sort((a, b) => score(b) - score(a)).slice(0, 3)
 }
 
+/** Everything the device remembers of a document, when its id becomes another. */
+export function follow(from: string, to: string) {
+  const { starred } = useLibrary.getState(), pages = read<Record<string, number>>('lastPages', {})
+  if (starred.includes(from)) {
+    const now = starred.map(x => x === from ? to : x)
+    write('starred', now)
+    useLibrary.setState({ starred: now })
+  }
+  if (from in pages) { const { [from]: page, ...rest } = pages; write('lastPages', { ...rest, [to]: page }) }
+  useFiling.getState().copied(from, to)
+  useFiling.getState().forget([from])
+}
+
 /** Where reading stopped, by document. Survives the document leaving the list. */
 export function lastPage(name: string): number {
   return read<Record<string, number>>('lastPages', {})[sessionIdForName(name)] ?? 0

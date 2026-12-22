@@ -5,7 +5,7 @@ import { useLibrary } from '../../store/library'
 import { useTabs, type Tab } from '../../store/tabs'
 import { goToTab, useDocuments } from '../../hooks/useDocuments'
 import { useCloseTab } from '../../hooks/useLeave'
-import { DocRow, Thumb, pagesText } from '../../shell/Docs'
+import { DocRow, Thumb, pagesText, useDocActions } from '../../shell/Docs'
 import { Icon } from '../../ui/Icon'
 import { IconButton } from '../../ui/controls'
 import { Popover } from '../../ui/Popover'
@@ -15,6 +15,8 @@ const Unsaved = () => <i className="unsaved" role="img" aria-label="יש שינ�
 /** The open documents, as tabs on the PC. */
 export const TabStrip: React.FC<{ create: boolean }> = ({ create }) => {
   const { tabs, active } = useTabs()
+  const documents = useLibrary(s => s.documents)
+  const { rename } = useDocActions()
   const loading = usePDFStore(s => s.isLoading && !s.pdfDoc)
   const close = useCloseTab()
   const navigate = useNavigate()
@@ -31,7 +33,8 @@ export const TabStrip: React.FC<{ create: boolean }> = ({ create }) => {
         }}>
         {tabs.map(t => (
           <div key={t.key} className={`tab ${t.key === active ? '' : 'idle'}`} onAuxClick={e => { if (e.button === 1) close(t) }} onMouseDown={e => { if (e.button === 1) e.preventDefault() }}>
-            <button type="button" role="tab" aria-selected={t.key === active} tabIndex={t.key === active || active === null ? 0 : -1} title={t.name} onClick={() => { if (t.key !== active) goToTab(t) }}>
+            <button type="button" role="tab" aria-selected={t.key === active} tabIndex={t.key === active || active === null ? 0 : -1} title={t.key === active ? `${t.name}\nלחיצה כפולה לשינוי השם` : t.name} onClick={() => { if (t.key !== active) goToTab(t) }}
+              onDoubleClick={() => { const d = documents.find(d => d.id === t.id); if (d && t.key === active) rename(d) }}>
               <span className="el">{t.name}</span>{t.unsaved && <Unsaved />}
             </button>
             <IconButton icon="x" label={t.key === active ? 'סגירת הלשונית' : `סגירת ${t.name}`} size={16} onClick={() => close(t)} />

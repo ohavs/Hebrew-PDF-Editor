@@ -4,6 +4,7 @@ import { usePDF } from './usePDF'
 import { persistCurrentSession } from '../store/keep'
 import { changed } from '../forms/read'
 import { carryForm } from '../forms/write'
+import { carryDetails } from '../utils/details'
 import { embedAnnotationsIntoPdf, shareOrDownload, downloadBlob } from '../utils/pdfExport'
 import { lock, passwordOf, unlock } from '../utils/lock'
 import { askFileName, openFile } from '../components/ui/PromptDialog'
@@ -113,6 +114,7 @@ export function usePageOps() {
     const dest = await PDFDocument.create()
     await fn(src, dest)
     carryForm(src, dest)
+    carryDetails(src, dest)
     await loadPDF((await dest.save()).buffer as ArrayBuffer, { name: fileName })
     if (newLabels) usePDFStore.getState().setPageLabels(newLabels)
   }

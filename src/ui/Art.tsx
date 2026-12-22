@@ -120,6 +120,14 @@ const ART = {
     <circle cx="42" cy="55" r="15" fill={INK} /><path d="M42 49a4.4 4.4 0 012.6 8l1.6 6h-8.4l1.6-6a4.4 4.4 0 012.6-8z" fill="#fff" />
     <Go to="translate(-9px, 0px)"><path d="M61 55h20M61 55v7M67 55v5" fill="none" stroke={YELLOW} strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" /><circle cx="83" cy="55" r="7.5" fill="none" stroke={YELLOW} strokeWidth="5" /></Go>
   </>,
+  details: <>
+    <Page x={13} y={12} w={50} h={68} r={-5}><Text x={42} y={14} w={[30, 22, 31, 0, 26, 30, 17]} /></Page>
+    <Go to="rotate(-14deg)" at="59px 27px">
+      <path d="M59 27c7-1 11 4 10 13" fill="none" stroke={INK} strokeWidth="2.6" strokeLinecap="round" />
+      <path d="M69 35l14 11v32a4 4 0 01-4 4H59a4 4 0 01-4-4V46z" fill={YELLOW} /><circle cx="69" cy="45" r="3.4" fill="#fff" />
+      <path d="M76 58H62M76 65H66M76 72H63" stroke={INK} strokeWidth="2.6" strokeLinecap="round" />
+    </Go>
+  </>,
   sign: <>
     <Page x={17} y={12} w={56} h={72} r={-3}>
       <Text x={49} y={12} w={[37, 29, 38, 22]} /><path d="M9 60h38" stroke={RULE} strokeWidth="1.6" />

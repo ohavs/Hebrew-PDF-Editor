@@ -28,6 +28,7 @@ const TOOLS_BY_ID = {
   compress: ['דחיסה', 'הקטנת הקובץ', 'squeeze', 'document', 'הקובץ נדחס'],
   watermark: ['סימן מים', 'טקסט על כל הדפים', 'drop', 'document', 'סימן המים נוסף'],
   compare: ['השוואת גרסאות', 'מה השתנה בין קבצים', 'cmp', 'document', 'ההשוואה מוכנה'],
+  details: ['שם ופרטים', 'שם, כותרת ומחבר', 'info', 'document', 'הפרטים עודכנו'],
   marks: ['ניקוי סימנים', 'חותמות והערות שבקובץ', 'stamp', 'document', 'הסימנים הוסרו'],
 } as const satisfies Record<string, readonly [string, string, IconName, ToolGroup, string]>
 

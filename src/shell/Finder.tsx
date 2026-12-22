@@ -25,7 +25,7 @@ const ALSO: Partial<Record<ToolId, string>> = {
   organize: 'סדר סיבוב לסובב מחיקת דף למחוק organize rotate', merge: 'איחוד לאחד חיבור לחבר צירוף merge combine', split: 'לפצל חיתוך הפרדה split',
   extract: 'הוצאה לחלץ extract', reverse: 'הפוך reverse', 'page-numbers': 'מספרי עמוד מיספור numbers', 'to-image': 'jpg png תמונות', 'from-image': 'jpg png סריקה צילום',
   'to-word': 'docx וורד', 'from-word': 'docx וורד', 'to-excel': 'xlsx אקסל טבלה', unlock: 'סיסמא סיסמה נעול unlock password', protect: 'סיסמא לנעול נעילה הגנה להגן הצפנה password protect lock', sign: 'לחתום חתימות sign',
-  compress: 'הקטנה להקטין כיווץ לכווץ גודל compress', watermark: 'watermark', compare: 'הבדלים להשוות compare', marks: 'הסרת חותמת',
+  compress: 'הקטנה להקטין כיווץ לכווץ גודל compress', watermark: 'watermark', compare: 'הבדלים להשוות compare', marks: 'הסרת חותמת', details: 'שינוי שם כותרת מחבר מטא נתונים מאפיינים metadata properties rename',
 }
 
 interface Row { key: string; name: string; also?: string; note?: string; picture: React.ReactNode; run: () => void }

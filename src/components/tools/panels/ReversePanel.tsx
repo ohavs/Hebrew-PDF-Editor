@@ -1,4 +1,5 @@
 import { carryForm } from '../../../forms/write'
+import { carryDetails } from '../../../utils/details'
 import React, { useState } from 'react'
 import { PDFDocument } from 'pdf-lib'
 import { usePDFStore, useUIStore, usePick } from '../../../store'
@@ -24,6 +25,7 @@ export const ReversePanel: React.FC = () => {
       const pages = await dest.copyPages(src, order)
       pages.forEach(p => dest.addPage(p))
       carryForm(src, dest)
+      carryDetails(src, dest)
       await loadPDF((await dest.save()).buffer as ArrayBuffer, { name: fileName })
       addToast('סדר הדפים הופך', 'success')
     } catch { addToast('שגיאה בהיפוך סדר', 'error') } finally { setBusy(false) }

@@ -1,3 +1,4 @@
+import { carryDetails } from './details'
 import { useLibrary } from '../store/library'
 import { PDFDocument, StandardFonts, rgb, degrees, type PDFPage } from 'pdf-lib'
 import { bakeObjects } from '../edit/bake'
@@ -220,6 +221,7 @@ export async function embedAnnotationsIntoPdf(
   const copied = await ordered.copyPages(pdfDoc, validOrder)
   copied.forEach(p => ordered.addPage(p))
   carryForm(pdfDoc, ordered)
+  carryDetails(pdfDoc, ordered)
   return ordered.save()
 }
 

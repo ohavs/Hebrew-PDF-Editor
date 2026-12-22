@@ -25,6 +25,7 @@ import { FlipbookPanel } from './panels/FlipbookPanel'
 import { MarksPanel } from './panels/MarksPanel'
 import { UnlockPanel } from './panels/UnlockPanel'
 import { ProtectPanel } from './panels/ProtectPanel'
+import { DetailsPanel } from './panels/DetailsPanel'
 
 // In the editor, signing has a button of its own
 const INSIDE = TOOLS.filter(t => t.id !== 'sign')
@@ -82,7 +83,7 @@ export const PDFToolsContent: React.FC<{ onClose: () => void; initial?: ToolId }
 }
 
 /** The document with everything done to it, saved or shared from right here. */
-export const DownloadFooter: React.FC = () => {
+export const DownloadFooter: React.FC<{ suffix?: string }> = ({ suffix }) => {
   const { pdfDoc } = usePick(usePDFStore, 'pdfDoc')
   const { download, share } = useDownloadDocument()
   const [busy, setBusy] = useState(false)
@@ -94,8 +95,8 @@ export const DownloadFooter: React.FC = () => {
   return (
     <div className="foot row">
       <button type="button" className="ib" style={{ background: 'var(--card)', width: 56, height: 56, borderRadius: 18 }}
-        aria-label="שתף" title="שתף" disabled={busy} onClick={() => run(share)}><Icon name="share" /></button>
-      <span className="grow"><Cta onClick={() => run(download)} disabled={busy}><Icon name="down" />הורד PDF</Cta></span>
+        aria-label="שתף" title="שתף" disabled={busy} onClick={() => run(() => share({ suffix }))}><Icon name="share" /></button>
+      <span className="grow"><Cta onClick={() => run(() => download({ suffix }))} disabled={busy}><Icon name="down" />הורד PDF</Cta></span>
     </div>
   )
 }
@@ -120,6 +121,7 @@ export const ToolPanel: React.FC<{ tool: ToolId }> = ({ tool }) => {
     case 'flipbook': return <FlipbookPanel />
     case 'unlock': return <UnlockPanel />
     case 'protect': return <ProtectPanel />
+    case 'details': return <DetailsPanel />
     case 'marks': return <MarksPanel />
     default: return null // signing happens on the page
   }

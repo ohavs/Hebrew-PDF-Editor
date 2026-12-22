@@ -143,6 +143,15 @@ export function drop(key: number) {
   set(s => ({ tabs: s.tabs.filter(t => t.key !== key), active: s.active === key ? null : s.active }))
 }
 
+/** A parked document that has another name now. */
+export function renameTab(id: string, name: string) {
+  set({ tabs: get().tabs.map(t => {
+    if (t.id !== id) return t
+    if (t.parked && t.parked !== 'kept') t.parked.pdf.fileName = name
+    return { ...t, id: sessionIdForName(name), name }
+  }) })
+}
+
 export const tabOf = (id: string) => get().tabs.find(t => t.id === id)
 /** The one to fall back on when the document on the screen goes: its neighbour. */
 export function beside(key: number | null): Tab | undefined {

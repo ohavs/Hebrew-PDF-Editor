@@ -128,7 +128,15 @@ jobs:
       - run: npm ci
         working-directory: app
       - run: bash scripts/android_project.sh
-      - run: npx tauri android build --apk --target aarch64 --ci
+      # The servers of these libraries turn away whoever asks too often
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('Cargo.lock', 'app/package-lock.json', 'scripts/android_project.sh') }}
+          restore-keys: gradle-
+      - run: npx tauri android build --apk --target aarch64 --ci || { sleep 120; npx tauri android build --apk --target aarch64 --ci; }
         working-directory: app
       - run: python3 scripts/signing_keys.py "$RUNNER_TEMP"
         env: { APP_SIGNING_KEYS: "${{ secrets.APP_SIGNING_KEYS }}" }

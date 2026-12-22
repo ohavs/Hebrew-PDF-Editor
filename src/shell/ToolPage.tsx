@@ -15,7 +15,7 @@ import { DocRow, Thumb, pagesText } from './Docs'
 import { Frame, Loading, pickFile } from './Shell'
 
 /** These change the open document, which is then saved from here. */
-const IN_PLACE: ToolId[] = ['organize', 'reverse', 'watermark', 'page-numbers', 'marks']
+const IN_PLACE: ToolId[] = ['organize', 'reverse', 'watermark', 'page-numbers', 'marks', 'details']
 
 export const ToolPage: React.FC<{ tool: Tool; path: string }> = ({ tool, path }) => {
   const navigate = useNavigate()
@@ -26,8 +26,10 @@ export const ToolPage: React.FC<{ tool: Tool; path: string }> = ({ tool, path })
   const ready = own || !!pdfDoc
 
   useEffect(() => {
-    useLibrary.getState().setTool({ id: tool.id, sheet: true })
-    return () => useLibrary.getState().setTool(null)
+    const mine = { id: tool.id, sheet: true }
+    useLibrary.getState().setTool(mine)
+    // From one tool straight to another: this one leaves after the next has come
+    return () => { if (useLibrary.getState().tool === mine) useLibrary.getState().setTool(null) }
   }, [tool.id])
 
   // Signing happens on the page itself, so the tool is the way there
@@ -45,7 +47,7 @@ export const ToolPage: React.FC<{ tool: Tool; path: string }> = ({ tool, path })
                 {tool.id === 'sign'
                   ? <button type="button" className="cta" onClick={sign}><Icon name="sign" />המשך לחתימה</button>
                   : <ToolPanel tool={tool.id} />}
-                {IN_PLACE.includes(tool.id) && <DownloadFooter />}
+                {IN_PLACE.includes(tool.id) && <DownloadFooter suffix={tool.id === 'details' ? '' : undefined} />}
               </div>
               {!phone && <aside className="side2" ref={setSlot} />}
             </div>

@@ -158,6 +158,8 @@ input.t:focus { border-color: var(--fg); }
 .docs.list .ck { top: 17px; right: 14px; opacity: 1; }
 .selbar { position: absolute; bottom: 22px; right: 28px; left: 28px; display: flex; align-items: center; gap: 10px; padding: 10px 20px 10px 10px; border-radius: 20px; background: var(--fg); color: var(--on); z-index: 4; }
 .selbar .ib:hover { background: #8884 !important; }
+/* A smaller window: the words are enough, and then a second line */
+@media (max-width: 1080px) { .selbar { flex-wrap: wrap; gap: 8px; } .selbar .pill .i { display: none; } }
 .empty { display: grid; justify-items: center; gap: 8px; padding: 40px 16px; text-align: center; color: var(--mute); }
 .empty b { color: var(--fg); }
 
