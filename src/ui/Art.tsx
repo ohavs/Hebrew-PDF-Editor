@@ -160,22 +160,7 @@ const ART = {
     <Go to="translate(3px, 8px) rotate(8deg)"><Page x={29} y={7} w={36} h={46} r={-9}><Text x={30} y={10} w={[23, 17, 22]} /></Page></Go>
     <path d="M20 38h56l-5 43a6 6 0 01-6 5H31a6 6 0 01-6-5z" fill={INK} /><path d="M38 50l2 24M48 50v24M58 50l-2 24" stroke="#fff" strokeOpacity=".45" strokeWidth="3" strokeLinecap="round" />
   </>,
-  phone: <>
-    <Go to="translate(-5px, 2px) rotate(-6deg)"><Page x={7} y={24} w={36} h={48} r={-12} fill={LEAF}><Text x={30} y={10} w={[23, 17, 22]} c={GREEN} /></Page></Go>
-    <Go to="translate(5px, 2px) rotate(6deg)"><Page x={53} y={24} w={36} h={48} r={12}><Text x={30} y={10} w={[23, 17, 22, 15]} /></Page></Go>
-    <rect x="27" y="8" width="42" height="80" rx="8" fill={INK} /><rect x="31" y="14" width="34" height="64" rx="3" fill="#fff" />
-    <Go to="translate(0px, -5px)" late><Page x={35} y={19} w={26} h={25} fill={YELLOW}><Text x={22} y={7} w={[17, 12, 16]} c={INK} /></Page></Go>
-    <Page x={35} y={48} w={26} h={25}><Text x={22} y={7} w={[17, 13, 16]} /></Page>
-  </>,
-  computer: <>
-    <Go to="translate(-4px, -5px) rotate(-6deg)"><Page x={14} y={9} w={32} h={42} r={-10} fill={LEAF}><Text x={27} y={9} w={[20, 15, 19]} c={GREEN} /></Page></Go>
-    <Go to="translate(4px, -5px) rotate(6deg)"><Page x={50} y={9} w={32} h={42} r={10}><Text x={27} y={9} w={[20, 15, 19]} /></Page></Go>
-    <rect x="13" y="26" width="70" height="48" rx="6" fill={INK} /><rect x="18" y="31" width="60" height="38" rx="2" fill="#fff" />
-    <Go to="translate(0px, -3px)" late><Page x={23} y={36} w={22} h={28} fill={YELLOW}><Text x={18} y={7} w={[13, 9, 12]} c={INK} /></Page></Go>
-    <Page x={51} y={36} w={22} h={28}><Text x={18} y={7} w={[13, 10, 12]} /></Page>
-    <path d="M5 77h86l-4 6a5 5 0 01-4 2H13a5 5 0 01-4-2z" fill={GREEN} />
-  </>,
-} satisfies Record<ToolId | 'create' | 'open' | 'star' | 'trash' | 'phone' | 'computer', React.ReactNode>
+} satisfies Record<ToolId | 'create' | 'open' | 'star' | 'trash', React.ReactNode>
 
 export type ArtName = keyof typeof ART
 

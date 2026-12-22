@@ -2,8 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { create } from 'zustand'
 import { useDocuments } from '../hooks/useDocuments'
-import { look, useDevice, whereIs } from '../native/device'
-import { isNative } from '../native/host'
 import { EDIT_TOOLS } from '../components/editor/tools'
 import { search } from '../read/find'
 import { usePDFStore, useUIStore } from '../store'
@@ -14,10 +12,9 @@ import { TOOLS, toolById, type ToolId } from '../tools/catalog'
 import { Art, FolderArt } from '../ui/Art'
 import { Icon, type IconName } from '../ui/Icon'
 import { Sheet } from '../ui/Sheet'
-import { DEVICE, LookThumb, useDeviceActions } from './Device'
 import { Thumb, pagesText, timeAgo } from './Docs'
 import { docsText } from './Filing'
-import { matches, tidy, wordsOf } from '../utils/match'
+import { tidy, wordsOf } from '../utils/match'
 
 export const useFinder = create<{ open: boolean }>()(() => ({ open: false }))
 export const openFinder = () => useFinder.setState({ open: true })
@@ -63,8 +60,7 @@ const Everything: React.FC = () => {
   const navigate = useNavigate(), { pathname } = useLocation()
   const { documents, uses } = useLibrary()
   const { openSaved } = useDocuments()
-  const filing = useFiling(), device = useDevice(s => s.files), { open: openFound } = useDeviceActions()
-  useEffect(() => { look() }, [])
+  const filing = useFiling()
   const inDocument = usePDFStore(s => !!s.pdfDoc) && /^\/(editor|create)$/.test(pathname)
   const [query, setQuery] = useState(''), [at, setAt] = useState(0)
   const list = useRef<HTMLDivElement>(null)
@@ -87,7 +83,6 @@ const Everything: React.FC = () => {
         act('starred', 'מועדפים', 'star', () => navigate('/starred')),
         act('bin', 'סל המחזור', 'trash', () => navigate('/bin'), 'שנמחקו נמחק שחזור'),
       ]),
-      ...(isNative ? [act('device', DEVICE.title, DEVICE.icon, () => navigate('/device'), 'כל הקבצים מכשיר תיקיות הורדות')] : []),
       act('settings', 'הגדרות', 'gear', () => inDocument ? ui.setSettingsOpen(true) : navigate('/settings'), 'החתימות שלי ברירת מחדל'),
       act('dark', ui.darkMode ? 'מצב בהיר' : 'מצב כהה', ui.darkMode ? 'sun' : 'moon', ui.toggleDarkMode, 'לילה צבע'),
     ]
@@ -95,23 +90,19 @@ const Everything: React.FC = () => {
       const inside = documents.filter(d => filing.of[d.id]?.folder === f.id)
       return { key: `folder-${f.id}`, name: f.name, also: 'תיקייה', note: docsText(inside.length), picture: <FolderArt pages={inside.map(d => d.thumbnail)} size={46} />, run: () => navigate(`/folder/${f.id}`) }
     })
-    // One that was opened already is among the documents, with what was done to it
-    const names = new Set(documents.map(d => d.name))
-    const onDevice: Row[] = typed ? device.filter(f => !names.has(f.name) && matches(`${f.name} ${whereIs(f)}`, typed)).slice(0, 40).map(f => ({ key: f.id, name: f.name, note: `${whereIs(f)} · ${timeAgo(f.modified)}`, picture: <span className="th"><LookThumb f={f} /></span>, run: () => openFound(f) })) : []
     const all: Array<[string, Row[]]> = !typed
       ? [['מסמכים אחרונים', docs.slice(0, 4)], ['כלים', favouriteTools(uses).map(tool)]]
       : [
         ['במסמך הזה', matching(onPage, typed).slice(0, 4)],
         ['מסמכים', matching(docs, typed).slice(0, 6)],
         ['תיקיות', matching(folders, typed).slice(0, 3)],
-        [DEVICE.title, matching(onDevice, typed).slice(0, 4)],
         ['כלים', matching(TOOLS.map(t => tool(t.id)), typed).slice(0, 5)],
         ['עוד', matching(actions, typed).slice(0, 4)],
         // Last, so that the name of a tool leads to the tool
         ['בתוך המסמך', inDocument ? [act('inside', `חיפוש ״${typed}״ בטקסט`, 'search', () => { ui.setSearchOpen(true); search(typed) })] : []],
       ]
     return all.filter(([, rows]) => rows.length)
-  }, [documents, uses, typed, inDocument, filing, device]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [documents, uses, typed, inDocument, filing]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const rows = groups.flatMap(([, r]) => r), chosen = Math.min(at, rows.length - 1)
   useEffect(() => { list.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' }) }, [chosen])

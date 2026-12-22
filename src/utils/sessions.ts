@@ -51,7 +51,7 @@ export type SessionMeta = Omit<PdfSession, 'pdfBytes' | 'annotations' | 'formFie
 const META_DB = 'hebrew-pdf-editor-list'
 const META = 'meta'
 
-export function openStore(name: string, version: number, store: string): () => Promise<IDBDatabase> {
+function open(name: string, version: number, store: string): () => Promise<IDBDatabase> {
   let opened: Promise<IDBDatabase> | null = null
   return () => opened ??= new Promise((resolve, reject) => {
     const req = indexedDB.open(name, version)
@@ -65,12 +65,12 @@ export function openStore(name: string, version: number, store: string): () => P
     req.onerror = () => { opened = null; reject(req.error) }
   })
 }
-const documents = openStore(DB_NAME, DB_VERSION, STORE)
-const metas = openStore(META_DB, 1, META)
+const documents = open(DB_NAME, DB_VERSION, STORE)
+const metas = open(META_DB, 1, META)
 const FILES = 'files'
-const files = openStore('hebrew-pdf-editor-files', 1, FILES)
+const files = open('hebrew-pdf-editor-files', 1, FILES)
 
-export async function run<T>(db: () => Promise<IDBDatabase>, store: string, mode: IDBTransactionMode, fn: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+async function run<T>(db: () => Promise<IDBDatabase>, store: string, mode: IDBTransactionMode, fn: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   const transaction = (await db()).transaction(store, mode)
   const req = fn(transaction.objectStore(store))
   return new Promise<T>((resolve, reject) => {

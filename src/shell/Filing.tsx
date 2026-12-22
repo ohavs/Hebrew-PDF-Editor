@@ -12,8 +12,7 @@ import { Sheet } from '../ui/Sheet'
 import { IconButton } from '../ui/controls'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { DocList } from './Docs'
-import { DocBar, DocGrid } from './DeskDocs'
-import { useCards, useChoice } from './Grid'
+import { DocBar, DocGrid, useCards, useChoice } from './DeskDocs'
 import { Frame } from './Shell'
 
 const askName = (title: string, value: string, confirmLabel: string) => useUIStore.getState().promptText({ title, value, confirmLabel })

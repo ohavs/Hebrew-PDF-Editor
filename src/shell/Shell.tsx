@@ -11,12 +11,10 @@ import { Icon, type IconName } from '../ui/Icon'
 import { Art } from '../ui/Art'
 import { Tile } from '../ui/controls'
 import { InstallButton } from '../components/ui/InstallButton'
-import { isNative } from '../native/host'
 import { OWN_FILES, toolById, type ToolId } from '../tools/catalog'
 import { Bin } from './Bin'
 import { HomePage } from './Home'
-import { DEVICE, DevicePage } from './Device'
-import { FILES, FilesPage } from './Files'
+import { FilesPage } from './Files'
 import { FilingSheet, FolderPage } from './Filing'
 import { ToolsPage } from './Tools'
 import { ToolPage } from './ToolPage'
@@ -68,7 +66,7 @@ export const Shell: React.FC<{ location: Location }> = ({ location }) => {
         {!phone && <Top path={path} />}
         <div style={phone ? { position: 'absolute', inset: 0 } : { position: 'relative', flex: 1, minHeight: 0 }}>
           <AnimatePresence initial={false}>
-            <m.div key={phone && FILES.includes(path) ? '/files' : path} className="view" exit={{ opacity: 0, transition: { duration: 0.11 } }}>
+            <m.div key={path} className="view" exit={{ opacity: 0, transition: { duration: 0.11 } }}>
               <Page path={path} phone={phone} />
             </m.div>
           </AnimatePresence>
@@ -85,7 +83,7 @@ export const Shell: React.FC<{ location: Location }> = ({ location }) => {
 
 const Nav: React.FC<{ path: string }> = ({ path }) => {
   const navigate = useNavigate()
-  const at = path === '/' ? '/' : FILES.includes(path) || path.startsWith('/folder/') ? '/files' : path.startsWith('/settings') ? '/settings' : '/tools'
+  const at = path === '/' ? '/' : ['/files', '/starred', '/bin'].includes(path) || path.startsWith('/folder/') ? '/files' : path.startsWith('/settings') ? '/settings' : '/tools'
   const items: Array<[string, string, IconName]> = [['/', 'בית', 'home'], ['/files', 'קבצים', 'open'], ['/tools', 'כלים', 'tools'], ['/settings', 'הגדרות', 'gear']]
   return (
     <nav className="nav" aria-label="ניווט">
@@ -100,7 +98,7 @@ const Nav: React.FC<{ path: string }> = ({ path }) => {
 
 /** The most used first: a lower window shows fewer, and the rest are in "all the tools". */
 const MAIN: ToolId[] = ['merge', 'organize', 'sign', 'split', 'compress', 'unlock', 'to-word', 'from-image', 'watermark', 'page-numbers', 'to-image', 'compare']
-const roomFor = () => Math.max(3, Math.min(MAIN.length, Math.floor((window.innerHeight - (isNative ? 547 : 500)) / 47)))
+const roomFor = () => Math.max(3, Math.min(MAIN.length, Math.floor((window.innerHeight - 500) / 47)))
 function useRoom() {
   const [n, setN] = useState(roomFor)
   useEffect(() => { const on = () => setN(roomFor()); window.addEventListener('resize', on); return () => window.removeEventListener('resize', on) }, [])
@@ -123,7 +121,6 @@ const Side: React.FC<{ path: string }> = ({ path }) => {
       <Logo />
       {item('/', 'המסמכים שלי', 'home')}
       {item('/starred', 'מועדפים', 'star')}
-      {isNative && item('/device', DEVICE.title, DEVICE.icon)}
       <small>כלים</small>
       {main.map(id => { const t = toolById(id)!; return item(`/tools/${id}`, t.label, t.icon) })}
       {item('/tools', 'כל הכלים', 'tools')}
@@ -144,7 +141,7 @@ const Top: React.FC<{ path: string }> = ({ path }) => {
       <label className="srch">
         <Icon name="search" />
         <input value={query} placeholder="חיפוש במסמכים ובכלים" aria-label="חיפוש במסמכים ובכלים"
-          onChange={e => { setQuery(e.target.value); if (!/^\/($|starred$|device$|folder\/)/.test(path)) navigate('/') }} />
+          onChange={e => { setQuery(e.target.value); if (!/^\/($|starred$|folder\/)/.test(path)) navigate('/') }} />
         {query && <button type="button" aria-label="ניקוי החיפוש" onClick={() => setQuery('')}><Icon name="x" size={18} /></button>}
       </label>
       <span className="grow" />
@@ -184,9 +181,8 @@ const Page: React.FC<{ path: string; phone: boolean }> = ({ path, phone }) => {
   if (tool) return <ToolPage tool={tool} path={path} />
   if (path.startsWith('/tools') || path.startsWith('/convert')) return <ToolsPage path={path} />
   if (path === '/settings') return <SettingsPage path={path} />
-  if (phone && FILES.includes(path)) return <FilesPage path={path} />
+  if (phone && ['/files', '/starred', '/bin'].includes(path)) return <FilesPage path={path} />
   if (path.startsWith('/folder/')) return <FolderPage path={path} />
-  if (path === '/device' && isNative) return <DevicePage path={path} />
   if (path === '/bin') return <Frame path={path}><h1 style={{ marginBottom: 16 }}>סל המחזור</h1><Bin /></Frame>
   return <HomePage path={path} starred={path === '/starred'} />
 }

@@ -77,7 +77,6 @@ saved=$(adb shell content query --uri content://media/external/downloads --proje
 echo "$saved"
 id=$(grep -oE '_id=[0-9]+' <<<"$saved" | head -1 | cut -d= -f2)
 [ -n "$id" ] || fail "nothing was saved to Downloads"
-name=$(sed -nE 's/.*_display_name=(.*)$/\1/p' <<<"$saved" | head -1 | tr -d '\r' | sed 's/[][().*+?^$|]/\\&/g')
 echo "saved to Downloads"
 
 tap 'עוד'
@@ -125,22 +124,6 @@ done
 why_it_ended
 shot 5-opened
 echo "opened a file from outside"
-
-tap 'עוד'
-tap 'דף הבית'
-tap 'קבצים'
-tap 'בטלפון'
-tap 'לאישור הגישה'
-tap 'Allow access to manage all files'
-shot 5a-access
-adb shell input keyevent BACK
-# Its own name first: the button beside it says "more about" the same name
-see "(text|content-desc)=\"$name[^\"]*\""
-sleep 3
-shot 5c-device
-tap "$name[^\"]*"
-see '1 מתוך 1'
-echo "found the file on the phone, once allowed, and opened it"
 
 tap 'עוד'
 tap 'דף הבית'

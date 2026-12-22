@@ -2,33 +2,25 @@ import React, { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { filedAs, useFiling } from '../store/filing'
 import { useLibrary } from '../store/library'
-import { isNative } from '../native/host'
 import { matches } from '../utils/match'
 import { Icon } from '../ui/Icon'
 import { Seg } from '../ui/controls'
 import { Bin } from './Bin'
-import { DEVICE, DeviceFiles, useKept } from './Device'
 import { DocList } from './Docs'
 import { Folders, Marks, useTags } from './Filing'
 import { Frame, pickFile } from './Shell'
 
-/** The addresses that are one screen on the phone, with a switch between them. */
-export const FILES = ['/files', '/starred', '/device', '/bin']
-
-const STARS = '\u2605'
-
-/** The phone's files: the documents of the app, everything on the phone, and the recycle bin. */
+/** The phone's document list. */
 export const FilesPage: React.FC<{ path: string }> = ({ path }) => {
   const navigate = useNavigate()
   const { documents, starred } = useLibrary()
   const filing = useFiling()
-  const show = path === '/starred' || (path === '/device' && !isNative) ? '/files' : path
-  const { kept } = useKept()
-  const [q, setQ] = useState(kept.q ?? '')
-  const [stars, setStars] = useState(path === '/starred')
+  const [show, setShow] = useState<'all' | 'starred' | 'bin'>(path === '/starred' ? 'starred' : path === '/bin' ? 'bin' : 'all')
+  const only = show === 'starred'
+  const [q, setQ] = useState('')
   const { tag, setTag, options, tagged } = useTags(documents)
 
-  const docs = q.trim() ? documents.filter(d => matches(`${d.name} ${filedAs(d.id, filing)}`, q)) : stars ? documents.filter(d => starred.includes(d.id)) : tagged
+  const docs = (q.trim() || only ? documents : tagged).filter(d => (!only || starred.includes(d.id)) && matches(`${d.name} ${filedAs(d.id, filing)}`, q))
   return (
     <Frame path={path}>
       <h1>הקבצים שלי</h1>
@@ -41,19 +33,15 @@ export const FilesPage: React.FC<{ path: string }> = ({ path }) => {
         <button type="button" className="pill dark-pill grow" onClick={pickFile}><Icon name="open" />פתיחת קובץ</button>
       </div>
       <div style={{ marginBottom: 14 }}>
-        <Seg value={show} onChange={to => navigate(to, { replace: true })} options={[
-          { value: '/files', label: 'באפליקציה' }, ...(isNative ? [{ value: '/device', label: DEVICE.short }] : []), { value: '/bin', label: 'סל המחזור' }]} />
+        <Seg<'all' | 'starred' | 'bin'> value={show} options={[{ value: 'all', label: 'הכול' }, { value: 'starred', label: 'מועדפים' }, { value: 'bin', label: 'סל המחזור' }]} onChange={setShow} />
       </div>
-      {show === '/bin' ? <Bin /> : show === '/device' ? <DeviceFiles q={q} /> : (
+      {show === 'bin' ? <Bin /> : (
         <div className="stack" style={{ gap: 16 }}>
-          {(documents.length > 0 || filing.folders.length > 0) && <Folders query={q} />}
-          {!q && documents.length > 0 && (
-            <Marks label="מה להציג" value={stars ? STARS : tag} options={[{ value: STARS, label: 'מועדפים' }, ...options]}
-              onChange={v => { setStars(v === STARS); setTag(v === STARS ? null : v) }} />
-          )}
+          {!only && (documents.length > 0 || filing.folders.length > 0) && <Folders query={q} />}
+          {!only && !q && options.length > 0 && <Marks label="תגיות" value={tag} options={options} onChange={setTag} />}
           <DocList docs={docs} empty={
             q ? <b>אין קובץ בשם הזה</b>
-              : stars ? <><b>עוד אין מועדפים</b><span>הכוכב שליד שם הקובץ מוסיף אותו לכאן.</span></>
+              : only ? <><b>עוד אין מועדפים</b><span>הכוכב שליד שם הקובץ מוסיף אותו לכאן.</span></>
                 : <><b>עוד אין כאן קבצים</b><span>כל קובץ שנפתח יופיע כאן.</span></>} />
         </div>
       )}

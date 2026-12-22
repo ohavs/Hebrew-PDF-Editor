@@ -8,11 +8,9 @@ import { TOOLS, toolById, type ToolId } from '../tools/catalog'
 import { Icon } from '../ui/Icon'
 import { Art } from '../ui/Art'
 import { isNative } from '../native/host'
-import { DeviceHits, DEVICE } from './Device'
-import { DocBar, DocGrid } from './DeskDocs'
+import { DocBar, DocGrid, useCards, useChoice } from './DeskDocs'
 import { DocList } from './Docs'
 import { Folders, Marks, useTags } from './Filing'
-import { useCards, useChoice } from './Grid'
 import { Shelf, ToolRow } from './Shelf'
 import { Frame, pickFile } from './Shell'
 
@@ -33,11 +31,6 @@ const PhoneHome: React.FC<{ path: string }> = ({ path }) => {
       <button type="button" className="drop" style={{ marginTop: 16, '--i': 1 } as React.CSSProperties} onClick={pickFile}>
         <Art name="open" /><b>פתיחת PDF</b><span className="m">לקריאה, לעריכה או לחתימה</span>
       </button>
-      {isNative && (
-        <button type="button" className="tool-go line" style={{ '--i': 1, marginTop: 8 } as React.CSSProperties} onClick={() => navigate('/device')}>
-          <Art name={DEVICE.icon} size={58} /><span className="grow"><b>{DEVICE.title}</b><span className="m">כל קובצי ה-PDF ברשימה אחת</span></span><Icon name="next" size={20} />
-        </button>
-      )}
       <div style={{ '--i': 2, marginTop: 14 } as React.CSSProperties}>
         <Shelf title="הכלים שלך" tone="mint" tools={mine.map(id => toolById(id)!)} play>
           <button type="button" className="shelf-all" onClick={() => navigate('/tools')}>כל הכלים<Icon name="next" size={20} /></button>
@@ -84,7 +77,6 @@ const DeskHome: React.FC<{ path: string; starred: boolean }> = ({ path, starred 
             <span>{q ? '' : starred ? 'הכוכב שליד שם המסמך מוסיף אותו לכאן.' : 'גוררים לכאן קובץ, או לוחצים על פתיחת קובץ.'}</span>
           </>
         )} />
-        {isNative && q && !starred && <DeviceHits q={q} cards={cards} />}
         <About />
       </Frame>
       <DocBar docs={docs} choice={choice} />

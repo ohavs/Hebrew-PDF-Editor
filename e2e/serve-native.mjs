@@ -47,12 +47,6 @@ function nativeSide() {
     catch_back({ on }) { window.__catchesBack = on },
     set_system_bars() {},
     take_opened_file: () => { const f = window.__opened; window.__opened = null; return f ?? null },
-    list_device_files({ found }) {
-      if (window.__device === null) return false
-      window.__TAURI_INTERNALS__.runCallback(found.id, { index: 0, message: window.__device ?? [] })
-      return true
-    },
-    allow_device_files() { window.__device = window.__allowed },
     check_update: () => window.__update ?? null,
     install_update({ progress }) { window.__TAURI_INTERNALS__.runCallback(progress.id, { index: 0, message: 0.4 }) },
     'plugin:event|listen'({ event, handler }) { heard[event] = handler; return handler },

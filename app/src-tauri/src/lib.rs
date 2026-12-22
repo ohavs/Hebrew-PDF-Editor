@@ -3,7 +3,6 @@
 //! and updates.
 
 mod default_app;
-mod device;
 mod files;
 mod print;
 mod updates;
@@ -70,8 +69,6 @@ pub fn run() {
             files::set_system_bars,
             files::haptic,
             files::catch_back,
-            device::list_device_files,
-            device::allow_device_files,
             print::list_printers,
             print::print_images,
             default_app::is_default_app,
