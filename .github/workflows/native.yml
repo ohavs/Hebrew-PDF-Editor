@@ -137,3 +137,30 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: android-screenshot, path: "android-*.*" }
+
+  # A new version number in tauri.conf.json becomes a public release, once.
+  # Asset names never change, so /releases/latest/download/<name> always works.
+  release:
+    needs: [engine, windows, android, android-launch]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: android-apk, path: out }
+      - uses: actions/download-artifact@v4
+        with: { name: windows-installer, path: out }
+      - name: Publish if this version is new
+        run: |
+          version=$(jq -r .version app/src-tauri/tauri.conf.json)
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "v$version is already published"
+            exit 0
+          fi
+          mv out/hebrew-pdf.apk out/hebrew-pdf-android.apk
+          mv out/*.exe out/hebrew-pdf-windows.exe
+          gh release create "v$version" out/hebrew-pdf-android.apk out/hebrew-pdf-windows.exe \
+            --target "$GITHUB_SHA" --title "גרסה $version" --notes "גרסת ניסיון ל-Windows ולאנדרואיד."

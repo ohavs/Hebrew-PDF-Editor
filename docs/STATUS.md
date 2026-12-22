@@ -18,7 +18,10 @@ What exists: one Rust engine used by a Windows app and an Android app. Open (inc
 | Installed and launched in CI, Windows | runs |
 | Installed and used in CI, Android emulator | page drawn; scrolling 500 pages at 60 fps, 1 late frame of 359; 4.1 s to start (emulated ARM, so check on a phone) |
 
-Builds to install: [workflow run 50980084839](https://github.com/ohavs/Hebrew-PDF-Editor/actions/runs/50980084839), artifacts `windows-installer` and `android-apk`. Artifacts expire; run the workflow again for new ones.
+Builds to install, always the newest release:
+[Android](https://github.com/ohavs/Hebrew-PDF-Editor/releases/latest/download/hebrew-pdf-android.apk),
+[Windows](https://github.com/ohavs/Hebrew-PDF-Editor/releases/latest/download/hebrew-pdf-windows.exe).
+Raising `version` in `app/src-tauri/tauri.conf.json` (keep the root `Cargo.toml` and `app/package.json` in step) and pushing publishes a new public release.
 
 ### The gate: needs the user's own Windows PC and Android phone
 
@@ -38,7 +41,15 @@ Pass: under a second to start on the PC, smooth scrolling, no noticeable ink lag
 - Text in a font lacking a character is reported, not replaced from another font.
 - The installer is not code-signed, so Windows SmartScreen warns. The APK is signed with a test key.
 
-## Next: phase 1, the core
+## Next: phase 0.5, in-app updates (asked for by the user, both platforms)
+
+See PLAN.md. Must be in the next release, so that every later one arrives inside the app.
+
+- **First, permanent signing keys.** v0.1.0's APK is signed with a key that lives only in the Actions cache and will be evicted. Generate an Android keystore and a Tauri updater key, and have the user save them as Actions secrets (the cloud session cannot write secrets). Never commit them.
+- The first APK with the permanent key cannot install over v0.1.0: tell the user to uninstall once.
+- Windows: `tauri-plugin-updater`, with `latest.json` attached to the release. Android: that plugin does not cover it, so download, verify and hand the APK to the system installer (`REQUEST_INSTALL_PACKAGES`, `FileProvider`).
+
+## Then: phase 1, the core
 
 1. `crates/engine`: a document model of its own: an unchanged base file plus a log of operations, each object with a stable id. Undo, redo and later sync all come from that log. Phase 0 edits PDFium's document directly, which has to change.
 2. Edits kept as standard PDF annotations where possible, so they stay editable in other apps.
