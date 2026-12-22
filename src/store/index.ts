@@ -168,9 +168,9 @@ export const useUIStore = create<UIState>()((set, get) => ({
 
   setTool: (tool) => {
     if (tool === 'text') ensureAnnotationFonts()
-    if (tool === 'redact' && !localStorage.getItem('redactWarned')) {
-      localStorage.setItem('redactWarned', '1')
-      setTimeout(() => useUIStore.getState().addToast('שים לב: הכיסוי מסתיר ויזואלית בלבד — הטקסט המקורי נשאר בקובץ', 'warning'), 300)
+    if (tool === 'redact' && get().styles.redact.erase && !localStorage.getItem('eraseTold')) {
+      localStorage.setItem('eraseTold', '1')
+      setTimeout(() => useUIStore.getState().addToast('דף שיש בו כיסוי נשמר כתמונה, כדי שמה שמתחת לא יישאר בקובץ. אפשר לשנות את זה בהגדרות הכיסוי.', 'info'), 300)
     }
     // From here on the options are the tool's, not those of what was selected
     if (tool !== 'select') useAnnotationsStore.getState().select([])

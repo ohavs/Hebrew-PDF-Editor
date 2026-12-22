@@ -87,6 +87,7 @@ const Group: React.FC<{ title?: string; children: React.ReactNode }> = ({ title,
 /** Everything that can be set, in the panel on a PC and in the sheet on a phone. */
 export const OptionsPanel: React.FC = () => {
   const t = useTarget(), { kind, value: v, set, objects } = t
+  const erase = useUIStore(s => s.styles.redact.erase)
   const [mark, setMark] = useMarkKind(t)
   if (!kind) return null
   const one = objects.length > 0
@@ -151,7 +152,8 @@ export const OptionsPanel: React.FC = () => {
 
       {kind === 'redact' && <Group>
         <Swatches label="צבע הכיסוי" colors={[['#000000', 'שחור'], ['#ffffff', 'לבן']]} value={v.fillColor} onChange={fillColor => set({ fillColor })} />
-        <p className="m">הכיסוי מסתיר למראה בלבד. הטקסט שמתחתיו נשאר בקובץ.</p>
+        <Seg value={erase} onChange={erase => useUIStore.getState().setStyle('redact', { erase })} options={[{ value: true, label: 'מחיקה מהקובץ' }, { value: false, label: 'הסתרה בלבד' }]} />
+        <p className="m">{erase ? 'מה שמתחת לכיסויים לא יהיה בקובץ שנשמר. בשביל זה דף עם כיסוי נשמר כתמונה, ולא יהיה אפשר לסמן בו טקסט.' : 'הכיסויים מסתירים למראה בלבד. מה שמתחתיהם נשאר בקובץ, ומי שמחפש ימצא אותו.'}</p>
       </Group>}
 
       {kind === 'stamp' && <StampOptions t={t}>{turn}{one && opacity(0.1, v.opacity ?? STAMP_OPACITY)}</StampOptions>}

@@ -9,7 +9,7 @@ export const EDIT_TOOLS: Record<string, { label: string; icon: IconName; hint: s
   signature: { label: 'חתימה', icon: 'sign', hint: 'לוחצים היכן שהחתימה תהיה' },
   highlight: { label: 'הדגשה', icon: 'mark', hint: 'גוררים על הטקסט, או לוחצים על מילה' },
   draw: { label: 'ציור', icon: 'pen', hint: 'מציירים על הדף' },
-  redact: { label: 'כיסוי', icon: 'redact', hint: 'גוררים מלבן על מה שרוצים להסתיר. הטקסט שמתחת נשאר בקובץ' },
+  redact: { label: 'כיסוי', icon: 'redact', hint: 'גוררים מלבן על מה שרוצים להסתיר' },
   eraser: { label: 'מחק', icon: 'eraser', hint: 'עוברים על ציורים וסימונים כדי למחוק אותם' },
   image: { label: 'תמונה', icon: 'image', hint: '' },
   comment: { label: 'הערה', icon: 'note', hint: 'לוחצים על הדף היכן שההערה תופיע' },

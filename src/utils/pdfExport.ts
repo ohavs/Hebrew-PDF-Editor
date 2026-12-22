@@ -1,4 +1,5 @@
 import { withPages } from './copyPages'
+import { eraseUnder } from './eraseUnder'
 import { useLibrary } from '../store/library'
 import { PDFDocument, StandardFonts, rgb, degrees, type PDFPage } from 'pdf-lib'
 import { bakeObjects } from '../edit/bake'
@@ -124,6 +125,12 @@ export async function embedAnnotationsIntoPdf(
     const own = annotations.filter(a => a.pageIndex === idx)
     if (own.length) failed += await bakeObjects(pdfDoc, page, pageMapper(totalRotation(idx), shown(page)), own)
   }
+  // One choice for all covers, the one that is on the screen now
+  const covers = new Map<number, Rect[]>(), { erase } = useUIStore.getState().styles.redact
+  if (erase) for (const a of annotations) if (a.type === 'shape' && a.redact && pages[a.pageIndex] && (!pageOrder.length || pageOrder.includes(a.pageIndex))) {
+    const { point } = pageMapper(totalRotation(a.pageIndex), shown(pages[a.pageIndex])), p = point(a.rect), q = point({ x: a.rect.x + a.rect.width, y: a.rect.y + a.rect.height })
+    covers.set(a.pageIndex, [...covers.get(a.pageIndex) ?? [], { x: Math.min(p.x, q.x), y: Math.min(p.y, q.y), width: Math.abs(p.x - q.x), height: Math.abs(p.y - q.y) }])
+  }
   if (failed) useUIStore.getState().addToast(failed === 1 ? 'משהו אחד שהוספת לא נכנס לקובץ' : `${failed} דברים שהוספת לא נכנסו לקובץ`, 'error')
 
   if (formFields.length) {
@@ -211,6 +218,9 @@ export async function embedAnnotationsIntoPdf(
     const delta = pageInfos[idx]?.rotation || 0
     if (delta) page.setRotation(degrees(totalRotation(idx)))
   })
+
+  // Last, with everything on the page. If it fails there is no file, rather than one that still says what was covered
+  if (covers.size) await eraseUnder(pdfDoc, covers, shown)
 
   // Apply display order — rebuild if the order isn't the identity
   const isIdentity = pageOrder.length === 0 || pageOrder.every((n, i) => n === i)

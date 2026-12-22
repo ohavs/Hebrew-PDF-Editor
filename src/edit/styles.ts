@@ -10,7 +10,8 @@ export interface Styles {
   draw: { color: string; strokeWidth: number; opacity: number }
   eraser: { size: number; whole: boolean }
   shape: Pick<ShapeAnnotation, 'shape' | 'strokeColor' | 'fillColor' | 'strokeWidth' | 'opacity'>
-  redact: { fillColor: string }
+  /** `erase`: what is under any cover leaves the saved file, see utils/eraseUnder.ts */
+  redact: { fillColor: string; erase: boolean }
   stamp: Pick<StampAnnotation, 'text' | 'color' | 'isHebrew'>
 }
 
@@ -26,7 +27,7 @@ export const STYLES: Styles = {
   draw: { color: '#1d4ed8', strokeWidth: 2.5, opacity: 1 },
   eraser: { size: 18, whole: false },
   shape: { shape: 'rect', strokeColor: '#d92020', fillColor: 'transparent', strokeWidth: 2, opacity: 1 },
-  redact: { fillColor: '#000000' },
+  redact: { fillColor: '#000000', erase: true },
   stamp: { text: 'אושר', color: '#c81e1e', isHebrew: true },
 }
 

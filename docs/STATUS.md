@@ -37,7 +37,7 @@ How to release: see CLAUDE.md.
 
 ## Known gaps
 
-- The limits of the old internals still apply (table in PLAN.md section 1): added text is saved as a picture, covering is not redaction (the tool says so).
+- The limits of the old internals still apply (table in PLAN.md section 1): added text is saved as a picture. "Edit text" covers the old line and writes over it, so the old line is still in the file.
 - Flipbook from a URL is still subject to the other site's cross-origin rule, as on the website. The native side could fetch it instead.
 - Saving goes to Downloads, or on Windows over the file that was opened (from 0.6.0).
 - The Windows installer is not code-signed, so SmartScreen warns on the first install.
@@ -139,6 +139,12 @@ The user approved the design on 2026-12-22: https://claude.ai/artifact/RS8phpGVo
 - An input that opens documents is opened with `pickFor(input)`, not `input.click()`.
 - `scripts/windows_smoke.mjs` does it for real, for a file that was opened and one that is dragged in. A headless browser refuses the permission, so `save-over.spec.ts` uses a handle of the browser's own disk.
 
+### Covering (`src/utils/eraseUnder.ts`, from 0.6.0)
+
+- What is under a cover leaves the file: the page becomes a picture of itself at 200 dots to an inch, and with it go notes (their windows and answers too), fields and links under the cover, and the description of the text for reading aloud. The rest of the notes and fields of the page stay. `e2e/erase.spec.ts` looks for each of them in everything the file holds.
+- It is one choice for all covers, in the options of the tool, on unless turned off, and read when the file is written. It is not kept on each cover on purpose: the panel would then say one thing while an older cover did another.
+- If the picture cannot be made, nothing is saved.
+
 ### The brief
 
 - One design line for both apps, in the existing colours (white, `#e5e7eb`, black, mint `#d1ffca`, yellow for marks). Heebo. Line icons, no emoji.
@@ -159,7 +165,7 @@ Each version is complete and keeps all 17 tools. Every "engine" item needs phase
 | **0.3.1** | The user's comments on 0.3.0: new editing engine, heavy files, forms in place, opening straight into the document; most of the reader; several open documents; Ctrl+K; and the fix for unsaved work that was replaced |
 | 0.4.0, reader | Done, out with 0.3.1: select and copy, search with a result list, contents, bookmarks, links, reading modes (night, warm, page by page, two pages, continuous), text only, zoom to the width of the words, several open documents, one search for everything (Ctrl+K). Built since, not released: folders and tags, and from 0.5.0 and 0.6.0: a password tool, removing protection with the text kept, pages from another file in the organizer, another tool on a finished file |
 | 0.5.0, tools | Built, not released: crop and resize pages; sharing into a tool; one action on many files; rename and document details. (Merging chosen pages was there already) |
-| 0.6.0, engine | Built, not released: compress without turning pages into pictures; links; save over the original, with the version before it in the bin. Left: edit existing text in the file itself; true redaction |
+| 0.6.0, engine | Built, not released: compress without turning pages into pictures; links; save over the original, with the version before it in the bin; covering that removes what is under it, by saving the page as a picture. Left: edit existing text in the file itself; removing covered text while the rest of the page stays text |
 | 0.7.0, camera | Scan with straightening and cropping; OCR in Hebrew and English on the device |
 | 0.8.0 | Android widget; stylus with palm rejection; signing with a certificate. Dropping the widget, the certificate, and scanning with the camera (0.7.0) was suggested to the user on 2026-12-22 and is not decided: ask before starting any of them, and before OCR |
 
