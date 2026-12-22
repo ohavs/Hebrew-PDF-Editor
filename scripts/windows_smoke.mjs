@@ -104,6 +104,14 @@ try {
   // Over the file itself: the one that was double clicked, and one that is dragged in
   const saveOver = async file => {
     const was = readFileSync(file)
+    // Without a change the same bytes are written, and nothing would tell
+    await page.getByRole('toolbar', { name: 'כלים' }).getByRole('button', { name: 'כיסוי', exact: true }).click()
+    const { x, y } = await page.locator('#page-0').boundingBox()
+    await page.mouse.move(x + 60, y + 60)
+    await page.mouse.down()
+    await page.mouse.move(x + 200, y + 120, { steps: 5 })
+    await page.mouse.up()
+    await page.locator('[data-object]').waitFor()
     await page.getByRole('button', { name: 'שמירה', exact: true }).click()
     await page.getByRole('button', { name: 'שמירה על המקור' }).click()
     await page.getByText(`השינויים נשמרו ב"${basename(file)}"`).waitFor()
