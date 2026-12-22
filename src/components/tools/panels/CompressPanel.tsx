@@ -34,7 +34,7 @@ export const CompressPanel: React.FC = () => {
       }
       edited.destroy()
       const saved = await out.save()
-      downloadBlob(saved, outName)
+      await downloadBlob(saved, outName)
       addToast(`הקובץ נדחס (${(saved.length / 1024 / 1024).toFixed(1)}MB)`, 'success')
     } catch (e) { console.error(e); addToast('שגיאה בקימפרוס', 'error') } finally { setBusy(false) }
   }

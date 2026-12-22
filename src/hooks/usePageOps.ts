@@ -54,7 +54,7 @@ export function useDownloadDocument() {
         const outcome = await shareOrDownload(bytes, outName)
         addToast(outcome === 'shared' ? 'הקובץ מוכן לשיתוף' : 'הקובץ ירד בהצלחה', 'success')
       } else {
-        downloadBlob(bytes, outName)
+        await downloadBlob(bytes, outName)
         addToast('הקובץ ירד בהצלחה', 'success')
       }
       return true

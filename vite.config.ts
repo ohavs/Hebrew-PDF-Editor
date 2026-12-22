@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
@@ -31,13 +31,43 @@ const base = process.env.GITHUB_PAGES === 'true'
   ? '/Hebrew-PDF-Editor/'
   : '/'
 
-export default defineConfig({
+/** `--mode native` builds the same source for the Windows and Android apps. */
+function nativeApp(): Plugin {
+  return {
+    name: 'native-app',
+    enforce: 'pre',
+    config: () => ({
+      build: { outDir: 'app/dist', target: ['chrome111', 'safari16.4'] },
+      resolve: {
+        alias: [
+          // Phones may carry an older web view than any current browser
+          { find: /^pdfjs-dist$/, replacement: 'pdfjs-dist/legacy/build/pdf.mjs' },
+        ],
+      },
+    }),
+    transform(code, id) {
+      if (id.includes('/src/hooks/usePDF')) {
+        return code.replace('pdfjs-dist/build/pdf.worker.mjs', 'pdfjs-dist/legacy/build/pdf.worker.mjs')
+      }
+      if (id.includes('@fontsource') && id.endsWith('.css')) {
+        return code.replace(/, url\([^)]*\.woff\) format\('woff'\)/g, '')
+      }
+    },
+    // Fonts come from src/native/fonts.ts
+    transformIndexHtml: html => html.replace(/\s*<link [^>]*https:\/\/fonts\.[^>]*>/g, ''),
+  }
+}
+
+const version = JSON.parse(fs.readFileSync('app/src-tauri/tauri.conf.json', 'utf8')).version
+
+export default defineConfig(({ mode }) => ({
   base,
+  define: { __APP_VERSION__: JSON.stringify(version) },
   plugins: [
     copyPdfjsAssets(),
     react(),
     tailwindcss(),
-    VitePWA({
+    mode === 'native' ? nativeApp() : VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg'],
       manifest: {
@@ -113,4 +143,4 @@ export default defineConfig({
       }
     }
   }
-})
+}))

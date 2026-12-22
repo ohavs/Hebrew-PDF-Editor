@@ -1,18 +1,21 @@
 #!/usr/bin/env bash
-# Install the APK on the running emulator and use it, reading the screen as text.
+# Install the APK on the running emulator and use it as a person would, reading
+# the screen as text. Usage: android_smoke.sh <folder with the APK and latest.json>
 set -uo pipefail
 app=io.github.ohavs.hebrewpdf
+out=$1
 
 screen() {
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-  adb shell cat /sdcard/ui.xml | tr '>' '>\n' | sed 's/></>\n</g' > android-ui.xml
+  adb shell cat /sdcard/ui.xml | sed 's/></>\n</g' > android-ui.xml
 }
+shot() { adb exec-out screencap -p > "android-$1.png"; }
 fail() {
   echo "FAILED: $1"
-  adb exec-out screencap -p > android-fail.png
+  shot fail
   adb logcat -d > android-log.txt
-  grep -E "FATAL|AndroidRuntime|RustStdoutStderr|panicked|pdfium|chromium" android-log.txt | tail -40
-  grep -oE '(text|content-desc)="[^"]+"' android-ui.xml | sort -u | head -40
+  grep -E "FATAL|AndroidRuntime|RustStdoutStderr|panicked|chromium|Tauri" android-log.txt | tail -40
+  grep -oE '(text|content-desc)="[^"]+"' android-ui.xml | sort -u | head -60
   exit 1
 }
 # Wait until something on screen matches $1.
@@ -24,35 +27,79 @@ see() {
   done
   fail "never saw: $1"
 }
+# Tap the last thing carrying this text: a dialog comes after what it covers.
 tap() {
-  see "text=\"$1\""
-  read -r l t r b < <(grep -E "text=\"$1\"" android-ui.xml | grep -oE 'bounds="[^"]*"' | head -1 | grep -oE '[0-9]+' | tr '\n' ' ')
+  see "(text|content-desc)=\"$1\""
+  read -r l t r b < <(grep -E "(text|content-desc)=\"$1\"" android-ui.xml | grep -oE 'bounds="[^"]*"' | tail -1 | grep -oE '[0-9]+' | tr '\n' ' ')
   adb shell input tap $(((l + r) / 2)) $(((t + b) / 2))
+  sleep 1
 }
+updated() { adb shell dumpsys package "$app" | grep -m1 lastUpdateTime; }
 
-adb install "$1" || exit 1
+python3 -m http.server 8123 --bind 127.0.0.1 --directory "$out" >/dev/null 2>&1 &
+trap 'kill %1' EXIT
+adb reverse tcp:8123 tcp:8123
+adb shell setprop debug.hebrewpdf.updates http://127.0.0.1:8123/latest.json
+adb install "$out/hebrew-pdf-android.apk" || exit 1
+adb shell dumpsys package com.google.android.webview | grep -m1 versionName
 adb logcat -c
+
 adb shell monkey -p "$app" -c android.intent.category.LAUNCHER 1 >/dev/null
-see 'text="מסמך חדש"' 40
-adb exec-out screencap -p > android-1.png
-echo "started"
+see 'צור PDF חדש' 40
+see 'עדכון לגרסה 99.0.0'
+shot 1-home
+echo "home page, and it knows about an update"
 
-tap "מסמך חדש"
-see '"עמוד 1"' # the page image's description, present only once it has loaded
-adb exec-out screencap -p > android-2.png
-echo "page rendered"
+tap '[^"]*צור PDF חדש'
+tap '[^"]*צור מסמך[^"]*'
+see 'עמ׳ 1/'
+shot 2-editor
+tap 'הורד'
+see 'שם הקובץ להורדה'
+tap 'הורד'
+sleep 4
+saved=$(adb shell content query --uri content://media/external/downloads --projection _id:_size:_display_name)
+echo "$saved"
+id=$(grep -oE '_id=[0-9]+' <<<"$saved" | head -1 | cut -d= -f2)
+[ -n "$id" ] || fail "nothing was saved to Downloads"
+echo "saved to Downloads"
 
-tap "בדיקת מהירות"
-# Read these from a screenshot: the emulator's text view of the screen sometimes
-# keeps showing the page from before the dialog opened.
-for i in $(seq 20); do
-  sleep 3
-  adb exec-out screencap -p > android-3.png
-  convert android-3.png -resize 300% big.png
-  tesseract big.png - -l heb+eng --psm 6 2>/dev/null > results.txt
-  grep -q "תוצאות" results.txt && break
-  [ "$i" = 20 ] && fail "the speed check never showed its results"
+tap 'שתף'
+see 'שם הקובץ להורדה'
+tap 'הורד'
+see 'package="(com.android.intentresolver|android)"'
+shot 3-share
+adb shell input keyevent BACK
+echo "share screen"
+
+tap 'הדפס'
+see 'package="com.android.printspooler"' 30
+sleep 4
+shot 4-print
+adb shell input keyevent BACK
+see 'עמ׳ 1/'
+echo "print screen"
+
+adb shell am force-stop "$app"
+adb shell am start -a android.intent.action.VIEW -t application/pdf \
+  -d "content://media/external/downloads/$id" -n "$app/.MainActivity"
+see 'עמ׳ 1/' 40
+shot 5-opened
+echo "opened a file from outside"
+
+tap 'דף הבית'
+adb shell appops set "$app" REQUEST_INSTALL_PACKAGES allow
+before=$(updated)
+tap 'עדכון לגרסה 99.0.0'
+shot 6-update
+tap 'עדכן עכשיו'
+see 'package="com.(google.)?android.packageinstaller"' 40
+shot 7-install
+tap '(Update|UPDATE)'
+for _ in $(seq 30); do
+  sleep 2
+  [ "$(updated)" != "$before" ] && break
 done
-grep -v '^\s*$' results.txt
-adb shell pidof "$app" >/dev/null || fail "the app is not running"
+[ "$(updated)" != "$before" ] || fail "the update was not installed"
+echo "updated itself"
 echo "OK"

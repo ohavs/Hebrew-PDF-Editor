@@ -253,7 +253,7 @@ export const MergePanel: React.FC = () => {
     if (!outName) return
     setBusy(true)
     try {
-      downloadBlob(await buildMerged(), outName)
+      await downloadBlob(await buildMerged(), outName)
       addToast('הקובץ הממוזג ירד בהצלחה', 'success')
     } catch (e) { console.error(e); addToast('שגיאה במיזוג', 'error') } finally { setBusy(false) }
   }

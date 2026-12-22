@@ -1,0 +1,99 @@
+/**
+ * Install the Windows app, use it through the web view's debugging port, and
+ * let it update itself from a local copy of the release.
+ * Usage: windows_smoke.mjs <folder with the installer and latest.json>
+ */
+import { execFileSync, spawn } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { homedir, tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { chromium } from 'playwright'
+import { PDFDocument, StandardFonts } from 'pdf-lib'
+
+const out = resolve(process.argv[2])
+const app = join(process.env.LOCALAPPDATA, 'Hebrew PDF Editor', 'hebrew-pdf.exe')
+const downloads = join(homedir(), 'Downloads')
+const sleep = ms => new Promise(r => setTimeout(r, ms))
+async function until(what, check, seconds = 60) {
+  for (let i = 0; i < seconds * 2; i++) {
+    const value = await check()
+    if (value) return value
+    await sleep(500)
+  }
+  throw new Error(`never happened: ${what}`)
+}
+const running = () => {
+  const list = execFileSync('tasklist', ['/FI', 'IMAGENAME eq hebrew-pdf.exe', '/FO', 'CSV', '/NH']).toString()
+  return [...list.matchAll(/"hebrew-pdf\.exe","(\d+)"/g)].map(m => m[1])
+}
+const screenshot = name => execFileSync('powershell', ['-Command', `
+  Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+  $size = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+  $shot = New-Object System.Drawing.Bitmap $size.Width, $size.Height
+  [System.Drawing.Graphics]::FromImage($shot).CopyFromScreen(0, 0, 0, 0, $shot.Size)
+  $shot.Save("$PWD\\${name}.png")`])
+
+createServer((req, res) => {
+  const file = join(out, req.url.slice(1))
+  if (!existsSync(file)) { res.writeHead(404).end(); return }
+  res.writeHead(200, { 'content-length': statSync(file).size }).end(readFileSync(file))
+}).listen(8123, '127.0.0.1')
+
+execFileSync(join(out, 'hebrew-pdf-windows.exe'), ['/S'])
+const doc = await PDFDocument.create()
+doc.addPage([595, 842]).drawText('PAGE 1', { x: 180, y: 420, size: 56, font: await doc.embedFont(StandardFonts.Helvetica) })
+const sample = join(mkdtempSync(join(tmpdir(), 'pdf-')), 'חוזה.pdf')
+writeFileSync(sample, await doc.save())
+
+// As a double click on a PDF does it
+spawn(app, [sample], {
+  detached: true,
+  stdio: 'ignore',
+  env: {
+    ...process.env,
+    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=9222',
+    HEBREW_PDF_UPDATES: 'http://127.0.0.1:8123/latest.json',
+  },
+}).unref()
+
+const browser = await until('the web view', () => chromium.connectOverCDP('http://127.0.0.1:9222').catch(() => null))
+const page = await until('the page', () => browser.contexts()[0]?.pages()[0])
+page.setDefaultTimeout(30_000)
+page.on('console', m => { if (m.type() === 'error') console.log('console:', m.text()) })
+try {
+  await page.getByText('נטען: חוזה.pdf').waitFor()
+  await page.locator('canvas').first().waitFor()
+  await sleep(1500)
+  screenshot('windows-1-editor')
+  console.log('opened the file it was launched with')
+
+  const before = new Set(readdirSync(downloads))
+  await page.locator('[title="יצוא כ..."]').click()
+  await page.getByRole('button', { name: 'הורד', exact: true }).click()
+  const saved = await until('the saved file', () =>
+    readdirSync(downloads).find(f => !before.has(f) && statSync(join(downloads, f)).size > 0))
+  await sleep(500)
+  if ((await PDFDocument.load(readFileSync(join(downloads, saved)))).getPageCount() !== 1) throw new Error('bad file')
+  console.log(`saved ${saved}`)
+
+  await page.locator('[title="דף ראשי"]').click()
+  const update = page.getByRole('button', { name: 'עדכון לגרסה 99.0.0' })
+  await update.waitFor()
+  await sleep(1000)
+  screenshot('windows-2-home')
+  const [old] = running()
+  await update.click()
+  await page.getByRole('button', { name: 'עדכן עכשיו' }).click()
+  await until('the app coming back after the update', () => running().some(pid => pid !== old), 120)
+  await sleep(8000)
+  if (running().includes(old)) throw new Error('the old process is still running')
+  if (!running().length) throw new Error('the updated app did not stay open')
+  screenshot('windows-3-updated')
+  console.log('updated itself and reopened')
+} catch (e) {
+  screenshot('windows-fail')
+  console.error(e)
+  process.exit(1)
+}
+process.exit(0)

@@ -6,6 +6,7 @@ import { listSessions, deleteSession, type SessionMeta } from '../utils/sessions
 import { ToastContainer } from '../components/ui/Toast'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { InstallButton } from '../components/ui/InstallButton'
+import { isNative } from '../native/host'
 import { TOOL_GROUPS } from './QuickTools'
 
 // ─── Design tokens — theme-aware via CSS variables ───────────────────────────
@@ -242,7 +243,7 @@ export const HomePage: React.FC = () => {
           marginTop: 48, textAlign: 'center',
           fontSize: 12, color: C.steel, fontFamily: 'var(--font-mono)', letterSpacing: '-0.02em',
         }}>
-          חינמי · ללא הרשמה · פועל מקומית בדפדפן
+          חינמי · ללא הרשמה · {isNative ? `פועל מקומית במכשיר · גרסה ${__APP_VERSION__}` : 'פועל מקומית בדפדפן'}
         </div>
       </div>
 

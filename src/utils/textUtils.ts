@@ -1,4 +1,5 @@
 // Hebrew text detection and utilities
+import { isNative } from '../native/host'
 
 const HEBREW_RANGE = /[\u0590-\u05FF\uFB1D-\uFB4F]/
 const ARABIC_RANGE = /[\u0600-\u06FF]/
@@ -43,7 +44,7 @@ export const FONT_SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 28, 32, 36,
 // blocking every visitor's first paint with 9 font families.
 let annotationFontsLoaded = false
 export function ensureAnnotationFonts() {
-  if (annotationFontsLoaded) return
+  if (isNative || annotationFontsLoaded) return // the app carries its fonts
   annotationFontsLoaded = true
   const link = document.createElement('link')
   link.rel = 'stylesheet'

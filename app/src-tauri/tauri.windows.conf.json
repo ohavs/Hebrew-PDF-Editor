@@ -1,8 +1,0 @@
-{
-  "bundle": {
-    "resources": {
-      "../../vendor/pdfium/windows-x64/pdfium.dll": "pdfium.dll",
-      "../../vendor/pdfium/windows-x64/licenses/": "licenses/"
-    }
-  }
-}

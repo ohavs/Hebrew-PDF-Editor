@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom'
 import { usePDFStore, useAnnotationsStore, useUIStore } from '../../store'
 import { embedAnnotationsIntoPdf, shareOrDownload, downloadBlob } from '../../utils/pdfExport'
 import { usePWAInstall } from '../../hooks/usePWAInstall'
+import { printDocument } from '../../utils/print'
+import { isNative } from '../../native/host'
 import { askFileName } from '../ui/PromptDialog'
 
 const EASE = 'cubic-bezier(0.23,1,0.32,1)'
@@ -24,7 +26,7 @@ export const MobileHeader: React.FC = () => {
   const [showInstall, setShowInstall] = useState(false)
 
   const dismissed = localStorage.getItem('pwaInstallDismissed') === '1'
-  const showInstallBtn = !dismissed && !isInStandalone()
+  const showInstallBtn = !isNative && !dismissed && !isInStandalone()
 
   /**
    * Download and share are separate actions with separate icons: the one
@@ -45,7 +47,7 @@ export const MobileHeader: React.FC = () => {
         const outcome = await shareOrDownload(result, outName)
         addToast(outcome === 'shared' ? 'הקובץ מוכן לשיתוף' : 'הורד בהצלחה', 'success')
       } else {
-        downloadBlob(result, outName)
+        await downloadBlob(result, outName)
         addToast('הורד בהצלחה', 'success')
       }
     } catch (e) {
@@ -167,6 +169,15 @@ export const MobileHeader: React.FC = () => {
             </svg>
           )}
         </HeaderBtn>
+
+        {/* Print — in the app only, in the place of the install button */}
+        {isNative && pdfDoc && (
+          <HeaderBtn ariaLabel="הדפס" onClick={printDocument}>
+            <svg width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+            </svg>
+          </HeaderBtn>
+        )}
 
         {/* Install / Add to Home Screen */}
         {showInstallBtn && (

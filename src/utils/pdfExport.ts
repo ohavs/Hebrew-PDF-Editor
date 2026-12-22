@@ -2,6 +2,7 @@ import { PDFDocument, StandardFonts, rgb, degrees, PDFName, PDFDict } from 'pdf-
 import type { Annotation, FormField, ImageAnnotation, PageInfo, Rect, Point } from '../store/types'
 import type { PageNumberSettings } from '../store'
 import { stampConfig, stampText, stampApplies, stampPosition, needsHebrewFont } from './pageStamp'
+import { isAndroid, isNative, saveToDownloads, shareFile } from '../native/host'
 import { rasterizeTextBox, rasterizeStamp, rasterizeStickyCard, rasterizePlainText, rasterizeStampText } from './textRaster'
 
 export interface ExportDecorations {
@@ -476,12 +477,17 @@ export async function embedAnnotationsIntoPdf(
   return ordered.save()
 }
 
-export function downloadBlob(bytes: Uint8Array, filename: string) {
+export async function downloadBlob(bytes: Uint8Array, filename: string) {
   const blob = new Blob([bytes.buffer as ArrayBuffer], { type: 'application/pdf' })
-  triggerDownload(blob, filename)
+  await triggerDownload(blob, filename)
 }
 
-export function triggerDownload(blob: Blob, filename: string) {
+/** Settles once the file is saved in the app; in a browser, once it is handed over. */
+export async function triggerDownload(blob: Blob, filename: string) {
+  if (isNative) {
+    await saveToDownloads(blob, filename)
+    return
+  }
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
@@ -493,6 +499,10 @@ export function triggerDownload(blob: Blob, filename: string) {
 /** Share via the native share sheet when available; falls back to download. */
 export async function shareOrDownload(bytes: Uint8Array, filename: string): Promise<'shared' | 'downloaded'> {
   const blob = new Blob([bytes.buffer as ArrayBuffer], { type: 'application/pdf' })
+  if (isAndroid) {
+    await shareFile(blob, filename)
+    return 'shared'
+  }
   const file = new File([blob], filename, { type: 'application/pdf' })
   if (navigator.canShare?.({ files: [file] })) {
     try {
@@ -502,6 +512,6 @@ export async function shareOrDownload(bytes: Uint8Array, filename: string): Prom
       if (e?.name === 'AbortError') return 'shared' // user cancelled the sheet
     }
   }
-  triggerDownload(blob, filename)
+  await triggerDownload(blob, filename)
   return 'downloaded'
 }

@@ -1,18 +1,24 @@
 import { defineConfig, devices } from '@playwright/test'
 
+// NATIVE=1 runs the same suite on the bundle inside the Windows and Android apps
+const native = !!process.env.NATIVE
+const url = `http://127.0.0.1:${native ? 4174 : 4173}`
+
 /**
  * E2E suite runs against the production build — the same bundle that ships,
  * so build-only problems (stale chunks, missing polyfills) are caught too.
  */
 export default defineConfig({
   testDir: './e2e',
+  outputDir: native ? 'test-results/native' : 'test-results/site',
+  testIgnore: native ? [] : ['**/native.spec.ts'],
   timeout: 90_000,
   expect: { timeout: 15_000 },
   fullyParallel: false, // the tests share one dev server and one browser profile
   workers: 1,
   reporter: process.env.CI ? [['github'], ['list']] : [['list']],
   use: {
-    baseURL: 'http://127.0.0.1:4173',
+    baseURL: url,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     launchOptions: {
@@ -45,8 +51,8 @@ export default defineConfig({
     // Bind IPv4 explicitly: on runners where `localhost` resolves to ::1
     // first, the default binding is IPv6-only and the 127.0.0.1 health check
     // never succeeds — the server "starts" but Playwright times out.
-    command: 'npx vite preview --port 4173 --strictPort --host 127.0.0.1',
-    url: 'http://127.0.0.1:4173/',
+    command: native ? 'node e2e/serve-native.mjs' : 'npx vite preview --port 4173 --strictPort --host 127.0.0.1',
+    url: `${url}/`,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
     stdout: 'pipe',

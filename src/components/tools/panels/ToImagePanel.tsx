@@ -33,7 +33,7 @@ export const ToImagePanel: React.FC = () => {
       for (const num of pages) {
         const canvas = await renderPageCanvas(edited, num, 2)
         const blob = await new Promise<Blob | null>(r => canvas.toBlob(r, `image/${format}`, 0.92))
-        if (blob) triggerDownload(blob, `${base}-עמוד-${num}.${format === 'jpeg' ? 'jpg' : 'png'}`)
+        if (blob) await triggerDownload(blob, `${base}-עמוד-${num}.${format === 'jpeg' ? 'jpg' : 'png'}`)
         await new Promise(r => setTimeout(r, 250))
       }
       edited.destroy()

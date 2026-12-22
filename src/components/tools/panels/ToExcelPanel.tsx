@@ -29,7 +29,7 @@ export const ToExcelPanel: React.FC = () => {
         return
       }
       const xlsx = buildXlsx(sheets)
-      triggerDownload(
+      await triggerDownload(
         new Blob([xlsx.buffer as ArrayBuffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
         outName
       )

@@ -71,7 +71,7 @@ export async function persistCurrentSession(thumbnail?: string): Promise<void> {
   } catch (e: any) {
     if (e?.name === 'StorageFullError') {
       useUIStore.getState().addToast(
-        'אחסון הדפדפן מלא — השמירה האוטומטית מושבתת. הורד את הקובץ כדי לא לאבד את העבודה.',
+        'האחסון מלא — השמירה האוטומטית מושבתת. הורד את הקובץ כדי לא לאבד את העבודה.',
         'error')
     }
   }

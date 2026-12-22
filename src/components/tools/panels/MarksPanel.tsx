@@ -61,7 +61,7 @@ export const MarksPanel: React.FC = () => {
       }
       const outName = await askFileName(fileName || 'document.pdf', '.pdf')
       if (!outName) return
-      downloadBlob(out, outName)
+      await downloadBlob(out, outName)
       addToast(`הוסרו ${selected.length} סימנים`, 'success')
     } catch (e) {
       console.error(e)

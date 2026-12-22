@@ -1,5 +1,7 @@
 import React, { useState } from 'react'
 import { usePWAInstall } from '../../hooks/usePWAInstall'
+import { isNative } from '../../native/host'
+import { UpdateButton } from '../../native/UpdateButton'
 
 const EASE = 'cubic-bezier(0.23,1,0.32,1)'
 
@@ -12,9 +14,12 @@ const isInStandalone = () =>
 /**
  * "Install app" entry point for the homepage: triggers the native prompt
  * where supported (Chrome/Edge/Android), or shows add-to-home-screen
- * instructions on iOS. Hidden once the app runs installed.
+ * instructions on iOS. Hidden once the app runs installed. The native app
+ * shows its update button in the same place.
  */
-export const InstallButton: React.FC = () => {
+export const InstallButton: React.FC = () => isNative ? <UpdateButton /> : <InstallPrompt />
+
+const InstallPrompt: React.FC = () => {
   const { canInstall, install } = usePWAInstall()
   const [showSheet, setShowSheet] = useState(false)
 

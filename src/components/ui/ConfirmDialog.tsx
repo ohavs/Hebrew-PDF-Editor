@@ -66,7 +66,7 @@ export const ConfirmDialog: React.FC = () => {
         </h3>
 
         {message && (
-          <p style={{
+          <p style={{ whiteSpace: 'pre-line',
             fontSize: 14, color: 'var(--color-text-muted)', margin: '0 0 22px',
             lineHeight: 1.5,
           }}>

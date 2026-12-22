@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useAnnotationsStore, usePDFStore, useUIStore } from '../store'
 import { embedAnnotationsIntoPdf, downloadBlob } from '../utils/pdfExport'
+import { printDocument } from '../utils/print'
 import { askFileName } from '../components/ui/PromptDialog'
 
 async function saveDocument() {
@@ -11,7 +12,7 @@ async function saveDocument() {
   if (!outName) return
   try {
     const result = await embedAnnotationsIntoPdf(pdfBytes, annotations, formFields, pageInfos, pageOrder, { watermark, pageNumbers })
-    downloadBlob(result, outName)
+    await downloadBlob(result, outName)
     useUIStore.getState().addToast('הקובץ נשמר', 'success')
   } catch (e) {
     console.error(e)
@@ -84,7 +85,7 @@ export function useKeyboard() {
           }
           case 'p':
             e.preventDefault()
-            window.print()
+            printDocument()
             break
         }
         return

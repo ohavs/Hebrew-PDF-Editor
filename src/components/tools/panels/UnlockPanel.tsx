@@ -72,7 +72,7 @@ export const UnlockPanel: React.FC = () => {
       }
       const outName = await askFileName(`${baseName}-ללא-הגנה.pdf`, '.pdf')
       if (!outName) return
-      downloadBlob(saved, outName)
+      await downloadBlob(saved, outName)
       addToast('הקובץ נשמר ללא הגנה', 'success')
       setFile(null)
       setPassword('')

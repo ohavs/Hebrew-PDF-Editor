@@ -27,7 +27,7 @@ export const FromImagePanel: React.FC = () => {
       }
       const saved = await doc.save()
       if (mode === 'append') { await loadPDF(saved.buffer as ArrayBuffer, { name: usePDFStore.getState().fileName }); addToast('התמונות נוספו למסמך', 'success') }
-      else { downloadBlob(saved, 'תמונות.pdf'); addToast('נוצר PDF מהתמונות', 'success') }
+      else { await downloadBlob(saved, 'תמונות.pdf'); addToast('נוצר PDF מהתמונות', 'success') }
       setFiles([])
     } catch { addToast('שגיאה ביצירת PDF', 'error') } finally { setBusy(false) }
   }

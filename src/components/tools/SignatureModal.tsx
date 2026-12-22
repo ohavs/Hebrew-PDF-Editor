@@ -1,4 +1,5 @@
 import React, { useRef, useState, useEffect } from 'react'
+import { isNative } from '../../native/host'
 import { useEscapeKey } from '../../hooks/useEscapeKey'
 import { useAnnotationsStore, usePDFStore, useUIStore } from '../../store'
 import type { SignatureAnnotation } from '../../store/types'
@@ -43,6 +44,7 @@ export const SignatureModal: React.FC<Props> = ({ onClose }) => {
   }, [mode])
 
   useEffect(() => {
+    if (isNative) return // the app carries its fonts
     const link = document.createElement('link')
     link.href = 'https://fonts.googleapis.com/css2?family=Caveat:wght@600&family=Dancing+Script:wght@600&family=Pacifico&family=Satisfy&family=Great+Vibes&display=swap'
     link.rel = 'stylesheet'

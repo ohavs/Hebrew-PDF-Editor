@@ -3,6 +3,7 @@ import { PDFDocument } from 'pdf-lib'
 import { useUIStore } from '../../../store'
 import { usePDF } from '../../../hooks/usePDF'
 import { downloadBlob } from '../../../utils/pdfExport'
+import { isNative } from '../../../native/host'
 import { askFileName } from '../../ui/PromptDialog'
 import {
   parseFlipbookUrl, fetchFlipbookPages, BlockedByBrowser, NoPagesFound, type FlipbookPage,
@@ -121,7 +122,7 @@ export const FlipbookPanel: React.FC = () => {
       }
       const outName = await askFileName('פליפבוק.pdf', '.pdf')
       if (!outName) return
-      downloadBlob(bytes, outName)
+      await downloadBlob(bytes, outName)
       addToast(`נוצר PDF מ-${sources.length} עמודים`, 'success')
       setFiles([])
       setFetched([])
@@ -162,8 +163,8 @@ export const FlipbookPanel: React.FC = () => {
           fontSize: 12, lineHeight: 1.6, padding: '10px 12px', borderRadius: 10,
           background: 'var(--color-mint)', color: 'var(--color-ink-black)',
         }}>
-          <div style={{ fontWeight: 700, marginBottom: 4 }}>הדפדפן נחסם על ידי אתר הפליפבוק</div>
-          האתר לא מתיר לדף אחר למשוך ממנו קבצים. זו מדיניות של הדפדפן, לא תקלה כאן,
+          <div style={{ fontWeight: 700, marginBottom: 4 }}>{isNative ? 'אתר הפליפבוק חסם את הבקשה' : 'הדפדפן נחסם על ידי אתר הפליפבוק'}</div>
+          האתר לא מתיר לדף אחר למשוך ממנו קבצים. {isNative ? 'זו מדיניות של האתר, לא תקלה כאן,' : 'זו מדיניות של הדפדפן, לא תקלה כאן,'}
           ואין לאפליקציה שרת שיביא את הקבצים במקומך — היא רצה כולה במכשיר שלך.
           <div style={{ marginTop: 8 }}>
             כדי לוודא:{' '}

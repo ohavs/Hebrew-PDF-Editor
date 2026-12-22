@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { usePDFStore, useAnnotationsStore, useUIStore } from '../../store'
 import { embedAnnotationsIntoPdf, downloadBlob } from '../../utils/pdfExport'
+import { printDocument } from '../../utils/print'
 import { askFileName } from '../ui/PromptDialog'
 import { computeFitZoom } from '../../utils/fitZoom'
 
@@ -24,13 +25,13 @@ export const TopToolbar: React.FC = () => {
     try {
       const { watermark, pageNumbers } = usePDFStore.getState()
       const result = await embedAnnotationsIntoPdf(pdfBytes, annotations, formFields, pageInfos, pageOrder, { watermark, pageNumbers })
-      downloadBlob(result, outName)
+      await downloadBlob(result, outName)
       addToast('נשמר', 'success')
     } catch (e) { console.error(e); addToast('שגיאה בייצוא', 'error') }
     finally { setIsSaving(false) }
   }
 
-  const handlePrint = () => window.print()
+  const handlePrint = () => printDocument()
 
   // Straight to the home page when the editor was opened directly (a shared
   // link, a PWA launch) — history.back() there would leave the app

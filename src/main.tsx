@@ -1,10 +1,13 @@
-import { StrictMode } from 'react'
+import { StrictMode, Suspense, lazy } from 'react'
 import { createRoot } from 'react-dom/client'
 import { HashRouter, Routes, Route } from 'react-router-dom'
 import App from './App.tsx'
 import { HomePage } from './pages/HomePage'
 import { QuickTools } from './pages/QuickTools'
 import { ErrorBoundary } from './components/ui/ErrorBoundary'
+
+// Spelled out rather than imported, so the website's build drops the module
+const NativeShell = import.meta.env.MODE === 'native' ? lazy(() => import('./native/NativeShell')) : null
 
 // pdf.js v5 uses Map.prototype.getOrInsertComputed — a brand-new JS feature
 // missing from Safari and slightly-older Chrome, where page rendering would
@@ -48,6 +51,7 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
       <HashRouter>
+        {NativeShell && <Suspense><NativeShell /></Suspense>}
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/editor" element={<App />} />

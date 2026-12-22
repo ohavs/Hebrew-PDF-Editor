@@ -29,7 +29,7 @@ export const ToWordPanel: React.FC = () => {
         return
       }
       const docx = buildDocx(pages)
-      triggerDownload(
+      await triggerDownload(
         new Blob([docx.buffer as ArrayBuffer], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }),
         outName
       )

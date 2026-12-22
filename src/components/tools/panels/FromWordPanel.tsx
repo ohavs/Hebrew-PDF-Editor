@@ -97,7 +97,7 @@ export const FromWordPanel: React.FC = () => {
       const defaultName = file.name.replace(/\.docx?$/i, '') + '.pdf'
       const outName = await askFileName(defaultName, '.pdf')
       if (outName) {
-        downloadBlob(saved, outName)
+        await downloadBlob(saved, outName)
         addToast('קובץ PDF ירד בהצלחה', 'success')
         setFile(null)
       }

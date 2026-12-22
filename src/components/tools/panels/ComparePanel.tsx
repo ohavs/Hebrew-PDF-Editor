@@ -105,7 +105,7 @@ export const ComparePanel: React.FC = () => {
           })
         }
       }
-      downloadBlob(await doc.save(), outName)
+      await downloadBlob(await doc.save(), outName)
       addToast('הקובץ המסומן ירד', 'success')
     } catch (e) { console.error(e); addToast('שגיאה ביצירת הקובץ המסומן', 'error') } finally { setBusy(false) }
   }

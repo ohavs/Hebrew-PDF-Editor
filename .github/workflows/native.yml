@@ -3,7 +3,18 @@ name: Native apps
 on:
   push:
     branches: [claude/native-apps]
-    paths: ['app/**', 'crates/**', 'scripts/**', 'Cargo.*', '.github/workflows/native.yml']
+    paths:
+      - 'app/**'
+      - 'src/**'
+      - 'public/**'
+      - 'crates/**'
+      - 'scripts/**'
+      - 'index.html'
+      - 'package*.json'
+      - 'vite.config.ts'
+      - 'Cargo.*'
+      - 'docs/RELEASE_NOTES.md'
+      - '.github/workflows/native.yml'
   workflow_dispatch:
 
 concurrency:
@@ -29,90 +40,103 @@ jobs:
       - run: cargo test -p engine --release
       - run: cargo test -p engine --release performance -- --ignored --nocapture
 
-  windows:
-    runs-on: windows-latest
+  # The website's whole suite again, on the bundle that goes into the apps.
+  interface:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm, cache-dependency-path: app/package-lock.json }
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --legacy-peer-deps
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build:native
+      - run: npx playwright test
+        env: { NATIVE: 1 }
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: interface-failures, path: test-results/, retention-days: 7 }
+
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run: { shell: bash }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            app/package-lock.json
       - uses: Swatinem/rust-cache@v2
-      - run: python3 scripts/fetch_pdfium.py windows-x64
+      - run: npm ci --legacy-peer-deps
       - run: npm ci
         working-directory: app
+      - run: cargo test -p hebrew-pdf --release
       - run: npx tauri build --bundles nsis
         working-directory: app
-      - uses: actions/upload-artifact@v4
-        with:
-          name: windows-installer
-          path: target/release/bundle/nsis/*.exe
-          if-no-files-found: error
-      # Built is not the same as runs: install it as a person would, and open it.
-      - name: Install and launch
+      - run: python scripts/signing_keys.py "$RUNNER_TEMP"
+        env: { APP_SIGNING_KEYS: "${{ secrets.APP_SIGNING_KEYS }}" }
+      - name: Sign
         run: |
-          $setup = Get-ChildItem target/release/bundle/nsis/*.exe | Select-Object -First 1
-          Start-Process $setup.FullName -ArgumentList '/S' -Wait
-          $dir = Join-Path $env:LOCALAPPDATA 'Hebrew PDF Editor'
-          Get-ChildItem $dir | Format-Table Name, Length
-          $app = Start-Process (Join-Path $dir 'hebrew-pdf.exe') -PassThru
-          Start-Sleep 15
-          $app.Refresh()
-          if ($app.HasExited) { throw "the app exited with code $($app.ExitCode)" }
-          "memory: $([math]::Round($app.WorkingSet64 / 1MB)) MB"
-          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          $size = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-          $shot = New-Object System.Drawing.Bitmap $size.Width, $size.Height
-          [System.Drawing.Graphics]::FromImage($shot).CopyFromScreen(0, 0, 0, 0, $shot.Size)
-          $shot.Save("$PWD/windows.png")
+          mkdir out && cp target/release/bundle/nsis/*.exe out/hebrew-pdf-windows.exe
+          cd app && npx tauri signer sign ../out/hebrew-pdf-windows.exe > /dev/null
+      - uses: actions/upload-artifact@v4
+        with: { name: windows-installer, path: out/, if-no-files-found: error }
+      # Built is not the same as runs: install it as a person would, and use it.
+      - name: Install, use and update
+        timeout-minutes: 10
+        run: |
+          python scripts/latest_json.py 99.0.0 http://127.0.0.1:8123 docs/RELEASE_NOTES.md \
+            windows-x86_64=out/hebrew-pdf-windows.exe > out/latest.json
+          node scripts/windows_smoke.mjs out
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: windows-screenshot, path: windows.png }
+        with: { name: windows-screenshot, path: "windows-*.png" }
 
   android:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm, cache-dependency-path: app/package-lock.json }
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            app/package-lock.json
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - run: rustup target add aarch64-linux-android
       - uses: Swatinem/rust-cache@v2
-      - run: python3 scripts/fetch_pdfium.py android-arm64
       - name: Point at the newest installed NDK
         run: echo "NDK_HOME=$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -1)" >> "$GITHUB_ENV"
+      - run: npm ci --legacy-peer-deps
       - run: npm ci
         working-directory: app
-      - name: Create the Android project
-        working-directory: app
-        run: |
-          npx tauri android init --ci --skip-targets-install
-          npx tauri icon src-tauri/icons/icon.png
-          libs=src-tauri/gen/android/app/src/main/jniLibs/arm64-v8a
-          mkdir -p "$libs"
-          cp ../vendor/pdfium/android-arm64/libpdfium.so "$libs/"
+      - run: bash scripts/android_project.sh
       - run: npx tauri android build --apk --target aarch64 --ci
         working-directory: app
-      # One key across builds, so a new version installs over the previous one.
-      # It only identifies test builds; the store release will have its own.
-      - uses: actions/cache@v4
-        with:
-          path: ~/test-key.jks
-          key: android-test-key-v1
-      - name: Sign for testing
+      - run: python3 scripts/signing_keys.py "$RUNNER_TEMP"
+        env: { APP_SIGNING_KEYS: "${{ secrets.APP_SIGNING_KEYS }}" }
+      # The certificate must never change: Android refuses to install an update
+      # signed with another one.
+      - name: Sign
         run: |
-          [ -f ~/test-key.jks ] || keytool -genkeypair -keystore ~/test-key.jks -storepass android -alias test \
-            -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Test build"
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           apk=$(find app/src-tauri/gen/android -name '*release-unsigned.apk' | head -1)
+          mkdir out
           "$tools/zipalign" -P 16 -f 4 "$apk" aligned.apk
-          "$tools/apksigner" sign --ks ~/test-key.jks --ks-pass pass:android --out hebrew-pdf.apk aligned.apk
-          "$tools/apksigner" verify hebrew-pdf.apk
-          unzip -l hebrew-pdf.apk | grep '\.so'
+          "$tools/apksigner" sign --ks "$ANDROID_KEYSTORE" --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --ks-pass env:ANDROID_KEYSTORE_PASSWORD --out out/hebrew-pdf-android.apk aligned.apk
+          rm -f out/*.idsig
+          "$tools/apksigner" verify --print-certs out/hebrew-pdf-android.apk | tee certs.txt
+          grep -qi 3b5b8ca3a633872e622957b1c17e741c862da83675f4ebff60b767a26623bb86 certs.txt
+          "$tools/aapt2" dump badging out/hebrew-pdf-android.apk | grep -E "^package|permission|sdkVersion"
+          cd app && npx tauri signer sign ../out/hebrew-pdf-android.apk > /dev/null
       - uses: actions/upload-artifact@v4
-        with:
-          name: android-apk
-          path: hebrew-pdf.apk
-          if-no-files-found: error
+        with: { name: android-apk, path: out/, if-no-files-found: error }
 
   # The emulator translates ARM code, so it shows that the app starts and works,
   # not how fast it is.
@@ -122,27 +146,32 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { name: android-apk }
+        with: { name: android-apk, path: out }
       - name: Allow hardware acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - run: sudo apt-get install -y imagemagick tesseract-ocr tesseract-ocr-heb
+      - name: Offer the same build as an update
+        run: |
+          python3 scripts/latest_json.py 99.0.0 http://127.0.0.1:8123 docs/RELEASE_NOTES.md \
+            android-aarch64=out/hebrew-pdf-android.apk > out/latest.json
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
           target: google_apis
           arch: x86_64
-          script: bash scripts/android_smoke.sh hebrew-pdf.apk
+          script: bash scripts/android_smoke.sh out
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: android-screenshot, path: "android-*.*" }
 
   # A new version number in tauri.conf.json becomes a public release, once.
   # Asset names never change, so /releases/latest/download/<name> always works.
+  # Installed apps read latest.json from there to find updates.
   release:
-    needs: [engine, windows, android, android-launch]
+    needs: [engine, interface, windows, android, android-launch]
+    if: false # until the first build has been looked over
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -161,7 +190,8 @@ jobs:
             echo "v$version is already published"
             exit 0
           fi
-          mv out/hebrew-pdf.apk out/hebrew-pdf-android.apk
-          mv out/*.exe out/hebrew-pdf-windows.exe
-          gh release create "v$version" out/hebrew-pdf-android.apk out/hebrew-pdf-windows.exe \
-            --target "$GITHUB_SHA" --title "גרסה $version" --notes "גרסת ניסיון ל-Windows ולאנדרואיד."
+          python3 scripts/latest_json.py "$version" \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/v$version" docs/RELEASE_NOTES.md \
+            windows-x86_64=out/hebrew-pdf-windows.exe android-aarch64=out/hebrew-pdf-android.apk > out/latest.json
+          gh release create "v$version" out/hebrew-pdf-android.apk out/hebrew-pdf-windows.exe out/latest.json \
+            --target "$GITHUB_SHA" --title "גרסה $version" --notes-file docs/RELEASE_NOTES.md
