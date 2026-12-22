@@ -88,9 +88,12 @@ export function follow(e: PointerEvent, { slop = 3, scroll = false, start, each,
     each?.(ev)
     if (!frame) frame = requestAnimationFrame(tick)
   }
+  // Left to the browser, a quick stroke ends in a fling, and that swallows the next tap
+  const ours = (ev: TouchEvent) => { if (going && ev.cancelable) ev.preventDefault() }
   const stop = () => {
     stopCurrent = null
     cancelAnimationFrame(frame)
+    window.removeEventListener('touchmove', ours)
     window.removeEventListener('pointermove', onMove)
     window.removeEventListener('pointerup', onUp)
     window.removeEventListener('pointercancel', onAway)
@@ -106,6 +109,7 @@ export function follow(e: PointerEvent, { slop = 3, scroll = false, start, each,
   const abort = () => { stop(); if (going) noted(); cancel?.() }
   const onAway = (ev: PointerEvent) => { if (ev.pointerId === id) abort() }
   const onSecond = (ev: PointerEvent) => { if (ev.pointerType === 'touch' && ev.pointerId !== id) abort() }
+  window.addEventListener('touchmove', ours, { passive: false })
   window.addEventListener('pointermove', onMove)
   window.addEventListener('pointerup', onUp)
   window.addEventListener('pointercancel', onAway)
