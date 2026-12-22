@@ -14,7 +14,7 @@ fail() {
   echo "FAILED: $1"
   shot fail
   adb logcat -d > android-log.txt
-  grep -E "FATAL|AndroidRuntime|RustStdoutStderr|panicked|chromium *:|Tauri" android-log.txt | grep -v nativeloader | tail -40
+  grep -E "FATAL|E AndroidRuntime|RustStdoutStderr|panicked|chromium *:|Tauri" android-log.txt | grep -v nativeloader | tail -40
   grep -oE '(text|content-desc)="[^"]+"' android-ui.xml | sort -u | head -60
   exit 1
 }
@@ -40,6 +40,9 @@ python3 -m http.server 8123 --bind 127.0.0.1 --directory "$out" >/dev/null 2>&1 
 trap 'kill %1' EXIT
 adb reverse tcp:8123 tcp:8123
 adb shell setprop debug.hebrewpdf.updates http://127.0.0.1:8123/latest.json
+# The emulator's own launcher sometimes hangs, and says so on top of our app.
+# A crash of ours still fails the test: its screen disappears.
+adb shell settings put global hide_error_dialogs 1
 adb install "$out/hebrew-pdf-android.apk" || exit 1
 adb shell dumpsys package com.google.android.webview | grep -m1 versionName
 adb logcat -c
