@@ -8,6 +8,8 @@ The user opened the Android app expecting the existing product (the website in `
 
 New order, **approved by the user**: the next release carries the existing website's UI and all 17 tools inside the native shell, plus in-app updates. The Rust engine then replaces the old internals tool by tool, and the redesign is applied to a complete, working app. Known work: file open, save, share and print must go through native code, since browser downloads do not work in the app's WebView; fonts must be bundled.
 
+**Start here:** build that release (version 0.2.0) from the existing website in `src/`, signed with the permanent keys, then send the user the two download links. Until then those links still serve the v0.1.0 test bench.
+
 ## Phase 0, proof of feasibility: built, waiting for measurements on real devices
 
 What exists: one Rust engine used by a Windows app and an Android app. Open (including password), scroll, zoom, search, add Hebrew text, pen, highlighter, save as. The UI is a test bench, **not** the new design; that is phase 2.
@@ -53,7 +55,7 @@ Pass: under a second to start on the PC, smooth scrolling, no noticeable ink lag
 
 See PLAN.md. Must be in the next release, so that every later one arrives inside the app.
 
-- **Permanent signing keys** were generated on 2026-12-22 and sent to the user, who was asked to save them as the Actions secret `APP_SIGNING_KEYS` and keep a backup. Check it exists by using it in CI; if it is missing, ask. Never print it or commit it.
+- **Permanent signing keys** were generated on 2026-12-22 and sent to the user, who saved them as the Actions secret `APP_SIGNING_KEYS`. Checked in CI on 2026-12-22: readable, and the certificate matches the one below. Never print it or commit it.
   - The secret is base64 of a JSON object: `android_keystore_base64` (PKCS12), `android_key_alias`, `android_keystore_password`, `updater_private_key`, `updater_password`. In CI, `::add-mask::` every decoded value before using it.
   - Android certificate SHA-256: `3B:5B:8C:A3:A6:33:87:2E:62:29:57:B1:C1:7E:74:1C:86:2D:A8:36:75:F4:EB:FF:60:B7:67:A2:66:23:BB:86`
   - Updater public key, for `tauri.conf.json`: `dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEZBQjVBQzRGQzRBRUNBNUIKUldSYnlxN0VUNnkxK29qa0xxNy95MFVZMEFTUzRibWM1SzVaN1IvZitoMXlTdElyV0dTNHVLbi8K`
