@@ -1,0 +1,18 @@
+import { usePDFStore } from '../store'
+import type { Rect } from '../store/types'
+import { calm } from '../ui/motion'
+
+/** Brings a place on a page into sight, and leaves the view alone if it is there already. */
+export function reveal(page: number, rect: Rect, to: 'middle' | 'top' = 'middle') {
+  const box = document.querySelector<HTMLElement>('.pdf-scroll-container'), el = document.getElementById(`page-${page}`)
+  if (!box || !el) return
+  const { zoom } = usePDFStore.getState(), phone = document.documentElement.classList.contains('phone')
+  const view = box.getBoundingClientRect(), p = el.getBoundingClientRect()
+  const over = phone ? 150 : 24, under = phone ? 150 : 40
+  const top = p.top + rect.y * zoom - view.top, bottom = top + rect.height * zoom
+  const left = p.left + rect.x * zoom - view.left, right = left + rect.width * zoom
+  const y = to === 'middle' && top >= over && bottom <= view.height - under ? 0 : top - (to === 'top' ? over : Math.max(over, view.height * 0.35))
+  const x = left < 8 ? left - 24 : right > view.width - 8 ? Math.min(left - 24, right - view.width + 24) : 0
+  // Far away there is nothing to see on the way
+  if (x || y) box.scrollBy({ left: x, top: y, behavior: calm() || Math.abs(y) > view.height * 1.5 ? 'auto' : 'smooth' })
+}

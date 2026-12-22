@@ -120,3 +120,71 @@ test('a finger that rests takes the word, and its ends can be pulled', async ({ 
   await expect(marked(page)).toHaveCount(0)
   expect(errors).toEqual([])
 })
+
+test.describe('searching', () => {
+  async function openSearch(page: Page, isMobile: boolean) {
+    if (!isMobile) return page.keyboard.press('Control+f')
+    await page.getByRole('button', { name: 'עוד', exact: true }).click()
+    await page.getByRole('dialog', { name: 'עוד' }).getByRole('button', { name: 'חיפוש' }).click()
+  }
+  const field = (page: Page) => page.getByLabel('חיפוש במסמך', { exact: true })
+  const status = (page: Page) => page.getByRole('search').getByRole('status')
+  const found = (page: Page) => page.locator('.found i')
+
+  test('finds words across lines and without points, and marks only them', async ({ page, browser, isMobile }) => {
+    const errors = trackErrors(page)
+    await open(page, await hebrewPdf(browser, '<div>שָׁלוֹם לכולם וברוכים</div><div>הבאים אל צה״ל ואל בית־הספר</div><div>שלום ולהתראות</div>'))
+    await openSearch(page, isMobile)
+    await field(page).fill('שלום')
+    await expect(status(page)).toHaveText('1 מתוך 2')
+    await expect(found(page)).toHaveCount(2)
+    const word = (await found(page).nth(1).boundingBox())!, sheet = (await page.locator('#page-0').boundingBox())!
+    expect(word.width).toBeLessThan(sheet.width * 0.12)
+    await field(page).fill('וברוכים הבאים')
+    await expect(status(page)).toHaveText('1 מתוך 1')
+    await expect(found(page)).toHaveCount(2)   // One piece on each line
+    await field(page).fill('צה"ל')
+    await expect(status(page)).toHaveText('1 מתוך 1')
+    await field(page).fill('בית-הספר')
+    await expect(status(page)).toHaveText('1 מתוך 1')
+    await field(page).fill('אין כזה')
+    await expect(status(page)).toHaveText('לא נמצא')
+    expect(errors).toEqual([])
+  })
+
+  test('the list goes to each place, page by page', async ({ page, isMobile }) => {
+    await open(page, await makeTextPdf([['A cat and a dog'], ['Nothing here'], ['The cat again', 'catalogue']]))
+    await openSearch(page, isMobile)
+    await field(page).fill('cat')
+    await expect(status(page)).toHaveText('1 מתוך 3')
+    const hits = page.locator('.hits')
+    await expect(hits.getByRole('heading')).toHaveText(['דף 1', 'דף 3'])
+    await hits.getByRole('button', { name: 'The cat again' }).click()
+    await expect(status(page)).toHaveText('2 מתוך 3')
+    await expect(page.locator('#page-2 .found [data-chosen]')).toBeInViewport()
+    if (isMobile) return expect(hits).toBeHidden()   // Out of the way of what was found
+    await field(page).press('Enter')
+    await expect(status(page)).toHaveText('3 מתוך 3')
+    await page.getByRole('switch', { name: 'מילים שלמות בלבד' }).click()
+    await expect(hits.getByRole('button')).toHaveCount(2)
+    await page.getByRole('button', { name: 'סגירת החיפוש' }).click()
+    await expect(found(page)).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'דפים', exact: true })).toBeVisible()
+  })
+
+  test('what was written here is found too, and the marked words can be looked for', async ({ page, isMobile }) => {
+    test.skip(!!isMobile, 'with the mouse')
+    await open(page, await makeTextPdf([['Invoice for Dana', 'Dana signed']]))
+    await page.keyboard.press('t')
+    const at = await onPage(page)
+    await page.mouse.click(...at(0.4, 0.5))
+    await page.keyboard.type('Dana was here')
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('Escape')
+    await page.mouse.dblclick(...at(0.13, 1 - 736 / 842))
+    await page.keyboard.press('Control+f')
+    await expect(field(page)).toHaveValue('Dana')
+    await expect(status(page)).toHaveText(/מתוך 3/)
+  })
+})

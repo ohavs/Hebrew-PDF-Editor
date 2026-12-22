@@ -6,7 +6,7 @@ import { Beside } from '../edit/Beside'
 import { readText } from '../edit/pageText'
 import { useEdit } from '../edit/state'
 import { IconButton } from '../ui/controls'
-import { copySelected, gripsOn, markSelected, unselect, useSelected } from './selection'
+import { copySelected, gripsOn, markSelected, searchSelected, unselect, useSelected } from './selection'
 
 /** The words of a page that are marked, and what can be done with them. */
 export const SelectionLayer = memo<{ pageIndex: number; width: number; height: number; zoom: number }>(({ pageIndex, width, height, zoom }) => {
@@ -47,6 +47,7 @@ export const SelectionActions: React.FC<{ close?: boolean }> = ({ close }) => (
     <IconButton icon="mark" label="הדגשת הטקסט" size={20} onClick={() => markSelected('highlight')} />
     <IconButton icon="under" label="קו מתחת לטקסט" size={20} onClick={() => markSelected('underline')} />
     <IconButton icon="strike" label="קו חוצה על הטקסט" size={20} onClick={() => markSelected('strikethrough')} />
+    <IconButton icon="search" label="חיפוש במסמך" size={20} onClick={searchSelected} />
     {close && <IconButton icon="x" label="ביטול הסימון" size={20} onClick={unselect} />}
   </>
 )

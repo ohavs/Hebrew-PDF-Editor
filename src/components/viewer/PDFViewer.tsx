@@ -204,7 +204,7 @@ export const PDFViewer: React.FC<{ emptyState?: React.ReactNode; footer?: React.
     el.addEventListener('pointermove', pointerOver)
     el.addEventListener('pointerleave', away)
     el.addEventListener('contextmenu', menuAt)
-    const unwatch = watchSelection(el)
+    const unwatch = watchSelection()
     return () => {
       unwatch()
       el.removeEventListener('pointerdown', pointerDown)

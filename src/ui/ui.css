@@ -324,10 +324,22 @@ input[type=color].sw::-webkit-color-swatch { border: 0; border-radius: 50%; }
 .phone .toolpage .options { display: contents; }
 .toolpage .panel .options:empty { display: none; }
 .sheet > * { flex: none; }
-.find { position: fixed; top: 164px; inset-inline: 0; margin: auto; width: 420px; max-width: calc(100vw - 24px); z-index: 300; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px 14px 6px 6px; border-radius: 20px; background: var(--card); box-shadow: 0 12px 40px #0003; }
-.phone .find { top: calc(74px + var(--top)); }
-.find input { flex: 1; min-width: 0; min-height: 40px; border: 0; outline: none; background: none; font-size: 16px; padding-inline: 6px; }
-.find .ib { width: 40px; height: 40px; }
+.find { position: fixed; top: calc(74px + var(--top)); inset-inline: 12px; z-index: 300; padding: 6px; border-radius: 22px; background: var(--card); box-shadow: 0 12px 40px #0003; }
+.find .hits { max-height: 42vh; max-height: 42dvh; margin: 2px -6px -6px; }
+.find-field { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; padding-inline: 12px; }
+.left .find-field { border-radius: 14px; background: var(--soft); }
+.find-field input { flex: 1; min-width: 0; min-height: 42px; border: 0; outline: 0 !important; background: none; font-size: 16px; padding-inline: 6px; }
+.find-field .m { flex: none; font-size: 13px; font-variant-numeric: tabular-nums; }
+.hits { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 8px 12px; }
+.hits h3 { margin: 8px 8px 2px; font-size: 13px; color: var(--mute); }
+.hits button { display: block; width: 100%; padding: 8px 10px; border-radius: 12px; font-size: 14.5px; line-height: 1.5; text-align: start; overflow-wrap: anywhere; cursor: pointer; content-visibility: auto; contain-intrinsic-height: auto 60px; }
+.hits mark { background: #ffe14d; color: #000; border-radius: 3px; padding: 0 1px; }
+.hits [aria-current] { background: var(--mint); }
+.hits .more { text-align: center; color: var(--mute); }
+@media (hover: hover) { .hits button:not([aria-current]):hover { background: var(--soft); } }
+.found { mix-blend-mode: multiply; }
+.found i { background: #ffe14d; border-radius: 2px; }
+.found [data-chosen] { background: #ff9d2e; }
 
 /* tools on paper */
 .art { display: block; flex: none; overflow: visible; filter: drop-shadow(0 2px 2px #0002) drop-shadow(0 7px 9px #0002); }

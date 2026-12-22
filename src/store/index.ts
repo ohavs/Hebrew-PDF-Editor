@@ -44,8 +44,6 @@ interface UIState {
   toolboxCategory: string
   settingsOpen: boolean
   searchOpen: boolean
-  searchMatches: Array<{ pageIndex: number; rect: { x: number; y: number; width: number; height: number }; snippet: string }>
-  searchActiveIdx: number
   /** Merge tool file list — lives in the store so switching tools keeps it */
   mergeItems: Array<{ id: string; kind: 'current' } | { id: string; kind: 'file'; file: File }>
   /** Page-level merge order as "<itemId>:<pageIndex>" keys */
@@ -103,8 +101,6 @@ interface UIState {
   setToolboxCategory: (cat: string) => void
   setSettingsOpen: (v: boolean) => void
   setSearchOpen: (v: boolean) => void
-  setSearchMatches: (m: UIState['searchMatches']) => void
-  setSearchActiveIdx: (i: number) => void
   setMergeItems: (items: UIState['mergeItems']) => void
   setMergePageOrder: (keys: string[]) => void
   confirm: (opts: { title: string; message?: string; confirmLabel?: string; cancelLabel?: string; danger?: boolean; other?: string }) => Promise<boolean | 'other'>
@@ -143,8 +139,6 @@ export const useUIStore = create<UIState>()((set, get) => ({
   toolboxCategory: 'organize',
   settingsOpen: false,
   searchOpen: false,
-  searchMatches: [],
-  searchActiveIdx: 0,
   mergeItems: [],
   mergePageOrder: [],
   confirmDialog: {
@@ -198,12 +192,10 @@ export const useUIStore = create<UIState>()((set, get) => ({
     if (!undo) setTimeout(() => get().removeToast(id), 3500)
   },
   removeToast: (id) => set((s) => ({ toasts: s.toasts.filter(t => t.id !== id) })),
-  setToolboxOpen: (v) => set({ toolboxOpen: v }),
+  setToolboxOpen: (v) => set(v ? { toolboxOpen: true, searchOpen: false } : { toolboxOpen: false }),
   setToolboxCategory: (cat) => set({ toolboxCategory: cat }),
   setSettingsOpen: (v) => set({ settingsOpen: v }),
-  setSearchOpen: (v) => set(v ? { searchOpen: true } : { searchOpen: false, searchMatches: [], searchActiveIdx: 0 }),
-  setSearchMatches: (m) => set({ searchMatches: m, searchActiveIdx: 0 }),
-  setSearchActiveIdx: (i) => set({ searchActiveIdx: i }),
+  setSearchOpen: (v) => set(v ? { searchOpen: true, toolboxOpen: false } : { searchOpen: false }),
   setMergeItems: (items) => set({ mergeItems: items }),
   setMergePageOrder: (keys) => set({ mergePageOrder: keys }),
   confirm: (opts) => new Promise<boolean | 'other'>((resolve) => {

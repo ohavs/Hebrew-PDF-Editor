@@ -11,7 +11,7 @@ import { useForm } from './forms/state'
 import { PDFViewer } from './components/viewer/PDFViewer'
 import { NewDocumentPanel } from './components/create/NewDocumentPanel'
 import { AddPageBar } from './components/create/AddPageBar'
-import { SearchBar } from './components/ui/SearchBar'
+import { SearchCard } from './read/Search'
 import { PDFToolsMobileSheet } from './components/tools/PDFToolsMobileSheet'
 import { EditorTop } from './components/editor/EditorTop'
 import { EditorBar, EditorHeader, useBack } from './components/editor/EditorPhone'
@@ -42,7 +42,7 @@ export default function App({ create }: { create: boolean }) {
   useEffect(() => () => {
     stopTyping()
     if (usePDFStore.getState().hasUnsavedChanges) persistCurrentSession()
-    useUIStore.setState({ activeTool: 'select', searchOpen: false, searchMatches: [], toolboxOpen: false })
+    useUIStore.setState({ activeTool: 'select', searchOpen: false, toolboxOpen: false })
     useEdit.setState({ placing: null, menu: null, note: null, over: null })
     useAnnotationsStore.getState().selectAnnotation(null)
   }, [])
@@ -68,6 +68,7 @@ export default function App({ create }: { create: boolean }) {
     }
   }, [setShowDropOverlay])
 
+  const searchOpen = useUIStore(s => s.searchOpen), hasDoc = usePDFStore(s => !!s.pdfDoc)
   const viewer = <PDFViewer emptyState={create ? <NewDocumentPanel /> : undefined} footer={create ? <AddPageBar /> : undefined} />
 
   return (
@@ -81,7 +82,7 @@ export default function App({ create }: { create: boolean }) {
         </div>
       </>}
       <FormBar />
-      <SearchBar />
+      {phone && hasDoc && searchOpen && <SearchCard />}
       <SignSheet />
       <ContextMenu />
       <Badge />

@@ -160,38 +160,6 @@ export type TextStatus =
   /** Glyphs are painted, but their font says nothing about which letters. */
   | 'unreadable'
 
-const statusCache = new WeakMap<object, Promise<TextStatus>>()
-
-/**
- * Whether the document holds text a reader could search.
- *
- * Answering "why did search find nothing" needs the difference between a word
- * that is not there and a document that has no words at all. A handful of
- * pages settle it, so a long document is not walked end to end.
- */
-export function documentTextStatus(pdfDoc: any, sample = 5): Promise<TextStatus> {
-  if (!pdfDoc) return Promise.resolve('no-text')
-  const cached = statusCache.get(pdfDoc)
-  if (cached) return cached
-
-  const scan = (async (): Promise<TextStatus> => {
-    const pages = Math.min(sample, pdfDoc.numPages)
-    let anyRuns = false
-    for (let i = 0; i < pages; i++) {
-      const page = await pdfDoc.getPage(i + 1)
-      const content = await page.getTextContent()
-      page.cleanup?.()
-      const items = content.items as any[]
-      if (items.some(it => typeof it.str === 'string' && it.str.trim())) return 'has-text'
-      if (items.length) anyRuns = true
-    }
-    return anyRuns ? 'unreadable' : 'no-text'
-  })().catch(() => 'has-text' as TextStatus) // never block search on a failed probe
-
-  statusCache.set(pdfDoc, scan)
-  return scan
-}
-
 /** Why a search over this document can find nothing, in plain Hebrew. */
 export function explainEmptySearch(status: TextStatus): string | null {
   if (status === 'no-text') {

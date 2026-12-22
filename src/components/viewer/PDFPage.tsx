@@ -1,6 +1,7 @@
 import React, { memo, useEffect, useRef, useState } from 'react'
 import { renderPage } from '../../hooks/usePDF'
 import { usePDFStore, useUIStore } from '../../store'
+import { Found } from '../../read/Search'
 import { SelectionLayer } from '../../read/SelectionLayer'
 import { FileNotes } from '../../edit/FileNotes'
 import { Stage } from '../../edit/Stage'
@@ -77,7 +78,7 @@ export const PDFPage = memo<Props>(({ pageIndex, isVisible, isCurrent }) => {
       {isVisible && <SelectionLayer pageIndex={pageIndex} width={width} height={height} zoom={zoom} />}
       {isVisible && <>
         <UnpaintedMarksLayer {...layer} />
-        <SearchHighlights pageIndex={pageIndex} zoom={zoom} />
+        <Found pageIndex={pageIndex} width={width} height={height} zoom={zoom} />
         <FormLayer {...layer} />
         <FileNotes pageIndex={pageIndex} zoom={zoom} />
         <DecorationsLayer {...layer} />
@@ -86,31 +87,3 @@ export const PDFPage = memo<Props>(({ pageIndex, isVisible, isCurrent }) => {
     </div>
   )
 })
-
-/** Search-match highlights for this page (natural coords × zoom). */
-const SearchHighlights: React.FC<{ pageIndex: number; zoom: number }> = ({ pageIndex, zoom }) => {
-  const matches = useUIStore(s => s.searchMatches)
-  const active = useUIStore(s => s.searchMatches[s.searchActiveIdx])
-  const here = matches.filter(m => m.pageIndex === pageIndex)
-  if (!here.length) return null
-
-  return (
-    <div style={{ position: 'absolute', top: 0, left: 0, pointerEvents: 'none', zIndex: 9 }}>
-      {here.map((m, i) => (
-        <div
-          key={i}
-          style={{
-            position: 'absolute',
-            left: m.rect.x * zoom - 2,
-            top: m.rect.y * zoom - 2,
-            width: m.rect.width * zoom + 4,
-            height: m.rect.height * zoom + 4,
-            background: m === active ? 'rgba(255,150,0,0.45)' : 'rgba(255,220,0,0.35)',
-            outline: m === active ? '2px solid rgba(255,120,0,0.8)' : 'none',
-            borderRadius: 3,
-          }}
-        />
-      ))}
-    </div>
-  )
-}

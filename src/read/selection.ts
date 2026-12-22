@@ -6,13 +6,14 @@ import { follow, noted, pageUnder, toPage } from '../edit/gestures'
 import { known, readText } from '../edit/pageText'
 import { boxesOf, edgeAt, gapAt, letterAt, lineAt, lineNear, wordAt } from './letters'
 import type { ReadLine } from './order'
+import { search } from './search'
 
 /** Between two letters of the document. */
-interface Place { page: number; line: number; at: number }
+export interface Spot { page: number; line: number; at: number }
 interface Selected {
   /** In the order of reading */
-  from: Place | null
-  to: Place | null
+  from: Spot | null
+  to: Spot | null
   /** What is covered, page by page, and what it says */
   spans: Array<{ page: number; boxes: Rect[] }>
   text: string
@@ -29,20 +30,20 @@ const doc = () => usePDFStore.getState().pdfDoc
 const linesOf = (page: number) => known(doc(), page)?.lines ?? []
 
 /** Words that were written anew, or covered over, are not there to be read any more. */
-function hiddenOn(page: number): (l: ReadLine) => boolean {
+export function hiddenOn(page: number): (l: ReadLine) => boolean {
   const over = useAnnotationsStore.getState().annotations.flatMap(a => a.pageIndex !== page ? []
     : a.type === 'textbox' && a.cover ? [a.cover.rect]
     : a.type === 'shape' && a.shape === 'rect' && a.strokeColor === 'transparent' && a.fillColor !== 'transparent' ? [a.rect] : [])
   return ({ rect: l }) => over.some(r => Math.abs(l.x + l.width / 2 - r.x - r.width / 2) < r.width / 2 && Math.abs(l.y + l.height / 2 - r.y - r.height / 2) < r.height / 2)
 }
 
-function before(a: Place, b: Place): boolean {
+function before(a: Spot, b: Spot): boolean {
   if (a.page !== b.page) { const { pageOrder } = usePDFStore.getState(); return pageOrder.indexOf(a.page) < pageOrder.indexOf(b.page) }
   return a.line !== b.line ? a.line < b.line : a.at < b.at
 }
 
 /** The boxes and the words between two places of one page. */
-function between(page: number, a: Place | null, b: Place | null): { boxes: Rect[]; text: string } {
+function between(page: number, a: Spot | null, b: Spot | null): { boxes: Rect[]; text: string } {
   const lines = linesOf(page), hidden = hiddenOn(page), boxes: Rect[] = []
   let text = '', last: Rect | null = null
   for (let i = a?.line ?? 0; i <= (b?.line ?? lines.length - 1); i++) {
@@ -57,7 +58,7 @@ function between(page: number, a: Place | null, b: Place | null): { boxes: Rect[
   return { boxes, text }
 }
 
-function show(from: Place, to: Place, grips = useSelected.getState().grips) {
+function show(from: Spot, to: Spot, grips = useSelected.getState().grips) {
   if (!before(from, to)) return unselect()
   const { pageOrder } = usePDFStore.getState(), spans: Selected['spans'] = [], said: string[] = []
   for (const page of pageOrder.slice(pageOrder.indexOf(from.page), pageOrder.indexOf(to.page) + 1)) {
@@ -68,14 +69,16 @@ function show(from: Place, to: Place, grips = useSelected.getState().grips) {
   useSelected.setState({ from, to, spans, text: said.join('\n'), grips })
 }
 
+export const boxesOn = (page: number, from: Spot, to: Spot) => between(page, from, to).boxes
+
 type Unit = 'letter' | 'word' | 'line'
 /** The place, word or line at a point of a line. */
-function unitAt(page: number, line: number, x: number, unit: Unit): [Place, Place] {
+function unitAt(page: number, line: number, x: number, unit: Unit): [Spot, Spot] {
   const l = linesOf(page)[line], [a, b] = unit === 'word' ? wordAt(l.text, letterAt(l, x)) : unit === 'line' ? [0, l.text.length] : [gapAt(l, x), gapAt(l, x)]
   return [{ page, line, at: a }, { page, line, at: b }]
 }
 /** What is meant at a point of the window, wherever it is. */
-function near(e: { clientX: number; clientY: number }, unit: Unit, start?: Place): [Place, Place] | null {
+function near(e: { clientX: number; clientY: number }, unit: Unit, start?: Spot): [Spot, Spot] | null {
   let page = pageUnder(e)
   if (page === null) {
     let best = Infinity
@@ -96,11 +99,11 @@ export function overText(e: { clientX: number; clientY: number }, page: number, 
 }
 
 /** From one word, letter or line, whichever way it goes on. */
-function draw(e: PointerEvent, unit: Unit, [a, b]: [Place, Place], done?: (moved: boolean) => void, slop = 3) {
+function draw(e: PointerEvent, unit: Unit, [a, b]: [Spot, Spot], done?: () => void, slop = 3) {
   follow(e, {
     scroll: true, slop,
     move: ev => { const to = near(ev, unit, a); if (to) show(before(to[0], a) ? to[0] : a, before(b, to[1]) ? to[1] : b) },
-    end: moved => done?.(moved),
+    end: done,
   })
 }
 
@@ -118,7 +121,6 @@ export function selectDown(e: PointerEvent, page: number, line: number) {
   draw(e, unit, at)
 }
 
-let resting = false
 /** A finger came down on the text, and if it rests there it takes the word. */
 export function restDown(e: PointerEvent, page: number, line: number) {
   const x = toPage(page, e).x
@@ -127,21 +129,15 @@ export function restDown(e: PointerEvent, page: number, line: number) {
   const wait = setTimeout(() => {
     off()
     noted()
-    resting = true
     navigator.vibrate?.(8)
     const word = unitAt(page, line, x, 'word')
     show(...word, true)
-    draw(e, 'word', word, undefined, 6)
-    const up = () => { noted(); resting = false; for (const t of ['pointerup', 'pointercancel']) window.removeEventListener(t, up) }
-    for (const t of ['pointerup', 'pointercancel']) window.addEventListener(t, up)
+    draw(e, 'word', word, noted, 6)
   }, 400)
   window.addEventListener('pointermove', moved)
   for (const t of ['pointerup', 'pointercancel']) window.addEventListener(t, off)
   window.addEventListener('pointerdown', off, true)
 }
-/** The finger is marking, so the page must stay where it is. */
-export const isResting = () => resting
-
 /** One end of what is marked is pulled. */
 export function gripDown(e: PointerEvent, end: 'from' | 'to') {
   const { from, to } = useSelected.getState()
@@ -193,6 +189,14 @@ export async function copySelected() {
   } catch { useUIStore.getState().addToast('לא ניתן להעתיק כאן', 'error') }
 }
 
+/** Opens the search, with the words that are marked if there are any. */
+export function searchSelected() {
+  const { text } = useSelected.getState(), words = text.split(/[\t\n]/)[0]
+  useUIStore.getState().setSearchOpen(true)
+  if (words) { search(words); unselect() }
+  else document.querySelector<HTMLInputElement>('.find-field input')?.select()
+}
+
 /** Marks the words that are selected, the way the tool would. */
 export function markSelected(type: HighlightAnnotation['type']) {
   const { spans } = useSelected.getState(), { pushHistory, addAnnotation } = useAnnotationsStore.getState()
@@ -204,25 +208,22 @@ export function markSelected(type: HighlightAnnotation['type']) {
 }
 
 /** For as long as pages are shown. */
-export function watchSelection(box: HTMLElement): () => void {
+export function watchSelection(): () => void {
   const copy = (e: ClipboardEvent) => {
     const { text } = useSelected.getState()
     if (!text || (e.target as Element).closest?.('input, textarea')) return
     e.preventDefault()
     e.clipboardData!.setData('text/plain', text)
   }
-  const still = (e: TouchEvent) => { if (resting && e.cancelable) e.preventDefault() }
   // Another tool, or pages that are not where they were
   const off = [
     useUIStore.subscribe((s, was) => { if (s.activeTool !== was.activeTool) unselect() }),
     usePDFStore.subscribe((s, was) => { if (s.pdfDoc !== was.pdfDoc || s.pageOrder !== was.pageOrder || s.pageInfos !== was.pageInfos) unselect() }),
   ]
   document.addEventListener('copy', copy)
-  box.addEventListener('touchmove', still, { passive: false })
   return () => {
     off.forEach(f => f())
     document.removeEventListener('copy', copy)
-    box.removeEventListener('touchmove', still)
     useSelected.setState(NOTHING)
   }
 }

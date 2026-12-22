@@ -5,7 +5,8 @@ import { cancelGesture, openObject, stopTyping } from '../edit/gestures'
 import { moved } from '../edit/geometry'
 import { useEdit } from '../edit/state'
 import { useAnnotationsStore, usePDFStore, useUIStore } from '../store'
-import { marked, selectPage, unselect } from '../read/selection'
+import { step, useSearch } from '../read/search'
+import { marked, searchSelected, selectPage, unselect } from '../read/selection'
 import type { Annotation, ToolType } from '../store/types'
 import { useDownloadDocument } from './usePageOps'
 
@@ -24,7 +25,7 @@ export function useKeyboard() {
       const typing = t.tagName === 'TEXTAREA' || t.isContentEditable || (t.tagName === 'INPUT' && !/^(range|checkbox|radio|button)$/.test((t as HTMLInputElement).type)) || t.tagName === 'SELECT'
       const { selectedIds, undo, redo, remember, change, select, annotations } = useAnnotationsStore.getState()
       const { pdfDoc, zoom, setZoom, currentPage, setCurrentPage, pageCount } = usePDFStore.getState()
-      const { activeTool, setTool, setSearchOpen } = useUIStore.getState()
+      const { activeTool, setTool } = useUIStore.getState()
       // What is open above the editor has the keys
       if (document.querySelector('.scrim, .modal-overlay')) return
       const act = (id: Action) => { e.preventDefault(); ACTIONS[id].run(selectedIds) }
@@ -49,11 +50,13 @@ export function useKeyboard() {
           case 'Minus': case 'NumpadSubtract': e.preventDefault(); setZoom(zoom - 0.1); return
           case 'Digit0': case 'Numpad0': e.preventDefault(); setZoom(1); return
           case 'KeyS': e.preventDefault(); stopTyping(); if (pdfDoc) save.current(); return
-          case 'KeyF': e.preventDefault(); setSearchOpen(true); return
+          case 'KeyF': e.preventDefault(); if (pdfDoc) searchSelected(); return
+          case 'KeyG': if (!useSearch.getState().hits.length) return; e.preventDefault(); step(e.shiftKey ? -1 : 1); return
           case 'KeyP': e.preventDefault(); stopTyping(); if (pdfDoc) navigate.current('/print'); return
         }
         return
       }
+      if (e.key === 'F3') { e.preventDefault(); if (useSearch.getState().hits.length) step(e.shiftKey ? -1 : 1); else if (pdfDoc) searchSelected(); return }
       if (e.key === 'Escape') {
         // One thing at a time, the innermost first
         if (cancelGesture()) return

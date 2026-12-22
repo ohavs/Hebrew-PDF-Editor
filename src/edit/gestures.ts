@@ -6,7 +6,7 @@ import { lineAtPoint, type PageRuns } from '../utils/textEdit'
 import { around, bounds, centre, ends, erased, fitted, frame, moved, overlap, PIN, rectOf, stretch, thin, turn, turnOf, union, type Handle } from './geometry'
 import { boxFor, dress, explain } from './existing'
 import { known, readText } from './pageText'
-import { gripDown, isResting, marked, overText, restDown, selectDown, unselect, wordsBetween } from '../read/selection'
+import { gripDown, marked, overText, restDown, selectDown, unselect, wordsBetween } from '../read/selection'
 import { edit, useEdit } from './state'
 import { caretAt, layout, settled, styleOf } from './text'
 import { stampSize } from './stamp'
@@ -638,7 +638,7 @@ export function menuAt(e: MouseEvent) {
   if (!Number.isInteger(page) || ui().activeTool !== 'select') { e.preventDefault(); return }
   e.preventDefault()
   // A finger resting on the text marks it
-  if ((e as PointerEvent).pointerType !== 'mouse' && (isResting() || overText(e, page, 0.5) >= 0) && !t.closest('[data-object], [data-body]')) return
+  if ((e as PointerEvent).pointerType !== 'mouse' && overText(e, page, 0.5) >= 0 && !t.closest('[data-object], [data-body]')) return
   stopCurrent?.()
   const id = t.closest<HTMLElement>('[data-object]')?.dataset.object ?? t.closest<HTMLElement>('[data-body]')?.dataset.body
   if (id && !doc().selectedIds.includes(id)) doc().select([id])
