@@ -5,6 +5,7 @@ import {
 } from 'pdf-lib'
 import type { Annotation, ImageAnnotation, Point, Rect, StickyAnnotation } from '../store/types'
 import { arrowPath, boxPath, centre, ellipsePath, ends, PIN, strips, strokePath, turnOf, type Path } from './geometry'
+import { addLinks } from './link'
 import { pictureOfStamp, STAMP_OPACITY } from './stamp'
 import { solid } from './styles'
 import { needFont, pictureOfText } from './text'
@@ -141,6 +142,7 @@ export async function bakeObjects(pdf: PDFDocument, page: PDFPage, map: Mapper, 
       }
     }
   })
+  await each(objects.filter(a => a.link && !(a.type === 'textbox' && a.gone)), a => addLinks(pdf, page, map, a))
   return failed
 }
 const size = (a: ImageAnnotation) => ({ width: a.rect.width, height: a.rect.height })

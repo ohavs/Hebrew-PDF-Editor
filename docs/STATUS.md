@@ -127,6 +127,11 @@ The user approved the design on 2026-12-22: https://claude.ai/artifact/RS8phpGVo
 - Pictures are saved again as JPEG, no finer than the page needs at the chosen dots to an inch, and only if they come out smaller; text and lines are not touched; whatever nothing refers to is left out. Left alone: CMYK, black and white, JPEG 2000, pictures with a colour key or inverted, and anything that only gives another its transparency. Turning pages into pictures is still there as a second way.
 - Checked on 14 made files against MuPDF (looks the same, text, links and contents the same) and `qpdf --check`.
 
+### Links (`src/edit/link.ts`, from 0.6.0)
+
+- A link is a field, `link`, on any object, and not an object of its own: words that are marked get a blue underline that carries it. `page:` and a number is a page by its place in the file, before any reordering. Written into the saved file as a link of its own for each line; only http, https, mailto and tel are taken.
+- In a question to the user (`promptText`), `note` says what may be written and `hint` what was wrong, in red.
+
 ### The brief
 
 - One design line for both apps, in the existing colours (white, `#e5e7eb`, black, mint `#d1ffca`, yellow for marks). Heebo. Line icons, no emoji.
@@ -147,7 +152,7 @@ Each version is complete and keeps all 17 tools. Every "engine" item needs phase
 | **0.3.1** | The user's comments on 0.3.0: new editing engine, heavy files, forms in place, opening straight into the document; most of the reader; several open documents; Ctrl+K; and the fix for unsaved work that was replaced |
 | 0.4.0, reader | Done, out with 0.3.1: select and copy, search with a result list, contents, bookmarks, links, reading modes (night, warm, page by page, two pages, continuous), text only, zoom to the width of the words, several open documents, one search for everything (Ctrl+K). Built since, not released: folders and tags, and from 0.5.0 and 0.6.0: a password tool, removing protection with the text kept, pages from another file in the organizer, another tool on a finished file |
 | 0.5.0, tools | Built, not released: crop and resize pages; sharing into a tool; one action on many files; rename and document details. (Merging chosen pages was there already) |
-| 0.6.0, engine | Built, not released: compress without turning pages into pictures. Left: edit existing text in the file itself; true redaction; links; save over the original; earlier versions |
+| 0.6.0, engine | Built, not released: compress without turning pages into pictures; links. Left: edit existing text in the file itself; true redaction; save over the original; earlier versions |
 | 0.7.0, camera | Scan with straightening and cropping; OCR in Hebrew and English on the device |
 | 0.8.0 | Android widget; stylus with palm rejection; signing with a certificate. Dropping the widget, the certificate, and scanning with the camera (0.7.0) was suggested to the user on 2026-12-22 and is not decided: ask before starting any of them, and before OCR |
 

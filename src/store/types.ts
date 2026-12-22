@@ -20,6 +20,8 @@ export interface BaseAnnotation {
   type: string
   createdAt: number
   author?: string
+  /** Where it leads in the saved file: see edit/link.ts */
+  link?: string
 }
 
 export interface HighlightAnnotation extends BaseAnnotation {

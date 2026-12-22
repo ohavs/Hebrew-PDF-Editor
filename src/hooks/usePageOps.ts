@@ -160,7 +160,7 @@ export function usePageOps() {
       const bytes = await openFile(file)
       if (!bytes) return false
       const other = await PDFDocument.load(bytes), n = other.getPageCount()
-      const asked = n === 1 ? '1' : await promptText({ title: `אילו דפים להוסיף, מתוך ${n}?`, value: `1-${n}`, hint: 'אפשר גם חלק מהם, למשל: 1-3, 8', confirmLabel: 'הוספה' })
+      const asked = n === 1 ? '1' : await promptText({ title: `אילו דפים להוסיף, מתוך ${n}?`, value: `1-${n}`, note: 'אפשר גם חלק מהם, למשל: 1-3, 8', confirmLabel: 'הוספה' })
       if (asked === null) return false
       const wanted = parseRanges(asked, n)
       if (!wanted.length) { addToast('אין בקובץ דפים כאלה', 'error'); return false }

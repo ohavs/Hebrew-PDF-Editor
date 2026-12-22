@@ -1,7 +1,8 @@
 import React, { useEffect } from 'react'
-import { useAnnotationsStore, useUIStore } from '../store'
+import { useAnnotationsStore, usePDFStore, useUIStore } from '../store'
 import type { AlignType, HighlightAnnotation, ShapeType, TextBoxAnnotation } from '../store/types'
-import type { IconName } from '../ui/Icon'
+import { Icon, type IconName } from '../ui/Icon'
+import { askLink, linkText } from './link'
 import { IconButton, Seg } from '../ui/controls'
 import { Sheet } from '../ui/Sheet'
 import { ACTIONS, type Action } from './actions'
@@ -164,6 +165,7 @@ export const OptionsPanel: React.FC = () => {
       {kind === 'signature' && <Group>{opacity()}{turn}</Group>}
       {kind === 'sticky' && <Group><Swatches label="צבע ההערה" colors={MARKERS} value={v.color} onChange={color => set({ color })} /></Group>}
 
+      {objects.length === 1 && LEADS.includes(kind) && <Group title="קישור"><Leads link={v.link} set={link => set({ link })} /></Group>}
       {objects.length > 1 && <Group title="יישור זה לזה">
         <span className="pics wide">
           {([['right', 'alignRight', 'לימין'], ['center', 'alignCenter', 'לאמצע הרוחב'], ['left', 'alignLeft', 'לשמאל'], ['top', 'alignTop', 'למעלה'], ['middle', 'alignMiddle', 'לאמצע הגובה'], ['bottom', 'alignBottom', 'למטה']] as const)
@@ -171,6 +173,19 @@ export const OptionsPanel: React.FC = () => {
         </span>
       </Group>}
       {one && <Arrange />}
+    </div>
+  )
+}
+
+const LEADS: Kind[] = ['textbox', 'mark', 'underline', 'strikethrough', 'shape', 'stamp', 'image']
+/** Where a press on the object leads, once the file is saved. */
+const Leads: React.FC<{ link?: string; set: (link: string | undefined) => void }> = ({ link, set }) => {
+  const pageOrder = usePDFStore(s => s.pageOrder)
+  const ask = async () => { const to = await askLink(link); if (to) set(to) }
+  return (
+    <div className="row">
+      <button type="button" className="pill grow" onClick={ask} style={{ minWidth: 0 }}><Icon name="link" size={18} /><span className="el" dir="auto">{link ? linkText(link, pageOrder) : 'הוספת קישור'}</span></button>
+      {link && <IconButton icon="trash" label="הסרת הקישור" size={20} onClick={() => set(undefined)} />}
     </div>
   )
 }

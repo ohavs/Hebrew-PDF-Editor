@@ -82,8 +82,8 @@ export const EditorBar: React.FC<{ onSettings: () => void }> = ({ onSettings }) 
       <AnimatePresence initial={false}>
         {row && (
           <m.div key="ctx" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={glide} style={{ overflow: 'hidden' }}>
-            <div className="ctx" {...keepCaret}>
-              {field ? <FieldRow /> : marked && activeTool === 'select' ? <><span className="grow" /><SelectionActions close /></> : <>
+            <div className={`ctx${marked && !field && activeTool === 'select' ? ' evenly' : ''}`} {...keepCaret}>
+              {field ? <FieldRow /> : marked && activeTool === 'select' ? <SelectionActions close /> : <>
               {kind ? <OptionsRow narrow /> : <span className="el grow">{EDIT_TOOLS[activeTool]?.hint}</span>}
               {kind && <IconButton icon="sliders" label="הגדרות כלי" onClick={onSettings} />}
               {selected && <ObjectRow />}

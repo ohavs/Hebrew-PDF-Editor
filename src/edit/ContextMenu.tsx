@@ -3,6 +3,7 @@ import { useAnnotationsStore, useUIStore } from '../store'
 import { useInsertImage } from '../hooks/useInsertImage'
 import { Icon, type IconName } from '../ui/Icon'
 import { Popover } from '../ui/Popover'
+import { linkSelected } from './link'
 import { ACTIONS, holdsObjects, put, type Action } from './actions'
 import { copySelected, markSelected, useSelected } from '../read/selection'
 import { useEdit } from './state'
@@ -40,7 +41,7 @@ export const ContextMenu: React.FC = () => {
           {act('front')}{act('forward')}{act('backward')}{act('back')}<hr />{act('remove')}
         </> : <>
           {marked && <>
-            {row('העתקת הטקסט', 'copy', copySelected, 'Ctrl+C')}{row('הדגשת הטקסט', 'mark', () => markSelected('highlight'))}
+            {row('העתקת הטקסט', 'copy', copySelected, 'Ctrl+C')}{row('הדגשת הטקסט', 'mark', () => markSelected('highlight'))}{row('קישור על הטקסט', 'link', linkSelected)}
             {row('קו מתחת לטקסט', 'under', () => markSelected('underline'))}{row('קו חוצה על הטקסט', 'strike', () => markSelected('strikethrough'))}<hr />
           </>}
           {row('הדבקה כאן', 'paste', paste, 'Ctrl+V')}

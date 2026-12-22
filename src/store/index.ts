@@ -70,6 +70,7 @@ interface UIState {
     confirmLabel: string
     /** A line under the field, for explaining what went wrong. */
     hint: string
+    note: string
     resolve: ((v: string | null) => void) | null
   }
 
@@ -115,7 +116,10 @@ interface UIState {
     suffix?: string
     password?: boolean
     confirmLabel?: string
+    /** What was wrong with the last answer */
     hint?: string
+    /** What may be written, as long as nothing was wrong */
+    note?: string
   }) => Promise<string | null>
   resolvePrompt: (v: string | null) => void
   setAuthorName: (n: string) => void
@@ -151,7 +155,7 @@ export const useUIStore = create<UIState>()((set, get) => ({
   },
   promptDialog: {
     open: false, title: '', value: '', suffix: '',
-    password: false, confirmLabel: 'אישור', hint: '', resolve: null,
+    password: false, confirmLabel: 'אישור', hint: '', note: '', resolve: null,
   },
 
   styles: savedStyles(),
@@ -233,6 +237,7 @@ export const useUIStore = create<UIState>()((set, get) => ({
         password: opts.password ?? false,
         confirmLabel: opts.confirmLabel || 'אישור',
         hint: opts.hint || '',
+        note: opts.note || '',
         resolve,
       },
     })

@@ -9,7 +9,7 @@ import { Sheet } from '../../ui/Sheet'
  */
 export const PromptDialog: React.FC = () => {
   const { promptDialog, resolvePrompt } = usePick(useUIStore, 'promptDialog', 'resolvePrompt')
-  const { open, title, value, suffix, password, confirmLabel, hint } = promptDialog
+  const { open, title, value, suffix, password, confirmLabel, hint, note } = promptDialog
   const [text, setText] = useState(value)
   const inputRef = useRef<HTMLInputElement>(null)
 
@@ -44,6 +44,7 @@ export const PromptDialog: React.FC = () => {
         {suffix && <b style={{ color: 'var(--mute)' }}>{suffix}</b>}
       </div>
       {hint && <div role="alert" style={{ color: 'var(--red)', fontWeight: 600, textAlign: 'center' }}>{hint}</div>}
+      {note && !hint && <p className="m" style={{ textAlign: 'center' }}>{note}</p>}
       <div className="row">
         <button className="pill grow" style={{ minHeight: 52 }} onClick={() => resolvePrompt(null)}>ביטול</button>
         <button className="pill grow dark-pill" style={{ minHeight: 52 }} onClick={submit} disabled={!text.trim()}>{confirmLabel}</button>

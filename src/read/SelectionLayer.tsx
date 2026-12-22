@@ -3,6 +3,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { usePDFStore, useUIStore } from '../store'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { Beside } from '../edit/Beside'
+import { linkSelected } from '../edit/link'
 import { readText } from '../edit/pageText'
 import { useEdit } from '../edit/state'
 import { IconButton } from '../ui/controls'
@@ -47,6 +48,7 @@ export const SelectionActions: React.FC<{ close?: boolean }> = ({ close }) => (
     <IconButton icon="mark" label="הדגשת הטקסט" size={20} onClick={() => markSelected('highlight')} />
     <IconButton icon="under" label="קו מתחת לטקסט" size={20} onClick={() => markSelected('underline')} />
     <IconButton icon="strike" label="קו חוצה על הטקסט" size={20} onClick={() => markSelected('strikethrough')} />
+    <IconButton icon="link" label="קישור על הטקסט" size={20} onClick={linkSelected} />
     <IconButton icon="search" label="חיפוש במסמך" size={20} onClick={searchSelected} />
     {close && <IconButton icon="x" label="ביטול הסימון" size={20} onClick={unselect} />}
   </>

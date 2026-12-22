@@ -488,6 +488,8 @@ input[type=color].sw::-webkit-color-swatch { border: 0; border-radius: 50%; }
 .optrow { display: flex; align-items: center; gap: 10px; min-width: 0; overflow-x: auto; scrollbar-width: none; padding: 4px 3px; }
 .optrow > * { flex: none; }
 .vb .optrow { flex: 1; gap: 6px; }
+/* Seven buttons, on the narrowest phone too */
+.vb .ctx.evenly { gap: 0; justify-content: space-between; }
 .swatches { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .options-panel .swatches { gap: 8px 4px; }
 .phone .options-panel .swatches { gap: 14px 12px; }
