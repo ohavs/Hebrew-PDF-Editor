@@ -5,18 +5,26 @@ set -uo pipefail
 app=io.github.ohavs.hebrewpdf
 out=$1
 
+# A dump fails while the screen is moving, so the previous one is removed first:
+# reading it again would pass a check on a screen that is already gone.
 screen() {
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-  adb shell cat /sdcard/ui.xml | sed 's/></>\n</g' > android-ui.xml
+  adb shell "rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; cat /sdcard/ui.xml 2>/dev/null" | sed 's/></>\n</g' > android-ui.xml
 }
 shot() { adb exec-out screencap -p > "android-$1.png"; }
 fail() {
   echo "FAILED: $1"
   shot fail
-  adb logcat -d > android-log.txt
-  grep -E "FATAL|E AndroidRuntime|RustStdoutStderr|panicked|chromium *:|Tauri" android-log.txt | grep -v nativeloader | tail -40
+  why_it_ended
+  adb logcat -d -b main,system,crash,events > android-log.txt
+  grep -E "FATAL|Fatal signal|E AndroidRuntime|F DEBUG|ANR in|panicked|chromium *:|Tauri|(am|wm)_[a-z_]+: .*$app|(Killing|died).*$app|$app.*(Killing|died)" android-log.txt |
+    grep -v nativeloader | tail -80
   grep -oE '(text|content-desc)="[^"]+"' android-ui.xml | sort -u | head -60
   exit 1
+}
+# Android's own record of why each process of the app ended.
+why_it_ended() {
+  echo "running now: $(adb shell pidof "$app")"
+  adb shell dumpsys activity exit-info "$app" | grep -E "timestamp=|reason=|description=" | head -40
 }
 # Wait until something on screen matches $1.
 see() {
@@ -86,10 +94,17 @@ adb shell input keyevent BACK
 see 'עמ׳ 1/'
 echo "print screen"
 
-adb shell am force-stop "$app"
-adb shell am start -a android.intent.action.VIEW -t application/pdf \
-  -d "content://media/external/downloads/$id" -n "$app/.MainActivity"
-see 'עמ׳ 1/' 40
+# Several cold starts, each still there a moment later: one launch once vanished
+for n in $(seq 8); do
+  adb shell am force-stop "$app"
+  adb shell am start -a android.intent.action.VIEW -t application/pdf \
+    -d "content://media/external/downloads/$id" -n "$app/.MainActivity"
+  see 'עמ׳ 1/' 40
+  sleep 3
+  see 'עמ׳ 1/' 5
+  echo "cold start $n"
+done
+why_it_ended
 shot 5-opened
 echo "opened a file from outside"
 
