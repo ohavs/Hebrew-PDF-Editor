@@ -49,15 +49,23 @@ fn is_newer(candidate: &str, current: &str) -> bool {
     matches!((numbers(candidate), numbers(current)), (Some(a), Some(b)) if a > b)
 }
 
+/// Read directly rather than by running `getprop`: the copy of a running app
+/// that starts another program can hang, and the update check with it.
+#[cfg(target_os = "android")]
+fn system_property(name: &std::ffi::CStr) -> Option<String> {
+    let mut value = [0u8; libc::PROP_VALUE_MAX as usize];
+    // SAFETY: the name ends with a zero, and the system writes at most
+    // PROP_VALUE_MAX bytes, the closing zero included.
+    let length = unsafe { libc::__system_property_get(name.as_ptr(), value.as_mut_ptr().cast()) };
+    let length = usize::try_from(length).ok()?;
+    Some(String::from_utf8_lossy(value.get(..length)?).trim().to_owned())
+}
+
 /// CI tests an update before it is public by pointing the app elsewhere. That
 /// is safe to leave in: nothing without our signature gets installed.
 fn latest_url() -> String {
     #[cfg(target_os = "android")]
-    let other = std::process::Command::new("getprop")
-        .arg("debug.hebrewpdf.updates")
-        .output()
-        .ok()
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned());
+    let other = system_property(c"debug.hebrewpdf.updates");
     #[cfg(not(target_os = "android"))]
     let other = std::env::var("HEBREW_PDF_UPDATES").ok();
     other.filter(|url| !url.is_empty()).unwrap_or_else(|| LATEST.into())

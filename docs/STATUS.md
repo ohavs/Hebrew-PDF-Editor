@@ -59,4 +59,18 @@ Permanent, generated on 2026-12-22. The user holds a copy; CI reads the Actions 
 4. Real form filling. True redaction. Image-only compression.
 5. A corpus of real-world files (ask the user for examples: bank, government forms, scans).
 
-Phase 2, clickable design prototypes, can run alongside it.
+Phase 2, clickable design prototypes, runs alongside it.
+
+## Redesign: what the user asked for (2026-12-22)
+
+Nothing of this goes into the app before the user approves the prototype.
+
+- From three reference pictures take **layout and general look**, not their styling. One design line for both apps; the present colours stay.
+- Phone: like "PDFlex". Tools in the bottom bar, dashed drop area, large option cards, one wide action button.
+- Windows home: like the "DOKU" dashboard. Side menu, search on top, a row of cards, documents with previews, grid or list.
+- Editor: close to today's. Labelled tools on top, a context row under them, page thumbnails at the side. Polish it.
+- It is a **PDF reader** as much as an editor, on both systems.
+- Tools used most: **merge, remove protection, organize**. On the phone the tools matter more than the editor.
+- A print page of our own design on both. (Android still shows its own screen to choose the printer.)
+- Motion everywhere, a pleasant response to every action, "butter smooth". Same language as the user's Noted app: two springs only, touch (k 520, c 25) and glide (k 230, c 30), interruptible, a light haptic on each action, no sounds. Their Car360 uses the `motion` package.
+- Propose every feature popular PDF apps have; keep the less useful ones (shapes and such) in a separate optional list, together in one place.
