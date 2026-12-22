@@ -163,6 +163,16 @@ input.t:focus { border-color: var(--fg); }
 .empty { display: grid; justify-items: center; gap: 8px; padding: 40px 16px; text-align: center; color: var(--mute); }
 .empty b { color: var(--fg); }
 
+/* cutting the sides of a page */
+.cropper { position: relative; width: 100%; margin: 6px auto; background: #fff; box-shadow: 0 1px 6px #0003; }
+.cropper img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.cropper .gone { position: absolute; inset: 0; background: #0008; pointer-events: none; }
+.cropper .cut-to { position: absolute; cursor: move; touch-action: none; outline: 2px solid #000; }
+.cropper [data-hold] { position: absolute; width: 44px; height: 44px; translate: -50% -50%; touch-action: none; display: grid; place-items: center; }
+.cropper [data-hold]::before { content: ''; width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 3px solid #000; }
+.cropper [data-hold="top"]::before, .cropper [data-hold="bottom"]::before { width: 26px; height: 8px; border-radius: 4px; }
+.cropper [data-hold="left"]::before, .cropper [data-hold="right"]::before { width: 8px; height: 26px; border-radius: 4px; }
+
 /* one tool */
 .lead { margin: 6px 0 18px; font-size: 15px; color: var(--mute); }
 .desk .tool { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 22px; align-items: start; }

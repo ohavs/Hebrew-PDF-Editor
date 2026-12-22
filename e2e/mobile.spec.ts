@@ -146,7 +146,7 @@ test.describe('mobile interaction', () => {
       // Names of files end in three dots
       return box.width > 0 && b.innerText.trim() && !b.querySelector('.el') && (inside.left < box.left - 1 || inside.right > box.right + 1 || inside.left < -1 || inside.right > 361)
     }).map(b => `${location.hash} ${b.innerText}`))
-    for (const tool of ['organize', 'merge', 'split', 'extract', 'reverse', 'page-numbers', 'to-image', 'to-word', 'to-excel', 'protect', 'compress', 'watermark', 'compare', 'marks']) {
+    for (const tool of ['organize', 'merge', 'split', 'extract', 'reverse', 'page-numbers', 'to-image', 'to-word', 'to-excel', 'protect', 'compress', 'watermark', 'compare', 'marks', 'crop', 'details']) {
       await page.evaluate(to => { location.hash = to }, `#/tools/${tool}`)
       await expect(page.locator('.view')).toHaveCount(1)
       await page.waitForTimeout(400)

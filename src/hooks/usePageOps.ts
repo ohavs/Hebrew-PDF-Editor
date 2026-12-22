@@ -195,6 +195,17 @@ export function usePageOps() {
     }
   }
 
+  /** Changes the pages where they are. What gives false changed nothing. */
+  const changePages = async (change: (doc: PDFDocument) => boolean | void): Promise<boolean> => {
+    const labels = bakedLabels(), { pageOrder, currentPage } = usePDFStore.getState(), at = Math.max(0, pageOrder.indexOf(currentPage))
+    const doc = await PDFDocument.load(await getEdited())
+    if (change(doc) === false) return false
+    if (!await loadPDF((await doc.save()).buffer as ArrayBuffer, { name: fileName })) return false
+    usePDFStore.getState().setPageLabels(labels)
+    usePDFStore.getState().setCurrentPage(at)
+    return true
+  }
+
   const rotateAllPages = async (): Promise<boolean> => {
     try {
       const labels = bakedLabels()
@@ -207,5 +218,5 @@ export function usePageOps() {
     } catch (e) { console.error(e); addToast('שגיאה בסיבוב', 'error'); return false }
   }
 
-  return { deletePage, duplicatePage, addBlankAfter, addFromFile, rotateAllPages, getEdited }
+  return { deletePage, duplicatePage, addBlankAfter, addFromFile, rotateAllPages, changePages, getEdited }
 }

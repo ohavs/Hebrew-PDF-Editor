@@ -54,6 +54,11 @@ const ART = {
     <Page x={56} y={27} w={30} h={42} r={9}><Big x={15} y={29} size={20} c={RULE}>3</Big></Page>
     <Go to="translate(0px, 11px)"><Page x={32} y={10} w={32} h={45} fill={GREEN}><Big x={16} y={31} size={22} c="#fff">2</Big></Page></Go>
   </>,
+  crop: <>
+    <Page x={18} y={14} w={60} h={70}><Picture x={13} y={19} w={34} h={32} /></Page>
+    <Go to="translate(4px, 4px)"><path d="M24 9v14M10 26h43" fill="none" stroke={INK} strokeWidth="5" strokeLinecap="round" /><path d="M24 23v41" stroke={INK} strokeWidth="5" strokeLinecap="round" /></Go>
+    <Go to="translate(-4px, -4px)"><path d="M72 88V74M86 71H43" fill="none" stroke={GREEN} strokeWidth="5" strokeLinecap="round" /><path d="M72 74V33" stroke={GREEN} strokeWidth="5" strokeLinecap="round" /></Go>
+  </>,
   merge: <>
     <Go to="translate(9px, 0px) rotate(9deg)"><Page x={9} y={22} r={-13} fill={LEAF}><Text x={35} y={10} w={[26, 20, 28, 0, 14]} c={GREEN} /></Page></Go>
     <Go to="translate(-9px, 0px) rotate(-9deg)"><Page x={45} y={18} r={11}><Text x={35} y={10} w={[28, 22, 27, 18, 28, 12]} /></Page></Go>
