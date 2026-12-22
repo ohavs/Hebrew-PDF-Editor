@@ -8,7 +8,7 @@ What exists: one Rust engine used by a Windows app and an Android app. Open (inc
 
 | Check | Result |
 |---|---|
-| Windows installer / Android APK size | 6.2 MB / 8.3 MB |
+| Windows installer / Android APK size | 6.2 MB / 16.9 MB |
 | 500 pages: open and draw a page (Windows CI machine) | 12 ms |
 | Draw a page 1200 px wide (same machine) | median 4.5 ms |
 | Search all 500 pages (same machine) | 0.55 s |
