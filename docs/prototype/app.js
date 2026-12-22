@@ -3,6 +3,8 @@ class App {
   constructor(el, desk) {
     this.el = el; this.desk = desk; this.scale = 1;
     this.at = { name: 'home' }; this.back = [];
+    // How often each tool finished a job. The three highest fill the blocks on the phone's home page
+    this.uses = { merge: 3, unlock: 3, organize: 3 };
     this.s = { grid: true, sel: [], q: '', merge: ['lease', 'quote', 'sum'], order: 'manual', tool: {}, pw: '', why: 'pass', org: this.pagesOf('lease'), osel: [], orgDoc: 'lease', read: 'day', ed: 'lease', color: '#ffe94d', pr: { copies: 1, range: 'all', per: 1, color: true, duplex: true, margin: false, printer: 'HP LaserJet, חדר עבודה' } };
     el.innerHTML = desk ? `<div class="shell"><nav class="side" aria-label="תפריט"></nav><div class="pane"></div></div>` : `<div class="pane" style="position:absolute;inset:0 0 82px"></div><nav class="nav" aria-label="כלים" style="position:absolute;bottom:0;left:0;right:0"></nav>`;
     this.pane = el.querySelector('.pane'); this.menu = el.querySelector('nav');
@@ -58,10 +60,10 @@ class App {
     if (this.view.querySelector('.cv')) this.editor();
   }
   drawMenu() {
-    const n = this.at.name, cur = ['home', 'merge', 'unlock', 'organize', 'tools'].includes(n) ? n : n === 'tool' ? 'tools' : null;
+    const n = this.at.name, cur = !this.desk && ['merge', 'unlock', 'organize'].includes(n) ? 'tools' : n === 'tool' ? 'tools' : ['read', 'print'].includes(n) ? null : n;
     const items = this.desk
       ? [['home', 'המסמכים שלי', 'home'], ['starred', 'מועדפים', 'star'], 0, ['merge', 'מיזוג', 'merge'], ['unlock', 'הסרת הגנה', 'unlock'], ['organize', 'ארגון דפים', 'pages'], ['tools', 'כל הכלים', 'tools']]
-      : [['home', 'מסמכים', 'home'], ['merge', 'מיזוג', 'merge'], ['organize', 'ארגון', 'pages'], ['unlock', 'הסרת הגנה', 'unlock'], ['tools', 'כל הכלים', 'tools']];
+      : [['home', 'בית', 'home'], ['files', 'קבצים', 'open'], ['tools', 'כלים', 'tools'], ['settings', 'הגדרות', 'gear']];
     const c = n === 'starred' ? 'starred' : cur;
     if (!this.menu.childElementCount) this.menu.innerHTML = (this.desk ? `<div class="logo">PDF Pro<span>${ic('file')}</span></div>` : '') + items.map(x => x ? `<button class="n" data-a="tab:${x[0]}" data-n="${x[0]}">${this.desk ? ic(x[2]) : `<span>${ic(x[2])}</span>`}${x[1]}</button>` : '<small>כלים</small>').join('')
       + (this.desk ? `<span class="grow"></span><button class="n" data-a="theme">${ic('moon')}מצב כהה</button><button class="n" data-a="say:מותקנת הגרסה האחרונה">${ic('down')}בדיקת עדכונים</button>` : '');
@@ -73,7 +75,11 @@ class App {
   /* ---------- screens ---------- */
   screen() { const n = this.at.name; return n === 'starred' ? this.home(true) : n === 'read' ? (this.desk ? this.edDesk() : this.edPhone()) : n === 'print' ? this.printPage() : this[n](); }
   head() { return this.desk ? `<header class="top"><label class="srch">${ic('search')}<input id="q-${this.desk}" placeholder="חיפוש במסמכים ובכלים" aria-label="חיפוש" data-i="find" value="${this.s.q}"></label><span class="grow"></span><button class="pill" data-a="tab:tools">${ic('plus')}מסמך חדש</button><button class="pill dark" data-a="pick:read">${ic('open')}פתיחת קובץ</button></header>`
-    : `<header class="ph"><div class="logo">PDF Pro<span>${ic('file')}</span></div><span class="grow"></span><button class="ib" data-a="theme" aria-label="מצב כהה">${ic('moon')}</button></header>`; }
+    : `<header class="ph">${['merge', 'unlock', 'organize', 'tool'].includes(this.at.name) ? `<button class="ib" data-a="goBack" aria-label="חזרה">${ic('back')}</button>` : ''}<div class="logo">PDF Pro<span>${ic('file')}</span></div></header>`; }
+  files() { return this.head() + `<div class="scr"><div class="body"><h1>הקבצים שלי</h1><label class="srch" style="width:100%;height:52px;margin:16px 0;background:var(--card)">${ic('search')}<input id="q-files" placeholder="חיפוש בקבצים" aria-label="חיפוש בקבצים" data-i="findFile"></label><div class="stack">${DOCS.map(d => this.frow(d, this.starB(d))).join('')}</div></div></div>`; }
+  findFile(q) { this.view.querySelectorAll('.f').forEach(e => e.hidden = !doc(e.dataset.k).n.includes(q)); }
+  settings() { return this.head() + `<div class="scr"><div class="body"><h1>הגדרות</h1><div class="tl" style="margin-top:16px">${[['theme', 'moon', 'מצב כהה', 'החלפה בין בהיר לכהה'], ['say:מותקנת הגרסה האחרונה', 'down', 'בדיקת עדכונים', 'גם נבדק לבד בכל פתיחה'], ['say:ניהול החתימות ייפתח מכאן', 'sign', 'החתימות שלי', 'חתימה, ראשי תיבות וחותמת'], ['say:הסנכרון יוגדר מכאן', 'share', 'סנכרון עם המחשב', 'דרך Google Drive שלך']].map(x => `<button class="card" data-a="${x[0]}"><span class="tic">${ic(x[1])}</span><span class="grow"><b>${x[2]}</b><span class="m">${x[3]}</span></span></button>`).join('')}</div></div></div>`; }
+  starB(d) { return `<button class="ib star ${d.star ? 'on' : ''}" data-a="fav:${d.id}" aria-label="מועדף" aria-pressed="${!!d.star}">${ic('star')}</button>`; }
   card(d) {
     const sel = this.s.sel.includes(d.id);
     return `<article class="card d ${sel ? 'sel' : ''}" data-k="${d.id}"><button class="open" data-a="show:${d.id}" aria-label="פתיחת ${d.n}"></button><div class="pv">${page(d, 0)}</div><div class="meta"><div class="grow"><b class="el">${d.n}</b><span class="m">${d.lock ? 'מוגן בסיסמה' : d.p + ' עמ׳'} · ${d.t}</span></div><button class="ib star ${d.star ? 'on' : ''}" data-a="fav:${d.id}" aria-label="מועדף" aria-pressed="${!!d.star}">${ic('star')}</button></div><button class="ck" data-a="pickDoc:${d.id}" aria-label="בחירת ${d.n}" aria-pressed="${sel}">${ic('check')}</button></article>`;
@@ -85,8 +91,8 @@ class App {
       ${star || this.s.q ? '<div style="height:18px"></div>' : `<div class="t6" style="margin-top:20px">${T('merge', 1)}${T('unlock', 1)}${T('organize', 1)}${T('sign')}${T('squeeze')}${T('toword')}</div><h2>אחרונים</h2>`}
       <div class="docs ${this.s.grid ? '' : 'list'}">${L.map(d => this.card(d)).join('') || '<p class="m">אין מסמך בשם הזה.</p>'}</div></div></div>${this.selbar()}`;
     return this.head() + `<div class="scr"><div class="body"><h1>מה פותחים היום?</h1><button class="drop" style="margin-top:16px" data-a="pick:read"><span class="tic">${ic('open')}</span><b>פתיחת PDF</b><span class="m">לקריאה, לעריכה או לחתימה</span></button>
-      <div class="sec">הכלים שלך</div><div class="quick">${['merge', 'unlock', 'organize'].map(t => T(t, 1)).join('')}</div>
-      <div class="sec">אחרונים</div><div class="stack">${DOCS.map(d => this.frow(d, `<button class="ib star ${d.star ? 'on' : ''}" data-a="fav:${d.id}" aria-label="מועדף" aria-pressed="${!!d.star}">${ic('star')}</button>`)).join('')}</div></div></div>`;
+      <div class="sec">הכלים שלך</div><div class="quick">${this.top3().map(t => T(t, 1)).join('')}</div><button class="pill" style="width:100%;margin-top:10px;min-height:50px" data-a="tab:tools">${ic('tools')}כל הכלים</button>
+      <div class="sec">אחרונים</div><div class="stack">${DOCS.map(d => this.frow(d, this.starB(d))).join('')}</div></div></div>`;
   }
   selbar() { const n = this.s.sel.length; return n ? `<div class="selbar" data-k="selbar"><button class="pill mint" data-a="mergeSel" ${n < 2 ? 'disabled' : ''}>${ic('merge')}מיזוג</button><button class="pill" data-a="share">${ic('share')}שיתוף</button><button class="pill" data-a="print:${this.s.sel[0]}">${ic('print')}הדפסה</button><span class="grow"></span><b>${n === 1 ? 'מסמך אחד נבחר' : n + ' מסמכים נבחרו'}</b><button class="ib" style="background:none" data-a="clearSel" aria-label="ביטול הבחירה">${ic('x')}</button></div>` : ''; }
   find(q) { this.s.q = q; const f = this.view.querySelector('.docs'); if (!f) return this.tab('home'); const p = this.view.querySelector('input'), c = p.selectionStart; this.redraw(); const x = this.view.querySelector('input'); x.focus(); x.setSelectionRange(c, c); }
@@ -134,11 +140,12 @@ class App {
   tool() { const id = this.at.id, o = OPTS[id]; return this.frame(id, `<div class="stack">${this.frow(doc('lease'))}</div><button class="drop" style="margin-top:12px;padding:18px" data-a="pick:read"><b class="row">${ic('open')}החלפת הקובץ</b></button>`, o ? `<b>${id === 'squeeze' ? 'כמה להקטין?' : 'איך?'}</b>${this.radios(id, o, this.s.tool[id] ?? (id === 'squeeze' ? 1 : 0))}` : ''); }
 
   // The button fills while working, then the result comes up
+  top3() { return Object.keys(TOOLS).sort((a, b) => (this.uses[b] ?? 0) - (this.uses[a] ?? 0)).slice(0, 3); }
   async run(id, b) {
     if (id === 'unlock' && this.s.why === 'pass' && !this.s.pw) { const i = this.view.querySelector('input.t'); tap(30); i.focus(); return go(i, [0, -9, 8, -5, 3, 0].map(x => ({ transform: `translateX(${x}px)` })), { duration: 380, easing: 'ease-out' }); }
     const all = this.view.querySelectorAll('.cta'); all.forEach(c => { c.style.pointerEvents = 'none'; c.querySelector('span').textContent = 'רגע…'; c.querySelector('s').animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: calm.matches ? 60 : 850, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' }); });
     if (id === 'merge') { const f = [...this.view.querySelectorAll('#ml .f')], t = f[0].getBoundingClientRect(); f.forEach((e, i) => { const r = e.getBoundingClientRect(); e.style.zIndex = 9 - i; e.style.position = 'relative'; go(e, [{ transform: 'none' }, { transform: `translateY(${(t.y - r.y) / this.scale + i * 7}px) scale(${1 - i * .035})` }], glide, { fill: 'both', delay: 120 + i * 60 }); }); }
-    await wait(850); tap(18);
+    await wait(850); tap(18); this.uses[id] = (this.uses[id] ?? 0) + 1;
     if (id === 'unlock') { doc('bank').lock = 0; const k = this.view.querySelector('.sk'); go(k, [{ transform: 'none' }, { transform: 'translateY(-2.5px)' }], touch, { fill: 'forwards' }); go(this.view.querySelector('#lk'), [{ transform: 'scale(.86)' }, { transform: 'none' }], touch); await wait(480); }
     this.redraw(false);
     const R = { merge: ['הקבצים מוזגו', 'מסמך ממוזג.pdf', `${this.s.merge.reduce((a, x) => a + doc(x).p, 0)} עמודים`], unlock: ['ההגנה הוסרה', 'דף חשבון נובמבר.pdf', 'אפשר לפתוח, להדפיס ולהעתיק'], organize: ['הסדר החדש נשמר', doc(this.s.orgDoc).n, `${this.s.org.length} עמודים`], squeeze: ['הקובץ נדחס', 'חוזה שכירות.pdf', '1.2MB ← 410KB (מספרים לדוגמה)'] }[id] ?? ['מוכן', 'חוזה שכירות.pdf', TOOLS[id][0]];

@@ -243,3 +243,4 @@ input.t:focus{outline:0;border-color:var(--fg)}
 .phone .view:has(.ctx:not([hidden])) .pno{bottom:158px}
 .ctx .sw{flex:none;width:32px;height:32px;min-height:0}
 .cv[data-tool=pen],.cv[data-tool=mark],.cv[data-tool=redact],.cv[data-tool=sign]{user-select:none;-webkit-user-select:none}
+.phone .ph{min-height:68px}

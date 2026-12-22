@@ -1,6 +1,6 @@
 # Status
 
-Updated 2026-12-22. Work happens on `claude/native-apps`.
+Updated 2026-12-22. Work happens on `claude/native-apps`. 0.2.0 is out; the redesign is approved; **0.3.0 is next, see the last section**.
 
 ## Where we are: version 0.2.0, the whole product as an app
 
@@ -51,28 +51,33 @@ Permanent, generated on 2026-12-22. The user holds a copy; CI reads the Actions 
 - Android certificate SHA-256: `3B:5B:8C:A3:A6:33:87:2E:62:29:57:B1:C1:7E:74:1C:86:2D:A8:36:75:F4:EB:FF:60:B7:67:A2:66:23:BB:86`. CI refuses to build with any other.
 - The updater's public key is in `updates.rs`.
 
-## Next: phase 1, the core
+## Next: build the approved design into the app (0.3.0)
 
-1. `crates/engine`: a document model of its own: an unchanged base file plus a log of operations, each object with a stable id. Undo, redo and later sync all come from that log. Phase 0 edits PDFium's document directly, which has to change.
-2. Edits kept as standard PDF annotations where possible, so they stay editable in other apps.
-3. Page operations: reorder, rotate, delete, duplicate, insert, merge, split, extract.
-4. Real form filling. True redaction. Image-only compression.
-5. A corpus of real-world files (ask the user for examples: bank, government forms, scans).
+The user approved the design on 2026-12-22: https://claude.ai/artifact/RS8phpGVo8WaPui9yENhbM, source in `docs/prototype/` (plain files, serve the folder). **It is the reference: match its layout, colours and motion.** Do not ask again about what is decided here; start building.
 
-Phase 2, clickable design prototypes, runs alongside it.
+### The brief
 
-## Redesign: what the user asked for (2026-12-22)
+- One design line for both apps, in the existing colours (white, `#e5e7eb`, black, mint `#d1ffca`, yellow for marks). Heebo. Line icons, no emoji.
+- **Phone.** Bottom bar: home, files, tools, settings. The three favourite tools are **not** in the bar (user's correction): they are three blocks on the home page, with an "all tools" button under them, besides the tools tab. Tool screens: files as cards, dashed "add", large option cards, one wide action button, a result sheet with open, share and print.
+- The three blocks start as merge, remove protection, organize, and **follow use**: count finished jobs per tool, stored on the device, recent ones weighing more. Reorder only when the home page is entered, never under the finger.
+- **Windows.** Side menu, search on top, tool cards, documents as cards or list, multi-select with an action bar. Editor: document tabs, labelled tools, a context row, thumbnails at the side.
+- It is a **PDF reader** as much as an editor. On the phone, tools matter more than the editor.
+- A print page of our own on both. Android still shows its own screen to choose the printer. On Windows, printing without the system's window needs native code (list printers, send pages); today the web view prints.
+- Motion on everything, "butter smooth". Two springs only, as in the user's Noted app: touch (k 520, c 25) and glide (k 230, c 30), interruptible, a light haptic on each action (native on Android), no sounds, reduced motion respected. The `motion` package is planned; keep its size in check with LazyMotion.
 
-Nothing of this goes into the app before the user approves the prototype.
+### Order of work
 
-**Now:** the clickable prototype is with the user: https://claude.ai/artifact/RS8phpGVo8WaPui9yENhbM, source in `docs/prototype/` (plain files, serve the folder). It has the phone app, the Windows app and a tab where the user ticks proposed features and copies the choice. Waiting for: approval or changes, and that list. Then build it into the app on the existing tools, with the `motion` package.
+Each version is complete and keeps all 17 tools. Every "engine" item needs phase 1 of PLAN.md first: a document model of an unchanged base file plus a log of operations with stable ids, edits as standard PDF annotations, and a corpus of real files (ask the user for bank, government and scanned examples).
 
-- From three reference pictures take **layout and general look**, not their styling. One design line for both apps; the present colours stay.
-- Phone: like "PDFlex". Tools in the bottom bar, dashed drop area, large option cards, one wide action button.
-- Windows home: like the "DOKU" dashboard. Side menu, search on top, a row of cards, documents with previews, grid or list.
-- Editor: close to today's. Labelled tools on top, a context row under them, page thumbnails at the side. Polish it.
-- It is a **PDF reader** as much as an editor, on both systems.
-- Tools used most: **merge, remove protection, organize**. On the phone the tools matter more than the editor.
-- A print page of our own design on both. (Android still shows its own screen to choose the printer.)
-- Motion everywhere, a pleasant response to every action, "butter smooth". Same language as the user's Noted app: two springs only, touch (k 520, c 25) and glide (k 230, c 30), interruptible, a light haptic on each action, no sounds. Their Car360 uses the `motion` package.
-- Propose every feature popular PDF apps have; keep the less useful ones (shapes and such) in a separate optional list, together in one place.
+| Version | Content |
+|---|---|
+| **0.3.0** | The whole new design on the existing tools; print page; follow-use blocks; favourites; default PDF app; resume at the last page |
+| 0.4.0, reader | Several open documents; contents and bookmarks; search with a result list; reading modes (night, warm, single, two pages, continuous); text only; automatic margin crop; select and copy with correct Hebrew order; one search for everything (Ctrl+K); all PDFs on the device; folders and tags |
+| 0.5.0, tools | Merge chosen pages; insert pages from another file; crop and resize pages; add a password; share straight into a tool; several actions in a row; one action on many files; rename and document details |
+| 0.6.0, engine | Edit existing text; real form filling; true redaction; notes with a list; several saved signatures; links; save over the original; earlier versions; remove protection and compress without turning pages into pictures |
+| 0.7.0, camera | Scan with straightening and cropping; OCR in Hebrew and English on the device |
+| 0.8.0 | Sync between PC and phone through the user's Google Drive; Android widget; stylus with palm rejection; signing with a certificate |
+
+The order is mine, the list is the user's; they may reorder it. Check before promising: "all PDFs on the device" needs a broad storage permission that Google Play restricts, and OCR and certificate signing need a library chosen.
+
+**Declined for now, do not build:** read aloud, auto-scroll, shapes, ready-made stamps, measuring, creating forms, Bates numbering, attachments inside a PDF, backgrounds and headers, PDF/A, AI summary.
