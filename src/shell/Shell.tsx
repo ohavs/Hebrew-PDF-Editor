@@ -6,6 +6,7 @@ import * as m from 'motion/react-m'
 import { useUIStore, usePDFStore, usePick } from '../store'
 import { useLibrary } from '../store/library'
 import { useDocuments } from '../hooks/useDocuments'
+import { pickFor } from '../native/original'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { Icon, type IconName } from '../ui/Icon'
 import { Art } from '../ui/Art'
@@ -27,7 +28,7 @@ const toolIn = (path: string) => /^\/(?:tools|convert)\/([\w-]+)/.exec(path)?.[1
 
 /** The one hidden picker behind every "open a file" button. */
 let picker: HTMLInputElement | null = null
-export const pickFile = () => picker?.click()
+export const pickFile = () => { if (picker) pickFor(picker) }
 
 /** Files dropped or picked anywhere: one opens, several are merged. */
 function useIncoming(path: string) {

@@ -6,6 +6,7 @@ import { follow, useLibrary } from '../store/library'
 import { beside, comeBack, drop, nameFor, openedBefore, originOf, park, renameTab, show, startAnew, tabOf, useTabs, type Tab } from '../store/tabs'
 import { freeName, listSessions, renameSession, sessionIdForName, type SessionMeta } from '../utils/sessions'
 import { setBookmarks, useBookmarks } from '../read/places'
+import { cameFrom, originalFollows, originalOf, type Original } from '../native/original'
 import { loadPDF } from './usePDF'
 import { resumeSession } from './useSessions'
 
@@ -46,7 +47,12 @@ export async function closeTab(key: number): Promise<boolean> {
 }
 
 /** A file from outside. Work that was done on it and is in no file yet comes back with it. */
-async function fromOutside(data: ArrayBuffer | Promise<ArrayBuffer>, name: string) {
+async function fromOutside(data: ArrayBuffer | Promise<ArrayBuffer>, name: string, from?: Original | null | Promise<Original | null>) {
+  const opened = await openOutside(data, name)
+  if (opened && from) cameFrom(await from)
+  return opened
+}
+async function openOutside(data: ArrayBuffer | Promise<ArrayBuffer>, name: string) {
   const bytes = await data, origin = await originOf(bytes)
   const { tab, kept } = await openedBefore(name, origin, bytes.byteLength)
   if (tab) return goToTab(tab)
@@ -77,8 +83,8 @@ function documents(navigate: NavigateFunction) {
   }
 
   return {
-    openFile: (file: File, to: string | null = '/editor') => go(to, () => fromOutside(file.arrayBuffer(), file.name)),
-    openBytes: (data: ArrayBuffer | Promise<ArrayBuffer>, name: string, to: string | null = '/editor') => go(to, () => fromOutside(data, name)),
+    openFile: (file: File, to: string | null = '/editor') => go(to, () => fromOutside(file.arrayBuffer(), file.name, originalOf(file))),
+    openBytes: (data: ArrayBuffer | Promise<ArrayBuffer>, name: string, to: string | null = '/editor', from?: Original | null) => go(to, () => fromOutside(data, name, from)),
     openUrl: (url: string) => go('/editor', () => loadPDF(url)),
     openSaved: async (d: SessionMeta, to: string | null = '/editor') => {
       const tab = tabOf(d.id)
@@ -109,6 +115,7 @@ export async function renameDocument(from: string, to: string): Promise<string |
   }
   if (onScreen()) usePDFStore.setState({ fileName: name })
   else renameTab(id, name)
+  originalFollows(from, name)
   await useLibrary.getState().refresh()
   return name
 }

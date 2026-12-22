@@ -11,6 +11,7 @@ import { step, useSearch } from '../read/find'
 import { marked, searchSelected, selectPage, unselect } from '../read/selection'
 import type { Annotation, ToolType } from '../store/types'
 import { isNative } from '../native/host'
+import { pickFor } from '../native/original'
 import { useTabs } from '../store/tabs'
 import { goToTab, useDocuments } from './useDocuments'
 import { useCloseTab } from './useLeave'
@@ -25,7 +26,7 @@ function nextTab(by: 1 | -1) {
 function pickAnother(use: (f: File) => void) {
   const input = Object.assign(document.createElement('input'), { type: 'file', accept: '.pdf,application/pdf' })
   input.onchange = () => { if (input.files![0]) use(input.files![0]) }
-  input.click()
+  pickFor(input)
 }
 
 /** The keys of the editor. Letters go by their place on the keyboard: in Hebrew they are other letters. */

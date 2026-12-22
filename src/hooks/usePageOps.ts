@@ -8,6 +8,7 @@ import { copyPages, withPages } from '../utils/copyPages'
 import { embedAnnotationsIntoPdf, shareOrDownload, downloadBlob } from '../utils/pdfExport'
 import { lock, passwordOf, unlock } from '../utils/lock'
 import { askFileName, openFile } from '../components/ui/PromptDialog'
+import { saveOver } from '../native/original'
 import { parseRanges } from '../components/tools/toolsShared'
 
 /**
@@ -59,12 +60,18 @@ export function useDownloadDocument() {
 
   const finish = async (mode: 'download' | 'share', opts?: { suffix?: string }): Promise<boolean> => {
     if (!pdfDoc) return false
+    const edited = async () => closedAgain(await getEdited({ withDecorations: true }))
+    if (mode === 'download') {
+      const over = await saveOver(edited)
+      if (over === true) savedToFile()
+      if (over !== 'copy') return over
+    }
     const base = fileName.replace(/\.pdf$/i, '')
     const suggested = `${base}${opts?.suffix ?? '-ערוך'}.pdf`
     const outName = await askFileName(suggested, '.pdf')
     if (!outName) return false
     try {
-      const bytes = await closedAgain(await getEdited({ withDecorations: true }))
+      const bytes = await edited()
       if (mode === 'share') {
         const outcome = await shareOrDownload(bytes, outName)
         savedToFile()

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { usePDFStore, usePick } from '../../store'
 import { useLibrary } from '../../store/library'
 import { useTabs, type Tab } from '../../store/tabs'
+import { pickFor } from '../../native/original'
 import { goToTab, useDocuments } from '../../hooks/useDocuments'
 import { useCloseTab } from '../../hooks/useLeave'
 import { DocRow, Thumb, pagesText, useDocActions } from '../../shell/Docs'
@@ -57,7 +58,7 @@ const Another: React.FC<{ onDone: () => void; onNew: () => void }> = ({ onDone, 
   return (
     <div className="stack" style={{ gap: 10 }}>
       <div className="row">
-        <button type="button" className="pill dark-pill grow" onClick={() => file.current!.click()}><Icon name="open" />פתיחת קובץ</button>
+        <button type="button" className="pill dark-pill grow" onClick={() => pickFor(file.current!)}><Icon name="open" />פתיחת קובץ</button>
         <button type="button" className="pill grow" onClick={() => { onDone(); onNew() }}><Icon name="plus" />מסמך חדש</button>
       </div>
       <input ref={file} type="file" accept=".pdf,application/pdf" hidden aria-label="קובץ PDF נוסף"

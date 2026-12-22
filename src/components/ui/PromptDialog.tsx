@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { PasswordError, keepPassword, passwordOf, unlock } from '../../utils/lock'
 import { useUIStore, usePick } from '../../store'
 import { Sheet } from '../../ui/Sheet'
@@ -13,9 +13,10 @@ export const PromptDialog: React.FC = () => {
   const [text, setText] = useState(value)
   const inputRef = useRef<HTMLInputElement>(null)
 
+  // Before it is seen: set any later, it would wipe out what was typed at once
+  useLayoutEffect(() => { if (open) setText(value) }, [open, value])
   useEffect(() => {
     if (!open) return
-    setText(value)
     const t = setTimeout(() => { inputRef.current?.focus(); inputRef.current?.select() }, 60)
     return () => clearTimeout(t)
   }, [open, value])

@@ -1,5 +1,6 @@
 import { usePDFStore } from '../store'
 import { takeOpenedFile } from './host'
+import { watchDrops } from './original'
 
 let waiting: Awaited<ReturnType<typeof takeOpenedFile>> = null
 
@@ -8,6 +9,7 @@ let waiting: Awaited<ReturnType<typeof takeOpenedFile>> = null
  * starts in that file, and not on the home screen on the way to it.
  */
 export async function start() {
+  watchDrops()
   waiting = await takeOpenedFile()
   if (!waiting) return
   // Several together are for a tool, not for reading

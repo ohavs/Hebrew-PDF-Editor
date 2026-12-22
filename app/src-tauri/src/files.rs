@@ -5,7 +5,9 @@ use std::collections::VecDeque;
 use std::collections::HashMap;
 use std::fs;
 use std::io::Write;
-use std::path::{Path, PathBuf};
+#[cfg(desktop)]
+use std::path::Path;
+use std::path::PathBuf;
 use std::sync::Mutex;
 
 use base64::prelude::{Engine as _, BASE64_STANDARD};
@@ -116,6 +118,38 @@ pub async fn save_to_downloads(app: AppHandle, files: State<'_, Files>, id: Stri
     .await
 }
 
+/// Writes a staged file over one that was opened. It takes its place whole, so
+/// a failure half way leaves the file as it was.
+#[cfg(desktop)]
+#[tauri::command]
+pub async fn save_over(files: State<'_, Files>, id: String, opened: String) -> Outcome<()> {
+    let target = files.get(&opened)?;
+    let staged = files.remove(&id)?;
+    blocking(move || {
+        replace(&staged, &target)?;
+        let _ = fs::remove_dir_all(staged.parent().expect("built with a parent"));
+        Ok(())
+    })
+    .await
+}
+
+#[cfg(desktop)]
+fn replace(from: &Path, target: &Path) -> Outcome<()> {
+    // Beside it: only within one disk does a file take the place of another at once
+    let beside = target.with_file_name(format!(".hebrew-pdf-{}.tmp", std::process::id()));
+    let done = fs::File::open(from)
+        .and_then(|mut f| {
+            let mut out = fs::File::create(&beside)?;
+            std::io::copy(&mut f, &mut out)?;
+            out.sync_all()
+        })
+        .and_then(|_| fs::rename(&beside, target));
+    if done.is_err() {
+        let _ = fs::remove_file(&beside);
+    }
+    Ok(done?)
+}
+
 /// Never overwrites: "a.pdf", then "a (1).pdf", as browsers do.
 #[cfg(desktop)]
 fn copy_to_free_name(from: &Path, dir: &Path) -> Outcome<String> {
@@ -146,6 +180,8 @@ pub struct Opened {
     name: String,
     /// How many files another app shared together. None were, if this one was opened.
     shared: u32,
+    /// The folder it lies in, if it can be written over.
+    folder: Option<String>,
 }
 
 #[cfg(desktop)]
@@ -153,7 +189,8 @@ pub struct Opened {
 pub fn take_opened_file(files: State<'_, Files>) -> Option<Opened> {
     let path = files.waiting.lock().unwrap().pop_front()?;
     let name = path.file_name()?.to_string_lossy().into_owned();
-    Some(Opened { id: files.add(|_| path).0, name, shared: 0 })
+    let folder = path.parent().and_then(Path::file_name).map(|f| f.to_string_lossy().into_owned());
+    Some(Opened { id: files.add(|_| path).0, name, shared: 0, folder: Some(folder.unwrap_or_default()) })
 }
 
 /// Another file was double clicked while the app is open: it opens in this same
@@ -171,15 +208,17 @@ pub fn open_another(app: &AppHandle, args: Vec<String>, folder: String) {
     }
 }
 
-/// `opened://localhost/<id>` → the file's bytes, once.
+/// `opened://localhost/<id>` → the file's bytes. On Android once: what it opens is a copy made for us.
 pub fn serve_opened(ctx: UriSchemeContext<'_, Wry>, request: Request<Vec<u8>>, responder: UriSchemeResponder) {
     let app = ctx.app_handle().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let id = request.uri().path().trim_matches('/');
-        let bytes = app.state::<Files>().remove(id).and_then(|path| {
+        let files = app.state::<Files>();
+        #[cfg(desktop)]
+        let bytes = files.get(id).and_then(|path| Ok(fs::read(path)?));
+        #[cfg(target_os = "android")]
+        let bytes = files.remove(id).and_then(|path| {
             let bytes = fs::read(&path)?;
-            // A copy made for us, unlike the file itself that a desktop opens
-            #[cfg(target_os = "android")]
             let _ = fs::remove_file(&path);
             Ok(bytes)
         });
@@ -240,6 +279,11 @@ mod android_only {
     }
 
     #[tauri::command]
+    pub fn save_over(id: String, opened: String) -> Outcome<()> {
+        Err(Failure(format!("cannot save {id} over {opened} here")))
+    }
+
+    #[tauri::command]
     pub async fn share_file(files: State<'_, Files>, android: State<'_, Android>, id: String) -> Outcome<()> {
         let path = files.remove(&id)?;
         android.0.run_mobile_plugin_async::<Value>("share", json!({ "path": path })).await?;
@@ -273,6 +317,7 @@ mod android_only {
             id: files.add(|_| path).0,
             name: waiting.name.unwrap_or_else(|| "מסמך.pdf".into()),
             shared: waiting.shared.unwrap_or(0),
+            folder: None,
         }))
     }
 
@@ -321,6 +366,23 @@ mod tests {
         assert_eq!(copy_to_free_name(&staged, &downloads).unwrap(), "א (1).pdf");
         assert_eq!(fs::read_to_string(downloads.join("א.pdf")).unwrap(), "one");
         assert_eq!(fs::read_to_string(downloads.join("א (1).pdf")).unwrap(), "two");
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn saving_over_a_file_leaves_only_the_new_one() {
+        let dir = std::env::temp_dir().join(format!("hebrew-pdf-over-{}", std::process::id()));
+        let folder = dir.join("חוזים");
+        fs::create_dir_all(&folder).unwrap();
+        let (staged, target) = (dir.join("new.pdf"), folder.join("א.pdf"));
+        fs::write(&staged, "new").unwrap();
+        fs::write(&target, "a longer old one").unwrap();
+        replace(&staged, &target).unwrap();
+        assert_eq!(fs::read_to_string(&target).unwrap(), "new");
+        // Nothing to save: what was there stays, and nothing is left beside it
+        assert!(replace(&dir.join("missing.pdf"), &target).is_err());
+        assert_eq!(fs::read_to_string(&target).unwrap(), "new");
+        assert_eq!(fs::read_dir(&folder).unwrap().count(), 1);
         fs::remove_dir_all(dir).unwrap();
     }
 }

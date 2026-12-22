@@ -53,6 +53,12 @@ pub fn run() {
     // One window for all documents, so this has to be the first to know
     #[cfg(windows)]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, folder| files::open_another(app, args, folder)));
+    // Asked only when someone saves over a file they dropped here or picked, and the app has just asked them itself
+    #[cfg(windows)]
+    let builder = builder.on_permission_request(|_, kind| match kind {
+        tauri::webview::PermissionKind::FileSystemAccess => tauri::webview::PermissionResponse::Allow,
+        _ => tauri::webview::PermissionResponse::Default,
+    });
     let builder = builder.plugin(tauri_plugin_opener::init());
     #[cfg(target_os = "android")]
     let builder = builder.plugin(android_plugin());
@@ -63,6 +69,7 @@ pub fn run() {
             files::stage_file,
             files::stage_chunk,
             files::save_to_downloads,
+            files::save_over,
             files::share_file,
             files::print_file,
             files::take_opened_file,

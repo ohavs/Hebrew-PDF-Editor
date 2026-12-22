@@ -19,12 +19,12 @@ export async function resumeSession(id: string) {
   // Restore the saved editing state on top of the freshly loaded document.
   usePDFStore.setState({
     fileName: session.name,
-    pageOrder: session.pageOrder,
-    pageInfos: session.pageInfos,
+    // A file that was only put away was never looked into
+    ...(session.pageInfos.length ? { pageOrder: session.pageOrder, pageInfos: session.pageInfos } : {}),
     watermark: (session as any).watermark ?? null,
     pageNumbers: (session as any).pageNumbers ?? null,
-    currentPage: Math.min(lastPage(session.name) || session.currentPage, session.pageCount - 1),
-    zoom: session.zoom,
+    currentPage: Math.min(lastPage(session.name) || session.currentPage, pdfDoc.numPages - 1),
+    ...(session.zoom ? { zoom: session.zoom } : {}),
     hasUnsavedChanges: false,
     unsaved: !!session.unsaved,
     formDeclined: !!session.formDeclined,

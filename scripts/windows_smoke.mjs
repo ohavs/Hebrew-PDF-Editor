@@ -7,7 +7,7 @@ import { execFileSync, spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { homedir, tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { chromium } from 'playwright'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 
@@ -91,6 +91,7 @@ try {
 
   const before = new Set(readdirSync(downloads))
   await page.getByRole('button', { name: 'שמירה', exact: true }).click()
+  await page.getByRole('button', { name: 'שמירה כקובץ חדש' }).click()
   await page.getByRole('button', { name: 'הורד', exact: true }).click()
   const saved = await until('the saved file', () =>
     readdirSync(downloads).find(f => !before.has(f) && statSync(join(downloads, f)).size > 0))
@@ -99,6 +100,31 @@ try {
   console.log(`saved ${saved}`)
   await page.getByText('נשמר בתיקיית ההורדות').waitFor()
   await page.keyboard.press('Escape')
+
+  // Over the file itself: the one that was double clicked, and one that is dragged in
+  const saveOver = async file => {
+    const was = readFileSync(file)
+    await page.getByRole('button', { name: 'שמירה', exact: true }).click()
+    await page.getByRole('button', { name: 'שמירה על המקור' }).click()
+    await page.getByText(`השינויים נשמרו ב"${basename(file)}"`).waitFor()
+    const now = readFileSync(file)
+    if (now.equals(was) || (await PDFDocument.load(now)).getPageCount() !== 1) throw new Error(`not saved over ${file}`)
+    const beside = readdirSync(dirname(file)).filter(f => /\.(tmp|crswap)$/.test(f))
+    if (beside.length) throw new Error(`left behind: ${beside}`)
+    console.log(`saved over ${basename(file)}`)
+  }
+  await saveOver(sample)
+  // Not in the temporary folder, where the web view lets no page write
+  const dragged = join(homedir(), 'Documents', 'dragged.pdf')
+  writeFileSync(dragged, await doc.save())
+  const cdp = await page.context().newCDPSession(page)
+  for (const type of ['dragEnter', 'dragOver', 'drop'])
+    await cdp.send('Input.dispatchDragEvent', { type, x: 500, y: 450, data: { items: [], files: [dragged], dragOperationsMask: 1 } })
+  await page.getByRole('tab', { name: 'dragged.pdf', selected: true }).waitFor()
+  await page.locator('canvas.pdf-canvas').first().waitFor()
+  await sleep(1000)
+  await saveOver(dragged)
+  screenshot('windows-1a-over')
 
   await page.getByRole('button', { name: 'הדפסה', exact: true }).click()
   await page.getByText('דף נייר אחד').waitFor()

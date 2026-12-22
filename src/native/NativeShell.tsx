@@ -44,7 +44,7 @@ export default function NativeShell() {
         finally { setBatch({ coming: left }) }
         return true
       }
-      const opened = await open.current(file.data, file.name, first ? null : '/editor')
+      const opened = await open.current(file.data, file.name, first ? null : '/editor', file.original)
       if (!opened && first) go.current('/', { replace: true })
       if (opened && file.shared) setArrived(true)
     } catch (e) {

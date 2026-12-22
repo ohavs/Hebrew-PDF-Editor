@@ -187,6 +187,17 @@ async function move(id: string, change: (s: PdfSession) => PdfSession): Promise<
 export const trashSession = (id: string) =>
   move(id, s => ({ ...s, id: `bin_${Date.now()}_${id}`, trashed: { at: Date.now(), id } }))
 
+/** A file that is about to be written over, to the recycle bin. Returns its id there. */
+export async function binFile(name: string, bytes: Uint8Array, pageCount: number, thumbnail = ''): Promise<string> {
+  const at = Date.now(), id = `bin_${at}_${sessionIdForName(name)}`
+  await saveSession({
+    id, name, file: `${at}_${Math.random().toString(36).slice(2)}`, trashed: { at, id: sessionIdForName(name) },
+    annotations: [], formFields: [], pageOrder: [], pageInfos: [], pageCount, currentPage: 0, zoom: 0, thumbnail,
+    fileSize: bytes.byteLength, createdAt: at, updatedAt: at,
+  }, bytes)
+  return id
+}
+
 /** The same document under another name. Null if it is gone. */
 export function renameSession(id: string, name: string): Promise<PdfSession | null> {
   const to = sessionIdForName(name)

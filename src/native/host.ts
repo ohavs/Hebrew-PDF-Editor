@@ -6,6 +6,7 @@
  * time, so none of this reaches the website's bundle.
  */
 import { invoke, convertFileSrc, Channel } from '@tauri-apps/api/core'
+import type { Original } from './original'
 
 export const isNative = import.meta.env.MODE === 'native'
 export const isAndroid = isNative && /Android/.test(navigator.userAgent)
@@ -64,17 +65,23 @@ export async function printImages(pictures: Blob[], job: { printer: string; titl
 }
 
 /** `shared` is how many files another app shared together; 0 for a file that was opened and not shared. */
-export interface OpenedFile { name: string; shared: number; data: Promise<ArrayBuffer> }
+export interface OpenedFile { name: string; shared: number; data: Promise<ArrayBuffer>; original: Original | null }
 /** The document the app was asked to open from outside, if any. Once only. */
 export async function takeOpenedFile(): Promise<OpenedFile | null> {
-  const opened = await invoke<{ id: string; name: string; shared: number } | null>('take_opened_file')
+  const opened = await invoke<{ id: string; name: string; shared: number; folder?: string | null } | null>('take_opened_file')
   if (!opened) return null
-  const data = fetch(convertFileSrc(opened.id, 'opened')).then(res => {
+  const { id, name, shared, folder } = opened, get = () => fetch(convertFileSrc(id, 'opened'))
+  const data = get().then(res => {
     if (!res.ok) throw new Error(`opened file: ${res.status}`)
     return res.arrayBuffer()
   })
   data.catch(() => {}) // whoever waits for it hears of it
-  return { name: opened.name, shared: opened.shared, data }
+  const original = typeof folder !== 'string' ? null : {
+    name, folder, may: async () => true,
+    read: async () => { const res = await get(); return res.ok ? res.arrayBuffer() : null },
+    write: async (blob: Blob) => invoke<void>('save_over', { id: await stage(blob, name), opened: id }),
+  }
+  return { name, shared, data, original }
 }
 
 /** Colour the system bars to match the app. */

@@ -38,6 +38,10 @@ function nativeSide() {
       a.click()
       return name
     },
+    save_over({ id, opened }) {
+      if (window.__busy) throw 'The process cannot access the file'
+      ;(window.__over ??= []).push({ opened, bytes: new Blob(staged.get(id).parts) })
+    },
     print_file(args) { window.__printed = args },
     list_printers: () => window.__printers ?? [],
     print_images(args) { window.__printed = args },

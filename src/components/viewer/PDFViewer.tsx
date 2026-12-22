@@ -11,6 +11,7 @@ import { useIsMobile } from '../../hooks/useIsMobile'
 import { useLibrary, rememberPage } from '../../store/library'
 import { DocRow } from '../../shell/Docs'
 import { isNative } from '../../native/host'
+import { pickFor } from '../../native/original'
 import { Icon } from '../../ui/Icon'
 import { Art } from '../../ui/Art'
 import { calm } from '../../ui/motion'
@@ -400,7 +401,7 @@ const EmptyState: React.FC = () => {
 
   return (
     <div className="stack" style={{ width: 'min(440px, 100%)', padding: 16 }}>
-      <button type="button" className="drop" onClick={() => input.current?.click()}>
+      <button type="button" className="drop" onClick={() => pickFor(input.current!)}>
         <Art name="open" /><b>פתיחת PDF</b><span className="m">בוחרים קובץ, או גוררים אותו לכאן</span>
       </button>
       <input ref={input} type="file" accept=".pdf,application/pdf" hidden
