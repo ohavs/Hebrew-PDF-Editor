@@ -125,8 +125,8 @@ Each version is complete and keeps all 17 tools. Every "engine" item needs phase
 | 0.5.0, tools | Merge chosen pages; insert pages from another file; crop and resize pages; add a password; share straight into a tool; several actions in a row; one action on many files; rename and document details |
 | 0.6.0, engine | Edit existing text in the file itself; true redaction; links; save over the original; earlier versions; remove protection and compress without turning pages into pictures |
 | 0.7.0, camera | Scan with straightening and cropping; OCR in Hebrew and English on the device |
-| 0.8.0 | Sync between PC and phone through the user's Google Drive; Android widget; stylus with palm rejection; signing with a certificate |
+| 0.8.0 | Android widget; stylus with palm rejection; signing with a certificate. Dropping the widget, the certificate, and scanning with the camera (0.7.0) was suggested to the user on 2026-12-22 and is not decided: ask before starting any of them, and before OCR |
 
 The order is mine, the list is the user's; they may reorder it. Check before promising: OCR and certificate signing need a library chosen.
 
-**Declined for now, do not build:** read aloud, auto-scroll, shapes, ready-made stamps, measuring, creating forms, Bates numbering, attachments inside a PDF, backgrounds and headers, PDF/A, AI summary.
+**Declined for now, do not build:** sync through Google Drive (2026-12-22), a list of every PDF on the device (same day), read aloud, auto-scroll, shapes, ready-made stamps, measuring, creating forms, Bates numbering, attachments inside a PDF, backgrounds and headers, PDF/A, AI summary.

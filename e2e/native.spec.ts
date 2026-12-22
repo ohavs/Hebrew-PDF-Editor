@@ -122,6 +122,24 @@ test.describe('inside the app', () => {
 
   test.describe('on Android', () => {
     test.use({ userAgent: 'Mozilla/5.0 (Linux; Android 14) Chrome/120 Mobile' })
+    test('the back button is caught while a sheet is open, however late the phone hears of it', async ({ page, isMobile }) => {
+      test.skip(!isMobile, 'the phone layout')
+      await page.goto('/')
+      await open(page, 1)
+      // Messages to the native side may overtake one another: letting go is slow, catching is not
+      await page.evaluate(() => {
+        const native = (window as unknown as { __TAURI_INTERNALS__: { invoke: (cmd: string, args: { on?: boolean }) => Promise<unknown> } }).__TAURI_INTERNALS__, was = native.invoke
+        native.invoke = async (cmd, args) => { if (cmd === 'catch_back' && !args.on) await new Promise(r => setTimeout(r, 400)); return was(cmd, args) }
+      })
+      await page.getByRole('button', { name: 'הורד', exact: true }).first().click()
+      await expect(page.getByRole('dialog')).toBeVisible()
+      await page.waitForTimeout(1000)
+      expect(await page.evaluate(() => window.__catchesBack)).toBe(true)
+      await page.evaluate(() => window.dispatchEvent(new Event('systemback')))
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+      await expect.poll(() => page.evaluate(() => window.__catchesBack)).toBe(false)
+    })
+
     test('the back button closes what is on top, and asks about unsaved work', async ({ page, isMobile }) => {
       test.skip(!isMobile, 'the phone layout')
       const back = () => page.evaluate(() => window.dispatchEvent(new Event('systemback')))
