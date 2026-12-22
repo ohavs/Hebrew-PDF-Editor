@@ -2,6 +2,12 @@
 
 Updated 2026-12-22. Work happens on `claude/native-apps`.
 
+## Read first: the user's reaction to v0.1.0
+
+The user opened the Android app expecting the existing product (the website in `src/`: home screen, 17 tools, its design) and was shocked to find a bare test bench. Never ship them a stripped UI again without saying so up front.
+
+Proposed new order, **waiting for the user's yes or no**: the next release carries the existing website's UI and all 17 tools inside the native shell, plus in-app updates. The Rust engine then replaces the old internals tool by tool, and the redesign is applied to a complete, working app. Known work: file open, save, share and print must go through native code, since browser downloads do not work in the app's WebView; fonts must be bundled.
+
 ## Phase 0, proof of feasibility: built, waiting for measurements on real devices
 
 What exists: one Rust engine used by a Windows app and an Android app. Open (including password), scroll, zoom, search, add Hebrew text, pen, highlighter, save as. The UI is a test bench, **not** the new design; that is phase 2.
