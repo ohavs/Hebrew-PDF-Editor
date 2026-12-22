@@ -6,7 +6,7 @@ Updated 2026-12-22. Work happens on `claude/native-apps`.
 
 The user opened the Android app expecting the existing product (the website in `src/`: home screen, 17 tools, its design) and was shocked to find a bare test bench. Never ship them a stripped UI again without saying so up front.
 
-Proposed new order, **waiting for the user's yes or no**: the next release carries the existing website's UI and all 17 tools inside the native shell, plus in-app updates. The Rust engine then replaces the old internals tool by tool, and the redesign is applied to a complete, working app. Known work: file open, save, share and print must go through native code, since browser downloads do not work in the app's WebView; fonts must be bundled.
+New order, **approved by the user**: the next release carries the existing website's UI and all 17 tools inside the native shell, plus in-app updates. The Rust engine then replaces the old internals tool by tool, and the redesign is applied to a complete, working app. Known work: file open, save, share and print must go through native code, since browser downloads do not work in the app's WebView; fonts must be bundled.
 
 ## Phase 0, proof of feasibility: built, waiting for measurements on real devices
 
@@ -28,6 +28,8 @@ Builds to install, always the newest release:
 [Android](https://github.com/ohavs/Hebrew-PDF-Editor/releases/latest/download/hebrew-pdf-android.apk),
 [Windows](https://github.com/ohavs/Hebrew-PDF-Editor/releases/latest/download/hebrew-pdf-windows.exe).
 Raising `version` in `app/src-tauri/tauri.conf.json` (keep the root `Cargo.toml` and `app/package.json` in step) and pushing publishes a new public release.
+
+**Ink gate passed:** the user tried pen and highlighter on their phone and reports they work excellently, so the phone UI stays in Tauri. Still open: the numbers, the Windows PC, and Acrobat.
 
 ### The gate: needs the user's own Windows PC and Android phone
 
@@ -51,7 +53,10 @@ Pass: under a second to start on the PC, smooth scrolling, no noticeable ink lag
 
 See PLAN.md. Must be in the next release, so that every later one arrives inside the app.
 
-- **First, permanent signing keys.** v0.1.0's APK is signed with a key that lives only in the Actions cache and will be evicted. Generate an Android keystore and a Tauri updater key, and have the user save them as Actions secrets (the cloud session cannot write secrets). Never commit them.
+- **Permanent signing keys** were generated on 2026-12-22 and sent to the user, who was asked to save them as the Actions secret `APP_SIGNING_KEYS` and keep a backup. Check it exists by using it in CI; if it is missing, ask. Never print it or commit it.
+  - The secret is base64 of a JSON object: `android_keystore_base64` (PKCS12), `android_key_alias`, `android_keystore_password`, `updater_private_key`, `updater_password`. In CI, `::add-mask::` every decoded value before using it.
+  - Android certificate SHA-256: `3B:5B:8C:A3:A6:33:87:2E:62:29:57:B1:C1:7E:74:1C:86:2D:A8:36:75:F4:EB:FF:60:B7:67:A2:66:23:BB:86`
+  - Updater public key, for `tauri.conf.json`: `dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEZBQjVBQzRGQzRBRUNBNUIKUldSYnlxN0VUNnkxK29qa0xxNy95MFVZMEFTUzRibWM1SzVaN1IvZitoMXlTdElyV0dTNHVLbi8K`
 - The first APK with the permanent key cannot install over v0.1.0: tell the user to uninstall once.
 - Windows: `tauri-plugin-updater`, with `latest.json` attached to the release. Android: that plugin does not cover it, so download, verify and hand the APK to the system installer (`REQUEST_INSTALL_PACKAGES`, `FileProvider`).
 
