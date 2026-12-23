@@ -8,7 +8,7 @@ import { Icon } from '../ui/Icon'
 import { tap, touch } from '../ui/motion'
 import type { Quad } from './fit'
 import { addPhoto, usePages } from './pages'
-import { lookFor } from './scanner'
+import { closeEyes, lookFor, openEyes } from './scanner'
 import { Watch, type Say } from './watch'
 import { PickPhotos } from './PickPhotos'
 
@@ -104,6 +104,7 @@ export const Camera: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   // Looks again as soon as the last answer has come; the outline glides between the answers
   useEffect(() => {
     if (!track) return
+    openEyes()
     let live = true, drawn: Quad | null = null, frame = 0, last = performance.now()
     const look = async () => {
       while (live) {
@@ -134,7 +135,7 @@ export const Camera: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     }
     look()
     frame = requestAnimationFrame(draw)
-    return () => { live = false; cancelAnimationFrame(frame) }
+    return () => { live = false; cancelAnimationFrame(frame); closeEyes() }
   }, [track])
 
   const torch = () => { const on = !light; track?.applyConstraints({ advanced: [{ torch: on } as any] }).then(() => setLight(on), () => setLight(null)) }

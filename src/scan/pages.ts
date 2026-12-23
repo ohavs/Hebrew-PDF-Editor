@@ -49,7 +49,7 @@ async function remake(id: number) {
   const { quad, turn, look } = s, still = () => { const n = get(id); return n?.quad === quad && n.turn === turn && n.look === look }
   put(id, { failed: false, ready: false })
   try {
-    const made = await makePage(s.photo, quad, turn, look)
+    const made = await makePage(id, s.photo, quad, turn, look)
     if (!still()) return
     const old = get(id)!.view
     put(id, { made, ready: true, view: URL.createObjectURL(made.picture) })

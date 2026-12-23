@@ -19,8 +19,10 @@ Measuring runs the app's own code from `src/scan/`, not a copy of it:
 |---|---|
 | Is the page found, and how exactly | `measure/pages.py <weights> <photographs of each background> <seed>`, on `smartdoc/frames` |
 | The common way, to compare with | `measure/common.py`: edges, outlines, the largest one with four corners |
-| Sheets that are not flat | `measure/bent_sheets.py`, then `bent.mjs` |
-| Is the clean page easier to read | `read_text.cjs`, `read_photos.py`, `read_make.mjs`, `read.py`: Tesseract reads pages of known text |
+| Sheets that are not flat | `measure/bent_sheets.py`, then `bent.mjs <page weights>` |
+| Is a page seen where there is none | `measure/no_page.py <page weights>`, for the bounds in `watch.ts` |
+| Is the clean page easier to read | `read_text.cjs`, `read_photos.py`, then `read.sh <light weights> photo,magic,threshold,color,gray,ink`: Tesseract reads sixteen pages of known text |
+| The whole way, to look at | `measure/whole.py <page weights> <light weights> background01/magazine001 ...` |
 
 `.mjs` files that load the app's code need `node --import ./ts.mjs`.
 

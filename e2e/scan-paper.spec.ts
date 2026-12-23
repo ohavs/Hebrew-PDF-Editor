@@ -144,6 +144,16 @@ test('pages can be put in order, moved at the corners, taken away and brought ba
   await expect(pages(page)).toHaveCount(0)
 })
 
+test('leaving in the middle loses nothing', async ({ page, browser }) => {
+  await scan(page, [await photograph(browser)])
+  await page.locator('.panel input[type=file]').first().setInputFiles([asFile('later.jpg', await photograph(browser, { turn: -5, table: '#3a3f44' }))])
+  await page.evaluate(() => { location.hash = '#/' })
+  await expect(pages(page)).toHaveCount(0)
+  await page.waitForTimeout(6000)
+  await page.evaluate(() => { location.hash = '#/tools/scan' })
+  await made(page, 2)
+})
+
 test.describe('the camera', () => {
   test.beforeEach(({ isMobile }) => test.skip(!isMobile, 'on a phone'))
 

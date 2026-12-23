@@ -1,9 +1,9 @@
-import { clean, lightOn, type Look } from './clean'
+import { clean, lightOn, type Light, type Look } from './clean'
 import { bends, type Picture } from './edges'
 import { borderNear, exactly, lookAt, type Found } from './find'
 import type { Quad } from './fit'
 import { flatten, proportions, sheetFor, shrink, sizeIn } from './flat'
-import { SIDE, readNet, type Net } from './net'
+import { GRID, SIDE, readNet, type Net } from './net'
 
 /** All the work on photographs, away from the screen. One thing at a time, in the order asked. */
 export type Ask =
@@ -12,7 +12,7 @@ export type Ask =
   | { type: 'look'; id: number; picture: ImageBitmap }
   /** Its edges, exactly, in a photograph that was taken */
   | { type: 'find'; id: number; photo: Blob }
-  | { type: 'make'; id: number; photo: Blob; quad: Quad; turn: number; look: Look }
+  | { type: 'make'; id: number; of: number; photo: Blob; quad: Quad; turn: number; look: Look }
 /** `ink`: one bit for each dot, 1 for white, for a page that is only ink. */
 export interface Made { picture: Blob; width: number; height: number; sheet: [number, number]; ink: Uint8Array<ArrayBuffer> | null }
 export type Tell = { id: number; found: Found; size: [number, number] } | { id: number; made: Made } | { id: number; error: string }
@@ -39,12 +39,21 @@ async function find(photo: Blob): Promise<{ found: Found; size: [number, number]
   return { found: exactly(pic, await page), size: [pic.width, pic.height] }
 }
 
-async function make(photo: Blob, quad: Quad, turn: number, look: Look): Promise<Made> {
+/** The last page that was laid flat, and the light on it: another look or another turn of it needs no more */
+let last: { key: string; flat: Picture; light: Light | null; ratio: number } | null = null
+async function layFlat(of: number, photo: Blob, quad: Quad) {
+  const key = `${of} ${JSON.stringify(quad)}`
+  if (last?.key === key) return last
+  last = null
   const pic = await open(photo, 4200), ratio = proportions(quad, pic.width, pic.height), [w, h] = sizeIn(quad, pic.width, pic.height, ratio, MOST), near = borderNear(pic, quad, await page)
-  let flat = flatten(pic, quad, w, h, bends(pic, quad, near.part, near.border))
+  return last = { key, flat: flatten(pic, quad, w, h, bends(pic, quad, near.part, near.border)), light: null, ratio }
+}
+async function make(of: number, photo: Blob, quad: Quad, turn: number, look: Look): Promise<Made> {
+  const it = await layFlat(of, photo, quad), { ratio } = it
+  let { flat } = it
   if (look !== 'photo') {
-    const [b, g, r] = (await light)(shrink(flat, SIDE, SIDE).data)
-    flat = clean(flat, lightOn(flat, { rgb: [r, g, b], g: 64 }), look)
+    if (!it.light) { const [b, g, r] = (await light)(shrink(flat, SIDE, SIDE).data); it.light = lightOn(flat, { rgb: [r, g, b], g: GRID }) }
+    flat = clean({ ...flat, data: flat.data.slice() }, it.light, look)
   }
   const { width: fw, height: fh } = flat, side = turn % 2 === 1, W = side ? fh : fw, H = side ? fw : fh, from = surface(fw, fh), c = surface(W, H)
   from.putImageData(new ImageData(flat.data as Uint8ClampedArray<ArrayBuffer>, fw, fh), 0, 0)
@@ -79,7 +88,7 @@ self.onmessage = ({ data: m }: MessageEvent<Ask>) => {
         m.picture.close()
         tell({ id: m.id, found: lookAt(small.data, await page), size })
       } else if (m.type === 'find') tell({ id: m.id, ...await find(m.photo) })
-      else { const made = await make(m.photo, m.quad, m.turn, m.look); tell({ id: m.id, made }, made.ink ? [made.ink.buffer] : []) }
+      else { const made = await make(m.of, m.photo, m.quad, m.turn, m.look); tell({ id: m.id, made }, made.ink ? [made.ink.buffer] : []) }
     } catch (e) { tell({ id: m.id, error: String(e) }) }
   })
 }
