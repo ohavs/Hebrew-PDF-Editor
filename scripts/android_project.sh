@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../app"
 npx tauri android init --ci --skip-targets-install
-npx tauri icon src-tauri/icons/icon.png
+npx tauri icon src-tauri/icons/icon.json
 main=src-tauri/gen/android/app/src/main
 cp src-tauri/android/*.kt "$main/java/io/github/ohavs/hebrewpdf/"
 python3 - "$main/AndroidManifest.xml" <<'P'

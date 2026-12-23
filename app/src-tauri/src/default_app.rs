@@ -15,6 +15,8 @@ mod windows {
     use crate::print::wide;
     use crate::{Failure, Outcome};
 
+    // Names in the registry, from before the app was called PDFresh. Nobody sees
+    // them, and what the person chose is kept under them.
     const NAME: &str = "Hebrew PDF Editor";
     const CLASS: &str = r"Software\Classes\HebrewPdfEditor.pdf";
     const CAPABILITIES: &str = r"Software\Hebrew PDF Editor\Capabilities";
@@ -50,8 +52,8 @@ mod windows {
         write(CLASS, "", "PDF")?;
         write(&format!(r"{CLASS}\DefaultIcon"), "", &format!("{exe},0"))?;
         write(&format!(r"{CLASS}\shell\open\command"), "", &format!("\"{exe}\" \"%1\""))?;
-        write(CAPABILITIES, "ApplicationName", "PDF Pro")?;
-        write(CAPABILITIES, "ApplicationDescription", "עורך PDF עברי")?;
+        write(CAPABILITIES, "ApplicationName", "PDFresh")?;
+        write(CAPABILITIES, "ApplicationDescription", "עורך PDF")?;
         write(CAPABILITIES, "ApplicationIcon", &format!("{exe},0"))?;
         write(&format!(r"{CAPABILITIES}\FileAssociations"), ".pdf", "HebrewPdfEditor.pdf")?;
         write(r"Software\RegisteredApplications", NAME, CAPABILITIES)?;

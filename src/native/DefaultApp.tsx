@@ -21,7 +21,7 @@ export const DefaultApp: React.FC = () => {
       <span className="grow">
         <b style={{ display: 'block' }}>פתיחת קובצי PDF כאן</b>
         <span className="m">{mine ? 'זו אפליקציית ברירת המחדל'
-          : isAndroid ? 'פותחים קובץ, בוחרים PDF Pro ואז "תמיד"' : 'בוחרים את PDF Pro בהגדרות Windows'}</span>
+          : isAndroid ? 'פותחים קובץ, בוחרים PDFresh ואז "תמיד"' : 'בוחרים את PDFresh בהגדרות Windows'}</span>
       </span>
       {mine === false && <button type="button" className="pill" onClick={choose}>הגדרה</button>}
     </div>

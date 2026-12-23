@@ -32,7 +32,8 @@ button:disabled { cursor: default; }
 @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
 
 .logo { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 19px; direction: ltr; }
-.logo span { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: var(--fg); color: var(--on); }
+.logo b { font-weight: inherit; color: var(--tg-on); }
+.logo img { width: 36px; height: 36px; }
 .pill { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: 14px; font-weight: 600; font-size: 15px; background: var(--card); color: var(--fg); border: 1px solid var(--line); white-space: nowrap; cursor: pointer; }
 .pill.dark-pill { background: var(--fg); color: var(--on); border-color: var(--fg); }
 .pill.mint { background: var(--mint); border-color: var(--mint); }

@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Hebrew PDF Editor",
+  "productName": "PDFresh",
   "version": "0.5.0",
   "identifier": "io.github.ohavs.hebrewpdf",
   "build": {
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "עורך PDF עברי",
+        "title": "PDFresh",
         "width": 1280,
         "height": 860,
         "minWidth": 360,

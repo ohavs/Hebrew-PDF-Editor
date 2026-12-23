@@ -1,6 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="80" fill="#1a2332"/>
-  <path d="M128 80h160l96 96v256a32 32 0 01-32 32H128a32 32 0 01-32-32V112a32 32 0 0132-32z" fill="white" opacity="0.95"/>
-  <path d="M288 80l96 96h-96V80z" fill="#2563eb"/>
-  <text x="170" y="360" font-family="Arial Hebrew,Arial,sans-serif" font-size="140" font-weight="bold" fill="#1a2332">פ</text>
+  <rect width="512" height="512" rx="116" fill="#c4fbb9"/>
+  <path d="M150 118h118c0 66 40 112 106 116v160a34 34 0 0 1-34 34H150a34 34 0 0 1-34-34V152a34 34 0 0 1 34-34z" fill="#101114"/>
+  <path d="M296 206C284 124 334 70 424 72c4 88-46 142-128 134z" fill="#2f8a25"/>
+  <path d="M300 202 366 132" fill="none" stroke="#c4fbb9" stroke-width="13" stroke-linecap="round"/>
+  <path d="M172 300h146M172 356h92" fill="none" stroke="#fff" stroke-width="26" stroke-linecap="round"/>
 </svg>

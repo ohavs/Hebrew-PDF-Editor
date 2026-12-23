@@ -56,11 +56,11 @@ export default defineConfig(({ mode }) => ({
     tailwindcss(),
     mode === 'native' ? nativeApp() : VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg'],
+      includeAssets: ['icons/icon.svg'],
       manifest: {
         id: base,
-        name: 'עורך PDF עברי',
-        short_name: 'PDF Editor',
+        name: 'PDFresh',
+        short_name: 'PDFresh',
         description: 'עורך PDF מתקדם עם תמיכה מלאה בעברית',
         theme_color: '#ffffff',
         background_color: '#ffffff',
@@ -76,7 +76,7 @@ export default defineConfig(({ mode }) => ({
         icons: [
           { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' },
-          { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
+          { src: 'icons/icon-full.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
         ]
       },
       workbox: {

@@ -96,7 +96,7 @@ jobs:
         with: { name: windows-installer, path: out/, if-no-files-found: error }
       # Built is not the same as runs: install it as a person would, and use it.
       - name: Install, use and update
-        timeout-minutes: 10
+        timeout-minutes: 15
         run: |
           python scripts/latest_json.py 99.0.0 http://127.0.0.1:8123 docs/RELEASE_NOTES.md \
             windows-x86_64=out/hebrew-pdf-windows.exe > out/latest.json
@@ -153,7 +153,7 @@ jobs:
           rm -f out/*.idsig
           "$tools/apksigner" verify --print-certs out/hebrew-pdf-android.apk | tee certs.txt
           grep -qi 3b5b8ca3a633872e622957b1c17e741c862da83675f4ebff60b767a26623bb86 certs.txt
-          "$tools/aapt2" dump badging out/hebrew-pdf-android.apk | grep -E "^package|permission|sdkVersion"
+          "$tools/aapt2" dump badging out/hebrew-pdf-android.apk | grep -E "^package|^application-label:|permission|sdkVersion"
           cd app && npx tauri signer sign ../out/hebrew-pdf-android.apk > /dev/null
       - uses: actions/upload-artifact@v4
         with: { name: android-apk, path: out/, if-no-files-found: error }

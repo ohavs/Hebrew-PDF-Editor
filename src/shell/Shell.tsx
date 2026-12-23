@@ -21,7 +21,12 @@ import { ToolsPage } from './Tools'
 import { ToolPage } from './ToolPage'
 import { SettingsPage } from './Settings'
 
-const Logo = () => <div className="logo">PDF Pro<span><Icon name="file" size={20} /></span></div>
+const Logo = () => (
+  <div className="logo">
+    <span>PD<b>F</b>resh</span>
+    <img src={`${import.meta.env.BASE_URL}icons/icon.svg`} alt="" />
+  </div>
+)
 
 /** Old converter addresses still work. */
 const toolIn = (path: string) => /^\/(?:tools|convert)\/([\w-]+)/.exec(path)?.[1]

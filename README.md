@@ -1,4 +1,4 @@
-# עורך PDF עברי — Hebrew PDF Editor
+# PDFresh
 
 עורך PDF מתקדם עם תמיכה מלאה בעברית | Advanced PDF Editor with full Hebrew/RTL support
 

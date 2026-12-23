@@ -1,6 +1,6 @@
 [package]
 name = "hebrew-pdf"
-description = "עורך PDF עברי"
+description = "PDFresh, עורך PDF"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

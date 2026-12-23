@@ -1,4 +1,4 @@
-# Hebrew PDF editor
+# PDFresh, a PDF editor
 
 One interface, two ways to ship it:
 
@@ -33,6 +33,12 @@ To check native code in the cloud container before pushing:
 
 - Windows: `apt-get install mingw-w64`, then `cargo check -p hebrew-pdf --tests --target x86_64-pc-windows-gnu`.
 - Android: the command line tools, platform and NDK can be downloaded from `dl.google.com`; then `scripts/android_project.sh` and `npx tauri android build --apk --debug --target aarch64 --ci` in `app/`. The script writes extra icons into `app/src-tauri/icons`: do not commit them. When Maven Central answers 429, a Gradle init script can point to Google's copy, `https://maven-central.storage-download.googleapis.com/maven2`.
+
+## Name and icon
+
+The app is PDFresh since 2026-12-23. Inside, the old name stays wherever changing it would cut off installed apps: the identifier, `hebrew-pdf.exe`, the databases, the registry names, the release files. `installer.nsh` lets an update take over the folder and shortcuts of "Hebrew PDF Editor"; `windows_smoke.mjs` proves it from 0.5.0.
+
+The icon is drawn in `public/icons/icon.svg`. `app/src-tauri/icons/icon.json` adds Android's versions; `npx tauri icon src-tauri/icons/icon.json -o <temporary folder>` in `app/` makes the PNG and ICO files to copy.
 
 ## Releasing
 
