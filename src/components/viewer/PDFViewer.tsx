@@ -374,12 +374,12 @@ export const PDFViewer: React.FC<{ emptyState?: React.ReactNode; footer?: React.
         </div>
       )}
 
-      {/* Pages */}
+      {/* Pages. With none there is no room for them either: it was an empty screen under the form of a new document */}
       <div
         ref={pagesRef}
         className="pdf-pages-container"
         style={{
-          display: 'flex',
+          display: pdfDoc ? 'flex' : 'none',
           flexDirection: 'column',
           alignItems: 'center',
           minHeight: '100%'

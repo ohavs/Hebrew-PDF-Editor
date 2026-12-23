@@ -261,4 +261,16 @@ test.describe('PDF authoring', () => {
     await expect(sizes.getByRole('button', { name: 'A3' })).toHaveAttribute('aria-pressed', 'true')
     await expect(page.getByText('297 × 420')).toBeVisible()
   })
+
+  test('the form ends with its button, also in a low window', async ({ page }) => {
+    await page.setViewportSize({ width: page.viewportSize()!.width, height: 600 })
+    await page.goto('/#/create', { waitUntil: 'networkidle' })
+    const make = page.getByRole('button', { name: 'צור מסמך' })
+    await expect(make).toBeVisible()
+    // As far down as it goes: an empty screen used to follow, and the button was gone
+    await page.locator('.pdf-scroll-container').evaluate(e => e.scrollTo(0, e.scrollHeight))
+    await expect(make).toBeInViewport({ ratio: 1 })
+    await make.click()
+    await expect(page.locator('#page-0 canvas[data-drawn]')).toBeVisible({ timeout: 30_000 })
+  })
 })
