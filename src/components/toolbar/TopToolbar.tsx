@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom'
 import { usePDFStore, useAnnotationsStore, useUIStore } from '../../store'
 import { embedAnnotationsIntoPdf, downloadBlob } from '../../utils/pdfExport'
 import { askFileName } from '../ui/PromptDialog'
+import { closedAgain } from '../../hooks/usePageOps'
+import { unlock } from '../../utils/lock'
 import { computeFitZoom } from '../../utils/fitZoom'
 
 export const TopToolbar: React.FC = () => {
@@ -23,7 +25,7 @@ export const TopToolbar: React.FC = () => {
     setIsSaving(true)
     try {
       const { watermark, pageNumbers } = usePDFStore.getState()
-      const result = await embedAnnotationsIntoPdf(pdfBytes, annotations, formFields, pageInfos, pageOrder, { watermark, pageNumbers })
+      const result = await closedAgain(await embedAnnotationsIntoPdf(await unlock(pdfBytes), annotations, formFields, pageInfos, pageOrder, { watermark, pageNumbers }))
       downloadBlob(result, outName)
       addToast('נשמר', 'success')
     } catch (e) { console.error(e); addToast('שגיאה בייצוא', 'error') }

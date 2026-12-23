@@ -2,7 +2,8 @@ import React, { useState } from 'react'
 import { PDFDocument } from 'pdf-lib'
 import { usePDFStore, useUIStore } from '../../../store'
 import { downloadBlob } from '../../../utils/pdfExport'
-import { useEditedBytes } from '../../../hooks/usePageOps'
+import { withPages } from '../../../utils/copyPages'
+import { closedAgain, useEditedBytes } from '../../../hooks/usePageOps'
 import { Spinner, EmptyHint, InfoBar, SegmentedControl, PrimaryButton, parseRanges } from '../toolsShared'
 
 export const SplitPanel: React.FC = () => {
@@ -21,10 +22,8 @@ export const SplitPanel: React.FC = () => {
       const src = await PDFDocument.load(await getEdited({ withDecorations: true }))
       const baseName = fileName.replace(/\.pdf$/i, '')
       for (let i = 0; i < pageCount; i++) {
-        const dest = await PDFDocument.create()
-        const [pg] = await dest.copyPages(src, [i])
-        dest.addPage(pg)
-        downloadBlob(await dest.save(), `${baseName}-עמוד-${i + 1}.pdf`)
+        const dest = await withPages(src, [i])
+        downloadBlob(await closedAgain(await dest.save()), `${baseName}-עמוד-${i + 1}.pdf`)
         await new Promise(r => setTimeout(r, 250))
       }
       addToast(`המסמך פוצל ל-${pageCount} קבצים`, 'success')
@@ -42,10 +41,8 @@ export const SplitPanel: React.FC = () => {
       for (let gi = 0; gi < groups.length; gi++) {
         const pages = parseRanges(groups[gi], pageCount)
         if (!pages.length) continue
-        const dest = await PDFDocument.create()
-        const copied = await dest.copyPages(src, pages.map(p => p - 1))
-        copied.forEach(p => dest.addPage(p))
-        downloadBlob(await dest.save(), `${baseName}-חלק-${gi + 1}.pdf`)
+        const dest = await withPages(src, pages.map(p => p - 1))
+        downloadBlob(await closedAgain(await dest.save()), `${baseName}-חלק-${gi + 1}.pdf`)
         await new Promise(r => setTimeout(r, 250))
       }
       addToast(`המסמך פוצל ל-${groups.length} קבצים`, 'success')

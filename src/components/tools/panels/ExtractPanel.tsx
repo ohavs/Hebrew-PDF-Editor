@@ -2,7 +2,8 @@ import React, { useState } from 'react'
 import { PDFDocument } from 'pdf-lib'
 import { usePDFStore, useUIStore } from '../../../store'
 import { downloadBlob } from '../../../utils/pdfExport'
-import { useEditedBytes } from '../../../hooks/usePageOps'
+import { withPages } from '../../../utils/copyPages'
+import { closedAgain, useEditedBytes } from '../../../hooks/usePageOps'
 import { askFileName } from '../../ui/PromptDialog'
 import { Spinner, EmptyHint, InfoBar, PrimaryButton, parseRanges } from '../toolsShared'
 
@@ -23,10 +24,8 @@ export const ExtractPanel: React.FC = () => {
     setBusy(true)
     try {
       const src = await PDFDocument.load(await getEdited({ withDecorations: true }))
-      const dest = await PDFDocument.create()
-      const copied = await dest.copyPages(src, pages.map(p => p - 1))
-      copied.forEach(p => dest.addPage(p))
-      downloadBlob(await dest.save(), extractName)
+      const dest = await withPages(src, pages.map(p => p - 1))
+      downloadBlob(await closedAgain(await dest.save()), extractName)
       addToast(`${pages.length} דפים חולצו`, 'success')
     } catch { addToast('שגיאה בחילוץ', 'error') } finally { setBusy(false) }
   }

@@ -3,6 +3,7 @@ import { PDFDocument } from 'pdf-lib'
 import { usePDFStore, useUIStore } from '../../../store'
 import { usePDF } from '../../../hooks/usePDF'
 import { downloadBlob } from '../../../utils/pdfExport'
+import { unlock } from '../../../utils/lock'
 import { InfoBar, FilePicker, FileRow, PrimaryButton, GhostButton, Spinner } from '../toolsShared'
 
 export const FromImagePanel: React.FC = () => {
@@ -17,7 +18,7 @@ export const FromImagePanel: React.FC = () => {
     setBusy(true)
     try {
       const doc = mode === 'append' && pdfDoc
-        ? await PDFDocument.load(usePDFStore.getState().pdfBytes!.slice())
+        ? await PDFDocument.load(await unlock(usePDFStore.getState().pdfBytes!))
         : await PDFDocument.create()
       for (const f of files) {
         const bytes = new Uint8Array(await f.arrayBuffer())

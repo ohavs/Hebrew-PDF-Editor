@@ -4,6 +4,8 @@ import { usePDFStore, useAnnotationsStore, useUIStore } from '../../store'
 import { embedAnnotationsIntoPdf, shareOrDownload, downloadBlob } from '../../utils/pdfExport'
 import { usePWAInstall } from '../../hooks/usePWAInstall'
 import { askFileName } from '../ui/PromptDialog'
+import { closedAgain } from '../../hooks/usePageOps'
+import { unlock } from '../../utils/lock'
 
 const EASE = 'cubic-bezier(0.23,1,0.32,1)'
 
@@ -40,7 +42,7 @@ export const MobileHeader: React.FC = () => {
       const annotations = useAnnotationsStore.getState().annotations
       const formFields = useAnnotationsStore.getState().formFields
       const { watermark, pageNumbers } = usePDFStore.getState()
-      const result = await embedAnnotationsIntoPdf(pdfBytes, annotations, formFields, pageInfos, pageOrder, { watermark, pageNumbers })
+      const result = await closedAgain(await embedAnnotationsIntoPdf(await unlock(pdfBytes), annotations, formFields, pageInfos, pageOrder, { watermark, pageNumbers }))
       if (mode === 'share') {
         const outcome = await shareOrDownload(result, outName)
         addToast(outcome === 'shared' ? 'הקובץ מוכן לשיתוף' : 'הורד בהצלחה', 'success')

@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react'
 import { usePDFStore, useUIStore } from '../../../store'
 import { usePDF } from '../../../hooks/usePDF'
+import { closedAgain } from '../../../hooks/usePageOps'
 import { downloadBlob } from '../../../utils/pdfExport'
+import { unlock } from '../../../utils/lock'
 import { askFileName } from '../../ui/PromptDialog'
 import { marksOf, removeMarks, markLabel, type DocumentMark } from '../../../utils/documentMarks'
 import { describePage, explainPage } from '../../../utils/pageInspect'
@@ -53,7 +55,7 @@ export const MarksPanel: React.FC = () => {
     if (!pdfBytes || !selected.length) return
     setBusy(true)
     try {
-      const out = await removeMarks(pdfBytes, selected)
+      const out = await removeMarks(await unlock(pdfBytes), selected)
       if (then === 'open') {
         await loadPDF(out.slice().buffer as ArrayBuffer, { name: fileName || 'document.pdf' })
         addToast(`הוסרו ${selected.length} סימנים`, 'success')
@@ -61,7 +63,7 @@ export const MarksPanel: React.FC = () => {
       }
       const outName = await askFileName(fileName || 'document.pdf', '.pdf')
       if (!outName) return
-      downloadBlob(out, outName)
+      downloadBlob(await closedAgain(out), outName)
       addToast(`הוסרו ${selected.length} סימנים`, 'success')
     } catch (e) {
       console.error(e)

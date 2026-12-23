@@ -3,7 +3,7 @@ import * as pdfjsLib from 'pdfjs-dist'
 import { PDFDocument, rgb } from 'pdf-lib'
 import { usePDFStore, useUIStore } from '../../../store'
 import { downloadBlob } from '../../../utils/pdfExport'
-import { useEditedBytes } from '../../../hooks/usePageOps'
+import { closedAgain, useEditedBytes } from '../../../hooks/usePageOps'
 import { askFileName } from '../../ui/PromptDialog'
 import { extractLines, diffLines, diffCanvases, type PageDiff } from '../../../utils/compare'
 import {
@@ -105,7 +105,7 @@ export const ComparePanel: React.FC = () => {
           })
         }
       }
-      downloadBlob(await doc.save(), outName)
+      downloadBlob(await closedAgain(await doc.save()), outName)
       addToast('הקובץ המסומן ירד', 'success')
     } catch (e) { console.error(e); addToast('שגיאה ביצירת הקובץ המסומן', 'error') } finally { setBusy(false) }
   }

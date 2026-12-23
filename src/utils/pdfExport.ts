@@ -1,6 +1,7 @@
 import { PDFDocument, StandardFonts, rgb, degrees, PDFName, PDFDict } from 'pdf-lib'
 import type { Annotation, FormField, ImageAnnotation, PageInfo, Rect, Point } from '../store/types'
 import type { PageNumberSettings } from '../store'
+import { withPages } from './copyPages'
 import { stampConfig, stampText, stampApplies, stampPosition, needsHebrewFont } from './pageStamp'
 import { rasterizeTextBox, rasterizeStamp, rasterizeStickyCard, rasterizePlainText, rasterizeStampText } from './textRaster'
 
@@ -157,7 +158,8 @@ export async function embedAnnotationsIntoPdf(
   pageOrder: number[],
   decorations?: ExportDecorations,
 ): Promise<Uint8Array> {
-  const pdfDoc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true })
+  // Not told to ignore encryption: the pages would come out empty. See lock.ts
+  const pdfDoc = await PDFDocument.load(pdfBytes)
   const pages = pdfDoc.getPages()
 
   // Per-page display rotation = intrinsic /Rotate + in-app delta
@@ -469,11 +471,7 @@ export async function embedAnnotationsIntoPdf(
   const isIdentity = pageOrder.length === 0 || pageOrder.every((n, i) => n === i)
   if (isIdentity) return pdfDoc.save()
 
-  const ordered = await PDFDocument.create()
-  const validOrder = pageOrder.filter(n => n >= 0 && n < pages.length)
-  const copied = await ordered.copyPages(pdfDoc, validOrder)
-  copied.forEach(p => ordered.addPage(p))
-  return ordered.save()
+  return (await withPages(pdfDoc, pageOrder.filter(n => n >= 0 && n < pages.length))).save()
 }
 
 export function downloadBlob(bytes: Uint8Array, filename: string) {

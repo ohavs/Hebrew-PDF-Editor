@@ -1,4 +1,5 @@
 import { PDFDocument, PDFName, PDFArray, PDFDict, PDFRef, PDFString, PDFHexString } from 'pdf-lib'
+import { unlock } from './lock'
 
 /**
  * Marks that arrived inside the file: stamps, watermarks, notes and the like.
@@ -148,7 +149,7 @@ export async function removeMarks(
   bytes: Uint8Array,
   marks: DocumentMark[],
 ): Promise<Uint8Array> {
-  const doc = await PDFDocument.load(bytes, { ignoreEncryption: true })
+  const doc = await PDFDocument.load(bytes)
 
   const byPage = new Map<number, string[]>()
   for (const m of marks) {
@@ -204,7 +205,7 @@ export async function enrichContents(
 ): Promise<DocumentMark[]> {
   let doc: PDFDocument
   try {
-    doc = await PDFDocument.load(bytes, { ignoreEncryption: true })
+    doc = await PDFDocument.load(await unlock(bytes))
   } catch {
     return marks
   }

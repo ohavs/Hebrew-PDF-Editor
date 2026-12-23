@@ -1,6 +1,8 @@
 import { PDFDocument, degrees } from 'pdf-lib'
 import { usePDFStore, useAnnotationsStore, useUIStore } from '../store'
 import { usePDF } from './usePDF'
+import { withPages } from '../utils/copyPages'
+import { lock, passwordOf, unlock } from '../utils/lock'
 import { embedAnnotationsIntoPdf, shareOrDownload, downloadBlob } from '../utils/pdfExport'
 import { askFileName } from '../components/ui/PromptDialog'
 
@@ -10,12 +12,14 @@ import { askFileName } from '../components/ui/PromptDialog'
  * `withDecorations` is set — final outputs (save, split, compress, images)
  * want them; intermediate rebuilds (organize ops, merge-reload) must NOT
  * bake them, or they would duplicate on the next save.
+ * A document that has a password comes out without it: see `closedAgain`.
  */
 export function useEditedBytes() {
-  const { pdfBytes, pageInfos, pageOrder } = usePDFStore()
+  const { pdfBytes: kept, pageInfos, pageOrder } = usePDFStore()
   const { annotations, formFields } = useAnnotationsStore()
   return async (opts?: { withDecorations?: boolean }): Promise<Uint8Array> => {
-    if (!pdfBytes) throw new Error('no pdf')
+    if (!kept) throw new Error('no pdf')
+    const pdfBytes = await unlock(kept)
     const { watermark, pageNumbers } = usePDFStore.getState()
     const decorations = opts?.withDecorations ? { watermark, pageNumbers } : undefined
     const hasRotation = pageInfos.some(i => (i?.rotation || 0) % 360 !== 0)
@@ -25,6 +29,12 @@ export function useEditedBytes() {
     }
     return embedAnnotationsIntoPdf(pdfBytes, annotations, formFields, pageInfos, pageOrder, decorations)
   }
+}
+
+/** A file made of the open document, closed with the password that opened it. */
+export const closedAgain = (bytes: Uint8Array): Promise<Uint8Array> => {
+  const password = passwordOf(usePDFStore.getState().pdfBytes)
+  return password ? lock(bytes, password) : Promise.resolve(bytes)
 }
 
 /**
@@ -49,13 +59,13 @@ export function useDownloadDocument() {
     const outName = await askFileName(suggested, '.pdf')
     if (!outName) return false
     try {
-      const bytes = await getEdited({ withDecorations: true })
+      const bytes = await closedAgain(await getEdited({ withDecorations: true }))
       if (mode === 'share') {
         const outcome = await shareOrDownload(bytes, outName)
         addToast(outcome === 'shared' ? 'הקובץ מוכן לשיתוף' : 'הקובץ ירד בהצלחה', 'success')
       } else {
         downloadBlob(bytes, outName)
-        addToast('הקובץ ירד בהצלחה', 'success')
+        addToast(passwordOf(usePDFStore.getState().pdfBytes) ? 'הקובץ ירד, עם אותה סיסמה' : 'הקובץ ירד בהצלחה', 'success')
       }
       return true
     } catch (e) {
@@ -89,15 +99,12 @@ export function usePageOps() {
     return pageOrder.map(n => pageLabels[n] ?? null)
   }
 
-  const rebuild = async (
-    fn: (src: PDFDocument, dest: PDFDocument) => Promise<void>,
-    newLabels?: (string | null)[],
-  ) => {
+  /** The document with other pages than it had: `order` gets their numbers and gives the new ones. */
+  const rebuild = async (order: (now: number[]) => number[], newLabels: (string | null)[]) => {
     const src = await PDFDocument.load(await getEdited())
-    const dest = await PDFDocument.create()
-    await fn(src, dest)
+    const dest = await withPages(src, order(src.getPageIndices()))
     await loadPDF((await dest.save()).buffer as ArrayBuffer, { name: fileName })
-    if (newLabels) usePDFStore.getState().setPageLabels(newLabels)
+    usePDFStore.getState().setPageLabels(newLabels)
   }
 
   const deletePage = async (pos: number): Promise<boolean> => {
@@ -111,11 +118,7 @@ export function usePageOps() {
     try {
       const labels = bakedLabels()
       labels.splice(pos, 1)
-      await rebuild(async (src, dest) => {
-        const order = src.getPageIndices().filter(i => i !== pos)
-        const pages = await dest.copyPages(src, order)
-        pages.forEach(p => dest.addPage(p))
-      }, labels)
+      await rebuild(now => now.filter(i => i !== pos), labels)
       addToast('הדף נמחק', 'success')
       return true
     } catch (e) { console.error(e); addToast('שגיאה במחיקה', 'error'); return false }
@@ -125,12 +128,7 @@ export function usePageOps() {
     try {
       const labels = bakedLabels()
       labels.splice(pos + 1, 0, `עותק של עמוד ${pos + 1}`)
-      await rebuild(async (src, dest) => {
-        const order = src.getPageIndices()
-        order.splice(pos + 1, 0, pos)
-        const pages = await dest.copyPages(src, order)
-        pages.forEach(p => dest.addPage(p))
-      }, labels)
+      await rebuild(now => [...now.slice(0, pos + 1), ...now.slice(pos)], labels)
       addToast(`עמוד ${pos + 1} שוכפל — העותק נוסף אחריו`, 'success')
       return true
     } catch (e) { console.error(e); addToast('שגיאה בשכפול', 'error'); return false }

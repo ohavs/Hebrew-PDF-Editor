@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { useUIStore } from '../../store'
+import { PasswordError, unlock } from '../../utils/lock'
 
 const EASE = 'cubic-bezier(0.23,1,0.32,1)'
 
@@ -154,4 +155,15 @@ export async function askPassword(wrongSoFar = false): Promise<string | null> {
     confirmLabel: 'פתח',
     hint: wrongSoFar ? 'הסיסמה שגויה — נסה שוב' : '',
   })
+}
+
+/** A file without its password, asked for if there is one. Null for whoever would rather not say. */
+export async function openFile(file: File): Promise<Uint8Array | null> {
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  for (let password = '', first = true; ; first = false) {
+    try { return await unlock(bytes, password) } catch (e) { if (!(e instanceof PasswordError)) throw e }
+    const said = await askPassword(!first)
+    if (!said) return null
+    password = said
+  }
 }

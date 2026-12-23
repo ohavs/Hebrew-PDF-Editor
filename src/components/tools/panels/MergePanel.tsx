@@ -1,12 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { PDFDocument } from 'pdf-lib'
+import { PDFDocument, type PDFPage } from 'pdf-lib'
+import { copyPages } from '../../../utils/copyPages'
 import * as pdfjsLib from 'pdfjs-dist'
 import { usePDFStore, useUIStore } from '../../../store'
 import { usePDF } from '../../../hooks/usePDF'
 import { useEditedBytes } from '../../../hooks/usePageOps'
 import { useGridReorder, moveItem, moveMany } from '../../../hooks/useGridReorder'
 import { downloadBlob } from '../../../utils/pdfExport'
-import { askFileName } from '../../ui/PromptDialog'
+import { askFileName, openFile } from '../../ui/PromptDialog'
 import { InfoBar, FilePicker, PrimaryButton, GhostButton, Spinner, SegmentedControl, parseRanges } from '../toolsShared'
 
 const EASE = 'cubic-bezier(0.23,1,0.32,1)'
@@ -34,8 +35,9 @@ export const MergePanel: React.FC = () => {
   const { loadPDF } = usePDF()
   const [busy, setBusy] = useState(false)
   const [counts, setCounts] = useState<Record<string, number>>({})
-  const [loadingSources, setLoadingSources] = useState(false)
   const jsDocs = useRef<Map<string, any>>(new Map())
+  /** The files as they are without their passwords. */
+  const plain = useRef<Map<string, Uint8Array>>(new Map())
   const getEdited = useEditedBytes()
 
   // Where the next file's pages go. Appending was the only option, which
@@ -74,26 +76,32 @@ export const MergePanel: React.FC = () => {
     const load = async () => {
       const missing = items.filter(it => !jsDocs.current.has(it.id))
       if (!missing.length) return
-      setLoadingSources(true)
       for (const item of missing) {
         try {
-          const doc = item.kind === 'current'
-            ? pdfDoc
-            : await pdfjsLib.getDocument({ data: new Uint8Array(await item.file.arrayBuffer()) }).promise
+          let doc = pdfDoc
+          if (item.kind === 'file') {
+            const bytes = await openFile(item.file)
+            if (cancelled) return
+            if (!bytes) { setMergeItems(useUIStore.getState().mergeItems.filter(i => i.id !== item.id)); continue }
+            plain.current.set(item.id, bytes)
+            doc = await pdfjsLib.getDocument({ data: bytes.slice() }).promise
+          }
           if (cancelled) return
           jsDocs.current.set(item.id, doc)
           setCounts(c => ({ ...c, [item.id]: doc?.numPages || 0 }))
         } catch (e) {
           console.error('merge source failed to load', e)
+          setCounts(c => ({ ...c, [item.id]: 0 }))
           addToast('אחד הקבצים לא נטען', 'error')
         }
       }
-      if (!cancelled) setLoadingSources(false)
     }
     load()
     return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items.map(i => i.id).join('|'), pdfDoc])
+
+  const loadingSources = items.some(it => counts[it.id] === undefined)
 
   // Every page currently available, in file order
   const availableKeys = useMemo(
@@ -221,23 +229,16 @@ export const MergePanel: React.FC = () => {
   /** Build the merged document in the exact page order shown. */
   const buildMerged = async (): Promise<Uint8Array> => {
     const out = await PDFDocument.create()
-    const libDocs = new Map<string, PDFDocument>()
-
-    for (const key of mergePageOrder) {
-      const { itemId, page } = splitKey(key)
-      if (!libDocs.has(itemId)) {
-        const item = items.find(i => i.id === itemId)
-        if (!item) continue
-        const bytes = item.kind === 'current'
-          ? await getEdited({ withDecorations: true })
-          : new Uint8Array(await item.file.arrayBuffer())
-        libDocs.set(itemId, await PDFDocument.load(bytes, { ignoreEncryption: true }))
-      }
-      const src = libDocs.get(itemId)!
-      if (page >= src.getPageCount()) continue
-      const [copied] = await out.copyPages(src, [page])
-      out.addPage(copied)
+    const pages = new Map<string, PDFPage>()
+    // All the pages of a file at once: what they share, such as fonts, comes along once
+    for (const item of items) {
+      const mine = mergePageOrder.map(splitKey).filter(k => k.itemId === item.id)
+      if (!mine.length) continue
+      const src = await PDFDocument.load(item.kind === 'current' ? await getEdited({ withDecorations: true }) : plain.current.get(item.id)!)
+      const which = mine.map(k => k.page).filter(p => p < src.getPageCount())
+      ;(await copyPages(src, out, which)).forEach((p, i) => pages.set(pageKey(item.id, which[i]), p))
     }
+    for (const key of mergePageOrder) { const page = pages.get(key); if (page) out.addPage(page) }
     return out.save()
   }
 
@@ -263,14 +264,14 @@ export const MergePanel: React.FC = () => {
     try {
       const bytes = await buildMerged()
       await loadPDF(bytes.buffer as ArrayBuffer, { name: suggestedName() })
-      setMergeItems([]); setMergePageOrder([]); jsDocs.current.clear(); setCounts({})
+      setMergeItems([]); setMergePageOrder([]); jsDocs.current.clear(); plain.current.clear(); setCounts({})
       addToast('הקובץ הממוזג נפתח בעורך', 'success')
       window.location.hash = '#/editor'
     } catch (e) { console.error(e); addToast('שגיאה במיזוג', 'error') } finally { setBusy(false) }
   }
 
   const totalPages = mergePageOrder.length
-  const canMerge = items.length >= 1 && totalPages >= 1
+  const canMerge = items.length >= 1 && totalPages >= 1 && !loadingSources
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>

@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { PDFDocument } from 'pdf-lib'
 import { usePDFStore, useUIStore } from '../../../store'
 import { usePDF } from '../../../hooks/usePDF'
+import { withPages } from '../../../utils/copyPages'
 import { useEditedBytes } from '../../../hooks/usePageOps'
 import { Spinner, EmptyHint, InfoBar, PrimaryButton } from '../toolsShared'
 
@@ -18,10 +19,7 @@ export const ReversePanel: React.FC = () => {
     setBusy(true)
     try {
       const src = await PDFDocument.load(await getEdited())
-      const dest = await PDFDocument.create()
-      const order = Array.from({ length: pageCount }, (_, i) => pageCount - 1 - i)
-      const pages = await dest.copyPages(src, order)
-      pages.forEach(p => dest.addPage(p))
+      const dest = await withPages(src, src.getPageIndices().reverse())
       await loadPDF((await dest.save()).buffer as ArrayBuffer, { name: fileName })
       addToast('סדר הדפים הופך', 'success')
     } catch { addToast('שגיאה בהיפוך סדר', 'error') } finally { setBusy(false) }

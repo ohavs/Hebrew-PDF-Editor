@@ -5,6 +5,7 @@ import { useAnnotationsStore } from '../store'
 import { useUIStore } from '../store'
 import { detectFormFields } from '../utils/formFields'
 import { askPassword } from '../components/ui/PromptDialog'
+import { isLocked, keepPassword, lock, passwordOf } from '../utils/lock'
 
 // Set worker.
 //
@@ -89,12 +90,18 @@ export function usePDF() {
         data = source
       }
 
-      const bytes = new Uint8Array(data)
+      let bytes = new Uint8Array(data)
       setIsLoading(true, 30)
+
+      // What a tool made of a document that has a password stays closed with it
+      const was = usePDFStore.getState()
+      let password = source instanceof ArrayBuffer && was.pdfDoc && was.fileName === name && !isLocked(bytes) ? passwordOf(was.pdfBytes) : ''
+      if (password) bytes = await lock(bytes, password)
 
       const base = import.meta.env.BASE_URL || '/'
       const loadingTask = pdfjsLib.getDocument({
         data: bytes.slice(),
+        password: password || undefined,
         cMapUrl: `${base}cmaps/`,
         cMapPacked: true,
         standardFontDataUrl: `${base}standard_fonts/`,
@@ -117,7 +124,7 @@ export function usePDF() {
       // is never coming.
       loadingTask.onPassword = (updatePassword: (pw: string) => void, reason: number) => {
         askPassword(reason === 2).then(pw => {
-          if (pw) { updatePassword(pw); return }
+          if (pw) { password = pw; updatePassword(pw); return }
           // Nothing here can reject the load, so the task is destroyed and the
           // pending promise rejects on its own; the flag says the rejection
           // was asked for and needs no error shouted about it
@@ -130,6 +137,7 @@ export function usePDF() {
       setIsLoading(true, 95)
 
       const fileSize = source instanceof File ? source.size : data.byteLength
+      if (password) keepPassword(bytes, password)
       setPdfDoc(pdfDoc, bytes, name, pdfDoc.numPages)
       if (!opts?.preserveAnnotations) loadFromStorage(name)
       addRecentFile(name, fileSize)
