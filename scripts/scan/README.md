@@ -1,0 +1,29 @@
+# How the scanner was made, and how to measure it
+
+`kernel.sh` builds `src/scan/kernel.wasm`. The rest is needed only to train the two networks again or to measure.
+Everything is read from and written to one folder outside the repository, `SCAN_LAB` (about 15 GB), with Python (torch, numpy, opencv) and Node.
+
+**The photographs with known corners that the figures come from are never trained on.** They only measure.
+
+| Step | How |
+|---|---|
+| Surfaces and objects | `data/choose.py`, `data/fetch.py`, `data/objects.py`: Open Images, pictures under CC BY 2.0, into `oi/` |
+| Sheets | `data/pages.mjs <part> <of> <total>`: letters, forms, tables, plans, receipts and notes with made-up words, into `pages/` |
+| Photographs of them | `train/make.py <part> <of> <total> train\|val <folder> <seed> [hard]`: a sheet in space, on a surface, under a light, with things over it |
+| The network that finds the page | `train/train.py <name> <hours> [from.pt] [rate]`, then `train/export.py <name>.pt src/scan/page.net` |
+| The network that sees the light | `train/make_light.py <n>`, `train/train_light.py <name> <hours> [from.pt]`, then `export.py` to `src/scan/light.net` |
+
+Measuring runs the app's own code from `src/scan/`, not a copy of it:
+
+| What | How |
+|---|---|
+| Is the page found, and how exactly | `measure/pages.py <weights> <photographs of each background> <seed>`, on `smartdoc/frames` |
+| The common way, to compare with | `measure/common.py`: edges, outlines, the largest one with four corners |
+| Sheets that are not flat | `measure/bent_sheets.py`, then `bent.mjs` |
+| Is the clean page easier to read | `read_text.cjs`, `read_photos.py`, `read_make.mjs`, `read.py`: Tesseract reads pages of known text |
+
+`.mjs` files that load the app's code need `node --import ./ts.mjs`.
+
+The test photographs are SmartDoc 2015, challenge 1 (Burie and others), as frames by J. Chazalon, CC BY 4.0:
+github.com/jchazalon/smartdoc15-ch1-dataset. A page counts as found when what was found and what is there share
+more than 95 parts of 100 of their area, once laid flat.

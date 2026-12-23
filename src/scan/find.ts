@@ -1,7 +1,7 @@
 import { sharpen, type Picture } from './edges'
-import { findQuad, type Quad } from './fit'
+import { at, findQuad, type Quad } from './fit'
 import { shrink, type Part } from './flat'
-import { SIDE, type Net } from './net'
+import { GRID, SIDE, type Net } from './net'
 
 export type Found = { quad: Quad; sure: number } | null
 
@@ -19,23 +19,46 @@ function around(q: Quad, by: number): Part {
   return { x, y, w: Math.min(1, x1 + mx) - x, h: Math.min(1, y1 + my) - y }
 }
 
+type Three = [Float32Array, Float32Array, Float32Array]
+/** The picture and its answer turned over: bit 1 left to right, bit 2 top to bottom, bit 4 rows to columns */
+const turned = (n: number, t: number) => (x: number, y: number) => {
+  if (t & 1) x = n - 1 - x
+  if (t & 2) y = n - 1 - y
+  return t & 4 ? x * n + y : y * n + x
+}
+/** What the network says on the whole of four looks, each with the picture turned another way. What it only guesses comes out different. */
+function manyLooks(small: Uint8ClampedArray, net: Net): Three {
+  const sum: Three = [new Float32Array(GRID * GRID), new Float32Array(GRID * GRID), new Float32Array(GRID * GRID)], e = new Uint8ClampedArray(small.length)
+  for (const t of [0, 3, 4, 7]) {
+    const from = turned(SIDE, t), to = turned(GRID, t)
+    for (let y = 0; y < SIDE; y++) for (let x = 0; x < SIDE; x++) { const a = from(x, y) * 4, b = (y * SIDE + x) * 4; e[b] = small[a]; e[b + 1] = small[a + 1]; e[b + 2] = small[a + 2] }
+    const said = net(e)
+    for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) { const k = to(x, y); for (let n = 0; n < 3; n++) sum[n][k] += said[n][y * GRID + x] / 4 }
+  }
+  return sum
+}
+const found = ([page, border, corner]: Three) => findQuad({ page, border, corner })
+
 /**
  * The page in a photograph, as exactly as the photograph allows. First where it is
  * about, then again from nearer, where a sheet that lies on other sheets shows its
- * edge; and then along the edges themselves.
+ * edge. From near, a picture that is printed on the page can look like the page, so
+ * both looks count alike. Then along the edges themselves, no further than the
+ * looks can be wrong: beyond that lies the edge of something else.
  */
 export function exactly(pic: Picture, net: Net): Found {
-  const look = (part: Part): Found => {
-    const f = lookAt(shrink(pic, SIDE, SIDE, part).data, net)
-    return f && { quad: f.quad.map(p => ({ x: part.x + p.x * part.w, y: part.y + p.y * part.h })) as Quad, sure: f.sure }
+  const look = (part: Part) => manyLooks(shrink(pic, SIDE, SIDE, part).data, net), far = look(ALL)
+  let part = ALL, best = found(far)
+  if (best || (best = found(look(part = { x: .15, y: .15, w: .7, h: .7 })))) {
+    const q = best.quad.map(p => ({ x: part.x + p.x * part.w, y: part.y + p.y * part.h })) as Quad, near = around(q, .14), said = look(near)
+    for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) for (let n = 0; n < 3; n++) {
+      const k = y * GRID + x
+      said[n][k] = (said[n][k] + at(far[n], (near.x + (x + .5) / GRID * near.w) * GRID, (near.y + (y + .5) / GRID * near.h) * GRID)) / 2
+    }
+    const both = found(said)
+    if (both) { best = both; part = near }
   }
-  let best = look(ALL)
-  for (let round = 0; round < 2; round++) {
-    const part = best ? around(best.quad, .14) : { x: .15, y: .15, w: .7, h: .7 }
-    if (part.w * part.h > .82) break
-    const again = look(part)
-    if (!again || best && again.sure < best.sure * .92) break
-    best = again
-  }
-  return best && { quad: sharpen(pic, best.quad), sure: best.sure }
+  if (!best) return null
+  const quad = best.quad.map(p => ({ x: part.x + p.x * part.w, y: part.y + p.y * part.h })) as Quad
+  return { quad: sharpen(pic, quad, Math.max(part.w * pic.width, part.h * pic.height) / Math.max(pic.width, pic.height)), sure: best.sure }
 }

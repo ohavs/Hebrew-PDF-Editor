@@ -46,11 +46,11 @@ async function make(photo: Blob, quad: Quad, turn: number, look: Look): Promise<
     const [b, g, r] = (await light)(shrink(flat, SIDE, SIDE).data)
     flat = clean(flat, lightOn(flat, { rgb: [r, g, b], g: 64 }), look)
   }
-  const side = turn % 2 === 1, W = side ? h : w, H = side ? w : h, from = surface(w, h), c = surface(W, H)
-  from.putImageData(new ImageData(flat.data as Uint8ClampedArray<ArrayBuffer>, w, h), 0, 0)
+  const { width: fw, height: fh } = flat, side = turn % 2 === 1, W = side ? fh : fw, H = side ? fw : fh, from = surface(fw, fh), c = surface(W, H)
+  from.putImageData(new ImageData(flat.data as Uint8ClampedArray<ArrayBuffer>, fw, fh), 0, 0)
   c.translate(W / 2, H / 2)
   c.rotate(turn * Math.PI / 2)
-  c.drawImage(from.canvas, -w / 2, -h / 2)
+  c.drawImage(from.canvas, -fw / 2, -fh / 2)
   const [sw, sh] = sheetFor(ratio), sheet: [number, number] = side ? [sh, sw] : [sw, sh]
   let ink: Uint8Array<ArrayBuffer> | null = null
   if (look === 'ink') {

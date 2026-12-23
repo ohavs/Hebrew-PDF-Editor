@@ -57,10 +57,13 @@ export function lightOn(pic: Picture, guess: { rgb: [Float32Array, Float32Array,
   return { w, h, rgb }
 }
 
-/** Under that light, what is really on the page. Changes the picture where it is. */
+/** The longer side of a page of ink: 300 dots to an inch of A4. With one bit for a dot, letters need them. */
+const FINE = 3508
+
+/** Under that light, what is really on the page. Uses up the picture it is given. A page of ink may come back larger. */
 export function clean(pic: Picture, light: Light, look: Exclude<Look, 'photo'>): Picture {
   const { data, width: W, height: H } = pic, { w, h, rgb } = light, N = W * H, Y = new Float32Array(N), row = new Float32Array(W * 3)
-  const xs = new Int32Array(W), fx = new Float32Array(W)
+  const xs = new Int32Array(W), fx = new Float32Array(W), dim = new Uint8Array(N)
   for (let x = 0; x < W; x++) { const u = Math.min(w - 1.001, Math.max(0, (x + .5) / W * w - .5)); xs[x] = u | 0; fx[x] = u - xs[x] }
   const bins = new Uint32Array(256)
   for (let y = 0; y < H; y++) {
@@ -71,6 +74,7 @@ export function clean(pic: Picture, light: Light, look: Exclude<Look, 'photo'>):
       // 200 is white, which leaves room above it until the sharpening is done
       for (let n = 0; n < 3; n++) data[at + n] = data[at + n] / 255 / row[x * 3 + n] * 200
       Y[i] = (data[at] * .3 + data[at + 1] * .59 + data[at + 2] * .11) / 200
+      dim[i] = Math.min(255, 12 / Math.max(.04, row[x * 3] * .3 + row[x * 3 + 1] * .59 + row[x * 3 + 2] * .11))
       bins[Math.min(255, Y[i] * 200) | 0]++
     }
   }
@@ -82,25 +86,52 @@ export function clean(pic: Picture, light: Light, look: Exclude<Look, 'photo'>):
   const B = new Float32Array(N), T = new Float32Array(N)
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; T[i] = Y[i] * .4 + (Y[x > 0 ? i - 1 : i] + Y[x < W - 1 ? i + 1 : i]) * .24 + (Y[x > 1 ? i - 2 : i] + Y[x < W - 2 ? i + 2 : i]) * .06 }
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; B[i] = T[i] * .4 + (T[y > 0 ? i - W : i] + T[y < H - 1 ? i + W : i]) * .24 + (T[y > 1 ? i - 2 * W : i] + T[y < H - 2 ? i + 2 * W : i]) * .06 }
+  // The grain of the camera, by what most dots differ from those around them. It grows as the light falls: `dim` is 12 by the light.
+  const grains = new Uint32Array(1000)
+  let some = 0, grain = 0
+  for (let i = 0; i < N; i += 7) { grains[Math.min(999, Math.abs(Y[i] - B[i]) * 12 / dim[i] * 5000) | 0]++; some++ }
+  for (let over = 0; grain < 999 && over < some / 2; grain++) over += grains[grain]
+  const least = Math.min(.012, grain / 5000 * 1.5)
   const strong = .9
   for (let i = 0; i < N; i++) {
-    const y = Y[i], d = y - B[i], sharp = y + strong * d * smooth(.004, .03, Math.abs(d))
+    const y = Y[i], d = y - B[i], a = Math.abs(d), g = least * dim[i] / 12, real = smooth(g * 1.2, g * 3 + .004, a), sharp = B[i] + d * real + strong * d * smooth(g + .004, g * 3 + .03, a)
     const t = Math.min(1, Math.max(0, (sharp - low) / (high - low))), at = i * 4
-    if (look !== 'color') { T[i] = t; continue }
-    const c0 = data[at] / 200 - y, c1 = data[at + 1] / 200 - y, c2 = data[at + 2] / 200 - y, far = Math.max(Math.abs(c0), Math.abs(c1), Math.abs(c2)), k = 1.15 * smooth(.025, .08, far)
+    T[i] = t
+    if (look !== 'color') continue
+    const c0 = data[at] / 200 - y, c1 = data[at + 1] / 200 - y, c2 = data[at + 2] / 200 - y, far = Math.max(Math.abs(c0), Math.abs(c1), Math.abs(c2)), k = 1.15 * smooth(.025 + g * 3, .08 + g * 6, far)
     data[at] = (t + c0 * k) * 255; data[at + 1] = (t + c1 * k) * 255; data[at + 2] = (t + c2 * k) * 255
   }
+  // What is left of the grain: a speck smaller than a full stop, with only paper around it
+  const ring = [-2, -1, 0, 1, 2].flatMap(j => [-2, -1, 0, 1, 2].flatMap(i => Math.max(Math.abs(i), Math.abs(j)) === 2 ? [j * W + i] : []))
+  for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) {
+    const i = y * W + x
+    if (T[i] < .99 && ring.every(r => T[i + r] > .94)) { T[i] = 1; if (look === 'color') data[i * 4] = data[i * 4 + 1] = data[i * 4 + 2] = 255 }
+  }
   if (look === 'gray') for (let i = 0; i < N; i++) data[i * 4] = data[i * 4 + 1] = data[i * 4 + 2] = T[i] * 255
-  if (look === 'ink') {
-    // Ink is what is darker than what is around it, by how much things differ there (Sauvola)
-    const R = Math.max(6, Math.round(Math.max(W, H) / 110)), S = new Float64Array((W + 1) * (H + 1)), Q = new Float64Array((W + 1) * (H + 1))
-    for (let y = 0; y < H; y++) { let s = 0, q = 0; for (let x = 0; x < W; x++) { const v = T[y * W + x]; s += v; q += v * v; const i = (y + 1) * (W + 1) + x + 1; S[i] = S[i - W - 1] + s; Q[i] = Q[i - W - 1] + q } }
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      const x0 = Math.max(0, x - R), x1 = Math.min(W, x + R + 1), y0 = Math.max(0, y - R) * (W + 1), y1 = Math.min(H, y + R + 1) * (W + 1), n = (x1 - x0) * (y1 - y0) / (W + 1)
-      const m = (S[y1 + x1] - S[y1 + x0] - S[y0 + x1] + S[y0 + x0]) / n, d = Math.sqrt(Math.max(0, (Q[y1 + x1] - Q[y1 + x0] - Q[y0 + x1] + Q[y0 + x0]) / n - m * m))
-      const cut = Math.min(.8, Math.max(.3, m * (1 + .22 * (d / .5 - 1)))), i = (y * W + x) * 4
-      data[i] = data[i + 1] = data[i + 2] = T[y * W + x] < cut ? 0 : 255
+  return look === 'ink' ? inkOf(T, W, H) : pic
+}
+
+/** Only black and white. Ink is what is past the middle between the paper and the darkest thing nearby, so a pencil is kept and a thick letter does not grow. */
+function inkOf(T: Float32Array, W: number, H: number): Picture {
+  const C = Math.max(4, Math.round(Math.max(W, H) / 220)), w = Math.ceil(W / C), h = Math.ceil(H / C), dark = new Float32Array(w * h).fill(1)
+  // The darkest of each cell, on the mean of two dots by two, so that a single dot is not taken for ink
+  for (let y = 0; y < H - 1; y++) for (let x = 0; x < W - 1; x++) { const i = y * W + x, v = (T[i] + T[i + 1] + T[i + W] + T[i + W + 1]) / 4, k = ((y / C) | 0) * w + ((x / C) | 0); if (v < dark[k]) dark[k] = v }
+  const cut = new Float32Array(w * h)
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let v = 1
+    for (let j = Math.max(0, y - 2); j <= Math.min(h - 1, y + 2); j++) for (let i = Math.max(0, x - 2); i <= Math.min(w - 1, x + 2); i++) if (dark[j * w + i] < v) v = dark[j * w + i]
+    cut[y * w + x] = Math.min(.86, .5 * v + .54)
+  }
+  const k = Math.max(1, Math.min(2, FINE / Math.max(W, H))), W2 = Math.round(W * k), H2 = Math.round(H * k), out = new Uint8ClampedArray(W2 * H2 * 4).fill(255)
+  const place = (n: number, size: number, cells: number) => { const u = Math.min(cells - 1.001, Math.max(0, (n + .5) / size * cells - .5)); return u }
+  const xs = Float32Array.from({ length: W2 }, (_, x) => place(x, W2, W)), cs = Float32Array.from({ length: W2 }, (_, x) => Math.min(w - 1.001, Math.max(0, (xs[x] + .5) / C - .5)))
+  for (let y = 0; y < H2; y++) {
+    const v = place(y, H2, H), j = v | 0, b = v - j, cv = Math.min(h - 1.001, Math.max(0, (v + .5) / C - .5)), cj = cv | 0, cb = cv - cj
+    for (let x = 0; x < W2; x++) {
+      const i = xs[x] | 0, a = xs[x] - i, z = j * W + i, ci = cs[x] | 0, ca = cs[x] - ci, q = cj * w + ci
+      const t = (T[z] * (1 - a) + T[z + 1] * a) * (1 - b) + (T[z + W] * (1 - a) + T[z + W + 1] * a) * b
+      if (t < (cut[q] * (1 - ca) + cut[q + 1] * ca) * (1 - cb) + (cut[q + w] * (1 - ca) + cut[q + w + 1] * ca) * cb) { const at = (y * W2 + x) * 4; out[at] = out[at + 1] = out[at + 2] = 0 }
     }
   }
-  return pic
+  return { data: out, width: W2, height: H2 }
 }

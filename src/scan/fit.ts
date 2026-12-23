@@ -26,7 +26,7 @@ export function inOrder(q: Point[]): Quad {
 }
 
 /** A map between its spots, whose middles are at .5 */
-function at(m: Float32Array, x: number, y: number) {
+export function at(m: Float32Array, x: number, y: number) {
   const u = Math.min(G - 1.001, Math.max(0, x - .5)), v = Math.min(G - 1.001, Math.max(0, y - .5)), i = u | 0, j = v | 0, a = u - i, b = v - j, k = j * G + i
   return (m[k] * (1 - a) + m[k + 1] * a) * (1 - b) + (m[k + G] * (1 - a) + m[k + G + 1] * a) * b
 }
