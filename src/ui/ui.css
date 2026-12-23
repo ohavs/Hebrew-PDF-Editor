@@ -317,12 +317,13 @@ input.t:focus { border-color: var(--fg); }
 .done .o { width: 92px; height: 92px; border-radius: 50%; background: var(--mint); display: grid; place-items: center; }
 .done .o svg { stroke-width: 2.6; }
 .toast-container { position: fixed; z-index: 3000; left: 16px; right: 16px; bottom: 28px; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
-.phone .toast-container { bottom: auto; top: calc(80px + var(--top)); }
+.phone .toast-container { transition: bottom .25s var(--soft-sp); }
 .toast { pointer-events: auto; display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-radius: 18px; background: var(--card); color: var(--fg); font-weight: 600; font-size: 14.5px; max-width: 480px; box-shadow: 0 0 0 1px var(--line), 0 10px 32px #0003; position: relative; overflow: hidden; }
 .toast button { font-weight: 700; min-height: 34px; padding: 0 14px; margin: -4px 0; margin-inline-end: -8px; border-radius: 12px; background: var(--mint); color: var(--mint-fg, inherit); cursor: pointer; }
 /* How long there still is to take it back. Holding the mouse over it stops the clock. */
 .left-to-undo { position: absolute; bottom: 0; left: 0; right: 0; height: 3px; background: var(--fill); transform-origin: right; animation: run-out 6s linear forwards !important; animation-duration: 6s !important; }
-.toast:is(:hover, :focus-within) .left-to-undo { animation-play-state: paused !important; }
+.toast:focus-within .left-to-undo { animation-play-state: paused !important; }
+@media (hover: hover) { .toast:hover .left-to-undo { animation-play-state: paused !important; } }
 @keyframes run-out { to { transform: scaleX(0); } }
 .hero-img { position: fixed; z-index: 900; object-fit: cover; object-position: top; border-radius: 3px; box-shadow: 0 6px 24px #0003; pointer-events: none; background: #fff; }
 
@@ -641,6 +642,14 @@ input[type=color].sw::-webkit-color-swatch { border: 0; border-radius: 50%; }
 .text-pin[data-left] { margin-left: -38px; }
 .text-pin::after { content: ""; position: absolute; top: 0; left: 10px; width: 22px; height: 22px; border-radius: 0 50% 50% 50%; background: #1769ff; box-shadow: 0 1px 4px #0004; }
 .text-pin[data-left]::after { left: 16px; border-radius: 50% 0 50% 50%; }
+
+/* What a page is called, under its picture */
+.page-caption { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 1px 8px; margin-top: 5px; font-size: 12px; line-height: 1.35; }
+.page-caption > span { color: var(--mute); font-variant-numeric: tabular-nums; }
+.page-caption > b, .page-label { min-width: 0; overflow-wrap: anywhere; font-weight: 700; }
+.page-caption > small, .page-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-size: 12px; line-height: 1.35; color: var(--mute); }
+.page-caption > small { flex-basis: 100%; text-align: center; }
+.page-label { font-size: 13px; } .page-title { padding: 0 3px 2px; text-align: right; }
 
 /* Contents, bookmarks and links */
 .contents { flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px 12px; }

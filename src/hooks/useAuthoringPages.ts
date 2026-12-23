@@ -2,6 +2,7 @@ import { useCallback } from 'react'
 import { PDFDocument } from 'pdf-lib'
 import { usePDFStore, useAnnotationsStore, useUIStore, usePick } from '../store'
 import { unlock } from '../utils/lock'
+import { keepingLabels } from '../utils/pageLabels'
 import { usePDF } from './usePDF'
 
 /**
@@ -29,8 +30,10 @@ export function useAuthoringPages() {
       const size: [number, number] = [ref.getWidth(), ref.getHeight()]
       const insertAt = after === 'end' ? doc.getPageCount() : refDocIndex + 1
 
-      if (insertAt >= doc.getPageCount()) doc.addPage(size)
-      else doc.insertPage(insertAt, size)
+      keepingLabels(doc, insertAt, 1, () => {
+        if (insertAt >= doc.getPageCount()) doc.addPage(size)
+        else doc.insertPage(insertAt, size)
+      })
 
       // Objects on pages at or after the insertion point move down one
       const { annotations } = useAnnotationsStore.getState()

@@ -1,6 +1,7 @@
 import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFNull, PDFNumber, PDFRef, PDFStream, PDFString, type PDFContext, type PDFObject, type PDFPage } from 'pdf-lib'
 import { carryForm } from '../forms/write'
 import { carryDetails } from './details'
+import { carryLabels } from './pageLabels'
 
 /*
  * Pages from one document into another. pdf-lib's own copyPages takes along
@@ -196,5 +197,6 @@ export async function withPages(from: PDFDocument, order: number[]): Promise<PDF
   carryForm(from, to)
   carryDetails(from, to)
   carryContents(from, to, order)
+  carryLabels(from, to, order)
   return to
 }

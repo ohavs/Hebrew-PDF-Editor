@@ -2,6 +2,7 @@ import React, { useRef, useState, useEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { usePDFStore, useUIStore, usePick } from '../../store'
 import { PageThumb } from './PageThumb'
+import { usePageNames } from './PageName'
 import { renderThumbnail } from '../../render/pages'
 import { usePageOps } from '../../hooks/usePageOps'
 
@@ -17,6 +18,7 @@ export const PageListPanel: React.FC<{ onNavigate?: () => void }> = ({ onNavigat
   const { pdfDoc, currentPage, setCurrentPage, pageOrder, pageInfos, pageLabels, rotatePage } = usePick(usePDFStore, 'pdfDoc', 'currentPage', 'setCurrentPage', 'pageOrder', 'pageInfos', 'pageLabels', 'rotatePage')
   const { addToast } = usePick(useUIStore, 'addToast')
   const { deletePage, duplicatePage } = usePageOps()
+  const names = usePageNames()
   const [busy, setBusy] = useState(false)
   const [previewIdx, setPreviewIdx] = useState<number | null>(null)
 
@@ -115,7 +117,7 @@ export const PageListPanel: React.FC<{ onNavigate?: () => void }> = ({ onNavigat
           const isDragging = dragIdx === i
           const shift = shiftFor(i)
           const moved = naturalIdx !== i
-          const label = pageLabels[naturalIdx]
+          const label = pageLabels[naturalIdx], name = names[naturalIdx]
           // Portrait pages get a taller box; landscape a shorter one
           const ratio = info?.height && info?.width
             ? (rotation % 180 === 90 ? info.width / info.height : info.height / info.width)
@@ -187,6 +189,7 @@ export const PageListPanel: React.FC<{ onNavigate?: () => void }> = ({ onNavigat
                   fontSize: 14, fontWeight: 700, color: 'var(--color-text)',
                   minWidth: 18,
                 }}>{i + 1}</span>
+                {name?.label && <b className="page-label" dir="auto">{name.label}</b>}
                 {moved && (
                   <span title={`הועבר ממיקום ${naturalIdx + 1}`} style={{
                     fontSize: 11.5, fontWeight: 700, padding: '2px 6px', borderRadius: 20,
@@ -206,6 +209,7 @@ export const PageListPanel: React.FC<{ onNavigate?: () => void }> = ({ onNavigat
                   </span>
                 )}
               </div>
+              {name?.title && <small className="page-title" dir="auto" title={name.title}>{name.title}</small>}
 
               {/* Actions */}
               <div style={{ display: 'flex', justifyContent: 'space-around', gap: 2 }}>

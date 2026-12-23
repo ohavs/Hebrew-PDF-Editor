@@ -3,6 +3,7 @@ import { Icon, type IconName } from '../../ui/Icon'
 import { usePDFStore, useUIStore, usePick } from '../../store'
 import { useTabs } from '../../store/tabs'
 import { PageThumb } from './PageThumb'
+import { PageCaption, usePageNames } from './PageName'
 import { usePageOps } from '../../hooks/usePageOps'
 import { useGridReorder } from '../../hooks/useGridReorder'
 
@@ -23,6 +24,7 @@ export const ThumbnailPanel: React.FC = () => {
   const [menu, setMenu] = useState<MenuState | null>(null)
   const [busy, setBusy] = useState(false)
   const tab = useTabs(s => s.active)
+  const names = usePageNames()
 
   const reorder = useGridReorder((from, to) => reorderPages(from, to))
 
@@ -143,9 +145,7 @@ export const ThumbnailPanel: React.FC = () => {
                 ⋯
               </button>
 
-              <div style={{ textAlign: 'center', fontSize: 11, color: 'var(--color-text-muted)', marginTop: 4 }}>
-                {orderIdx + 1}
-              </div>
+              <PageCaption n={orderIdx + 1} name={names[pageIdx]} />
             </div>
           )
         })}

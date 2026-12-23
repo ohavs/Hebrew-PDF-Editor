@@ -89,6 +89,42 @@ export function contentsOf(pdfDoc: any): Promise<Entry[]> {
   return read
 }
 
+/** What the file itself calls a page. */
+export interface PageName {
+  /** Its number, when that is not simply which page it is: "V-101", "iv" */
+  label?: string
+  /** The line of the contents that begins with it. In a file put together from others, the name of the one it came from */
+  title?: string
+}
+const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+const called = new WeakMap<object, Promise<PageName[]>>()
+export function namesOf(pdfDoc: any): Promise<PageName[]> {
+  const done = called.get(pdfDoc)
+  if (done) return done
+  const read = (async () => {
+    const [labels, entries] = await Promise.all([pdfDoc.getPageLabels().catch(() => null) as Promise<string[] | null>, contentsOf(pdfDoc)])
+    const best = new Map<number, Entry>(), heights = new Map<number, number>()
+    for (const e of entries) {
+      if (!e.target || (best.get(e.target.page)?.depth ?? Infinity) <= e.depth) continue
+      const { page, y } = e.target
+      if (!heights.has(page)) {
+        const p = await pdfDoc.getPage(page + 1)
+        heights.set(page, p.getViewport({ scale: 1, rotation: (((p.rotate || 0) + turnOf(page)) % 360 + 360) % 360 }).height)
+      }
+      // A heading further down is not what the page is called. At the very end is
+      // the corner of a page that lies on its side, and no place for a heading
+      const h = heights.get(page)!
+      if (y <= h * .25 || y >= h * .98) best.set(page, e)
+    }
+    return Array.from({ length: pdfDoc.numPages }, (_, i): PageName => {
+      const said = labels?.[i]?.trim(), label = said && !/^\d+$/.test(said) ? said : undefined, title = best.get(i)?.title
+      return { label, title: title && plain(title) !== plain(label ?? '') ? title : undefined }
+    })
+  })().catch(() => [])
+  called.set(pdfDoc, read)
+  return read
+}
+
 const sizeOf = (l: ReadLine) => l.pieces.reduce((a, b) => b.width > a.width ? b : a).size
 /** Read no further than this for headings. */
 const PAGES = 300

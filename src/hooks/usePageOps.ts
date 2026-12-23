@@ -5,6 +5,7 @@ import { persistCurrentSession } from '../store/keep'
 import { changed } from '../forms/read'
 import { carryForm } from '../forms/write'
 import { copyPages, withPages } from '../utils/copyPages'
+import { keepingLabels, readLabels } from '../utils/pageLabels'
 import { embedAnnotationsIntoPdf, shareOrDownload, downloadBlob } from '../utils/pdfExport'
 import { lock, passwordOf, unlock } from '../utils/lock'
 import { askFileName, openFile } from '../components/ui/PromptDialog'
@@ -153,7 +154,7 @@ export function usePageOps() {
       const labels = bakedLabels()
       labels.splice(pos + 1, 0, 'דף ריק')
       const doc = await PDFDocument.load(await getEdited())
-      doc.insertPage(pos + 1, size || [595, 842])
+      keepingLabels(doc, pos + 1, 1, () => doc.insertPage(pos + 1, size || [595, 842]))
       await loadPDF((await doc.save()).buffer as ArrayBuffer, { name: fileName })
       usePDFStore.getState().setPageLabels(labels)
       addToast('דף ריק הוסף', 'success')
@@ -175,7 +176,8 @@ export function usePageOps() {
       labels.splice(pos + 1, 0, ...wanted.map(p => `${file.name.replace(/\.pdf$/i, '')} · ${p}`))
       const doc = await PDFDocument.load(await getEdited())
       const pages = await copyPages(other, doc, wanted.map(p => p - 1))
-      pages.forEach((p, i) => doc.insertPage(pos + 1 + i, p))
+      const theirs = readLabels(other)
+      keepingLabels(doc, pos + 1, pages.length, () => pages.forEach((p, i) => doc.insertPage(pos + 1 + i, p)), wanted.map(p => theirs?.[p - 1] ?? null))
       carryForm(other, doc)
       await loadPDF((await doc.save()).buffer as ArrayBuffer, { name: fileName })
       usePDFStore.getState().setPageLabels(labels)

@@ -136,6 +136,14 @@ The user approved the design on 2026-12-22: https://claude.ai/artifact/RS8phpGVo
 - Field answers of pages that are out go too (`pruneFields`). `e2e/pages-out.spec.ts` looks for both in everything the file holds.
 - The live website still has this, and the empty pages of protected files, until its branch gets the fixes. That is the user's to decide, as pushing there deploys.
 
+### What a file calls its pages (`src/read/places.ts` `namesOf`, `src/utils/pageLabels.ts`)
+
+Asked for by the user, who works with sets of drawings put together into one file: under the picture of a page, beside its number, its sheet number (the file's page labels) and its name (the outermost line of the contents that begins at the top of the page). Nothing is read from the page itself. A label that is only a number is not shown. Page labels are kept by place and not on the pages, so whatever adds, takes out or moves pages has to go through `withPages` or `keepingLabels`, or the labels end up on other pages.
+
+### Messages (`src/components/ui/Toast.tsx`)
+
+The user's rule for a phone: at the bottom, off the page. `floor()` looks for what is at the bottom of the screen (a bar, a low sheet, a button that stays in view) and the message sits on it, so it never lies on a button. Pushed sideways it goes at once, and pushing it never presses its button. On a PC the place stays as it was.
+
 ### Compressing (`src/utils/shrink.ts`, from 0.5.0)
 
 - Pictures are saved again as JPEG, no finer than the page needs at the chosen dots to an inch, and only if they come out smaller; text and lines are not touched; whatever nothing refers to is left out. Left alone: CMYK, black and white, JPEG 2000, pictures with a colour key or inverted, and anything that only gives another its transparency. Turning pages into pictures is still there as a second way.
