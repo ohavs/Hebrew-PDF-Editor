@@ -144,11 +144,12 @@ export async function copyPages(from: PDFDocument, to: PDFDocument, which: numbe
 /**
  * The file's own table of contents, for a document made of the same pages:
  * `which[i]` is the page of `from` that is page i of `to`. Lines whose page is
- * gone go with it, unless something under them stayed.
+ * gone go with it, unless something under them stayed. They are put under
+ * `into`, and the answer is how many of them are in view.
  */
-function carryContents(from: PDFDocument, to: PDFDocument, which: number[]) {
+function contentsInto(from: PDFDocument, to: PDFDocument, which: Array<number | null>, into: PDFDict, ref: PDFRef): number {
   const top = from.catalog.lookup(N('Outlines'))
-  if (!(top instanceof PDFDict) || to.catalog.has(N('Outlines'))) return
+  if (!(top instanceof PDFDict)) return 0
   const { context } = to, at = new Map(from.getPages().map((p, i) => [p.ref, i])), pages = to.getPages(), seen = new Set<PDFDict>()
   let known: Map<string, PDFArray> | null = null
   /** The place in the new document. Null if its page is gone, undefined if it leads to no page to begin with. */
@@ -184,10 +185,47 @@ function carryContents(from: PDFDocument, to: PDFDocument, which: number[]) {
     }
     return count
   }
-  const made = context.obj({ Type: 'Outlines' }) as PDFDict, ref = context.register(made), count = level(top, ref, made, 0)
-  if (!count) { context.delete(ref); return }
+  return level(top, ref, into, 0)
+}
+export function carryContents(from: PDFDocument, to: PDFDocument, which: Array<number | null>) {
+  if (to.catalog.has(N('Outlines'))) return
+  const made = to.context.obj({ Type: 'Outlines' }) as PDFDict, ref = to.context.register(made), count = contentsInto(from, to, which, made, ref)
+  if (!count) { to.context.delete(ref); return }
   made.set(N('Count'), PDFNumber.of(count))
   to.catalog.set(N('Outlines'), ref)
+}
+
+/** One of the files that a document was put together from: `which[i]` is its page that is page i there, null for those of others. */
+export interface Part { from: PDFDocument; name: string; which: Array<number | null> }
+const same = (a: string, b: string) => a.replace(/\.pdf$/i, '').trim().toLowerCase() === b.replace(/\.pdf$/i, '').trim().toLowerCase()
+/**
+ * The contents of a document put together from several: a line for each file, by
+ * its name, that leads to the first of its pages, and its own contents under it.
+ * A file whose contents are all under its own name says that already.
+ */
+export function joinContents(to: PDFDocument, parts: Part[]) {
+  const { context } = to, pages = to.getPages(), top = context.obj({ Type: 'Outlines' }) as PDFDict, root = context.register(top)
+  let last: [PDFRef, PDFDict] | null = null, count = 0
+  const add = (ref: PDFRef, line: PDFDict) => {
+    line.set(N('Parent'), root)
+    line.delete(N('Next'))
+    if (last) { last[1].set(N('Next'), ref); line.set(N('Prev'), last[0]) } else { top.set(N('First'), ref); line.delete(N('Prev')) }
+    top.set(N('Last'), ref)
+    last = [ref, line]
+  }
+  for (const { from, name, which } of [...parts].sort((a, b) => a.which.findIndex(p => p !== null) - b.which.findIndex(p => p !== null))) {
+    const first = which.findIndex(p => p !== null)
+    if (first < 0) continue
+    const line = context.obj({ Title: PDFHexString.fromText(name.replace(/\.pdf$/i, '')), Dest: [pages[first].ref, 'XYZ', null, null, null] }) as PDFDict, ref = context.register(line)
+    const inside = contentsInto(from, to, which, line, ref), only = line.get(N('First')), under = only === line.get(N('Last')) ? context.lookup(only) : undefined
+    if (only instanceof PDFRef && under instanceof PDFDict && same(textOf(under.lookup(N('Title'))) ?? '', name)) { add(only, under); context.delete(ref); count += inside; continue }
+    if (inside) line.set(N('Count'), PDFNumber.of(inside))
+    add(ref, line)
+    count += 1 + inside
+  }
+  if (!count) { context.delete(root); return }
+  top.set(N('Count'), PDFNumber.of(count))
+  to.catalog.set(N('Outlines'), root)
 }
 
 /** The same document with these of its pages, in this order. A page may come twice. */

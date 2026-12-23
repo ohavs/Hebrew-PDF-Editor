@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFRawStream, PDFRef, PDFString, StandardFonts, decodePDFRawStream, type PDFObject } from 'pdf-lib'
+import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { readFileSync } from 'fs'
 import { confirmDownload, trackErrors, upload } from './fixtures'
 
@@ -124,5 +125,28 @@ test.describe('a page that is out is out', () => {
     expect(links(doc, 0)).toEqual([3, 4])
     const fonts = doc.context.enumerateIndirectObjects().filter(([, o]) => o instanceof PDFDict && o.get(N('Type')) === N('Font') && String(o.get(N('BaseFont'))) === '/Helvetica')
     expect(fonts.length).toBeLessThanOrEqual(3)
+    expect(contents(doc)).toEqual(['ראשון 1', '-שלישי 3', 'שני 2', 'רביעי 4'])
+  })
+
+  test('a merged file has a line for each of its files, with their contents under it, and what they call their pages', async ({ page }) => {
+    await page.goto('/#/tools/merge', { waitUntil: 'networkidle' })
+    await page.waitForTimeout(400)
+    const sheets = await PDFDocument.create()
+    for (let i = 0; i < 3; i++) sheets.addPage([400, 500])
+    sheets.catalog.set(N('PageLabels'), sheets.context.obj({ Nums: [0, { P: PDFString.of('S-10'), S: 'D' }] }))
+    // Its contents are under its own name already
+    const line = sheets.context.nextRef(), top = sheets.context.register(sheets.context.obj({ Type: 'Outlines', First: line, Last: line, Count: 1 }))
+    sheets.context.assign(line, sheets.context.obj({ Title: PDFHexString.fromText('גיליונות'), Parent: top, Dest: [sheets.getPage(0).ref, 'Fit'] }))
+    sheets.catalog.set(N('Outlines'), top)
+    const plain = await PDFDocument.create()
+    plain.addPage([400, 500])
+    const file = async (name: string, buffer: Uint8Array) => ({ name, mimeType: 'application/pdf', buffer: Buffer.from(buffer) })
+    await page.locator('.drop input[type=file]').setInputFiles([await file('ספר.pdf', await book()), await file('גיליונות.pdf', await sheets.save()), await file('מכתב.pdf', await plain.save())])
+    await expect(page.locator('[data-merge-page]')).toHaveCount(8)
+    const bytes = await saved(page, /הורד|מזג והורד/), doc = await PDFDocument.load(bytes)
+    expect(contents(doc)).toEqual(['ספר 1', '-ראשון 1', '--שלישי 3', '-שני 2', '-רביעי 4', 'גיליונות 5', 'מכתב 8'])
+    const top2 = doc.catalog.lookup(N('Outlines'), PDFDict)
+    expect(String(top2.get(N('Count')))).toBe('6')
+    expect(await (await getDocument({ data: new Uint8Array(bytes) }).promise).getPageLabels()).toEqual(['1', '2', '3', '4', 'S-101', 'S-102', 'S-103', '8'])
   })
 })

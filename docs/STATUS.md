@@ -1,6 +1,6 @@
 # Status
 
-Updated 2026-12-23. Work happens on `claude/native-apps`. 0.6.0 was approved by the user on 2026-12-23: the new name, home and the reading mode below. **Later that day they gave a standing approval: every update of the app is published once the server's checks pass, without asking each time.** It is for the app on Windows and Android. The live website still needs their word each time. 0.5.0 went out earlier the same day. It holds all that was built since 0.3.1: what was described to them as 0.4.0, the tools of 0.5.0 and the lighter half of 0.6.0. What is left of the engine work is heavy and waits for the user: taking the text itself out of a page, which both real text editing and covering without a picture need. Also waiting for their answer: the camera, the certificate, the widget and OCR.
+Updated 2026-12-23. Work happens on `claude/native-apps`. 0.6.0 was approved by the user on 2026-12-23: the new name, home and the reading mode below. **Later that day they gave a standing approval: every update of the app is published once the server's checks pass, without asking each time.** It is for the app on Windows and Android. The live website still needs their word each time. 0.5.0 went out earlier the same day. It holds all that was built since 0.3.1: what was described to them as 0.4.0, the tools of 0.5.0 and the lighter half of 0.6.0. What is left of the engine work is heavy and waits for the user: taking the text itself out of a page, which both real text editing and covering without a picture need. OCR waits for their answer too. **On 2026-12-23 they dropped signing with a certificate and the Android widget, and asked for scanning, done as well as it can be: that is what is being built now.**
 
 On 2026-12-23 the user chose the name **PDFresh** and its icon, a page with a mint leaf. See "Name and icon" in CLAUDE.md for what keeps the old name and why. What stays as it was on a computer that is updated: the folder's name, and the name under a taskbar pin until it is pinned again. The live website keeps the old name and icon until they ask. The Windows test updated the published 0.5.0 into it: one app, its documents kept.
 
@@ -138,7 +138,7 @@ The user approved the design on 2026-12-22: https://claude.ai/artifact/RS8phpGVo
 
 ### What a file calls its pages (`src/read/places.ts` `namesOf`, `src/utils/pageLabels.ts`)
 
-Asked for by the user, who works with sets of drawings put together into one file: under the picture of a page, beside its number, its sheet number (the file's page labels) and its name (the outermost line of the contents that begins at the top of the page). Nothing is read from the page itself. A label that is only a number is not shown. Page labels are kept by place and not on the pages, so whatever adds, takes out or moves pages has to go through `withPages` or `keepingLabels`, or the labels end up on other pages.
+Asked for by the user, who works with sets of drawings put together into one file: under the picture of a page, beside its number, its sheet number (the file's page labels) and its name (the outermost line of the contents that begins at the top of the page). Nothing is read from the page itself. A label that is only a number is not shown. Page labels are kept by place and not on the pages, so whatever adds, takes out or moves pages has to go through `withPages` or `keepingLabels`, or the labels end up on other pages. A merged file (`joinContents`, `joinLabels`) has a line for each of its files, by its name, with its own contents under it.
 
 ### Messages (`src/components/ui/Toast.tsx`)
 
@@ -190,10 +190,11 @@ Each version is complete and keeps all 17 tools. Every "engine" item needs phase
 | **0.5.0**, tools | Done: crop and resize pages; sharing into a tool; one action on many files; rename and document details. (Merging chosen pages was there already) |
 | **0.6.0** | The name PDFresh and its icon; home as a place to open and go on reading; a document on a PC opens to be read; favourites, folders and tags taken out |
 | **0.6.1** | Sheet numbers and names under the pictures of the pages, and page labels that go with their pages; messages at the bottom on a phone, pushed aside to close |
+| **0.6.2** | A merged file keeps the contents and sheet numbers of its files, each under the file's name |
 | Engine, no version yet | Out with 0.5.0: compress without turning pages into pictures; links; save over the original, with the version before it in the bin; covering that removes what is under it, by saving the page as a picture. Left: edit existing text in the file itself; removing covered text while the rest of the page stays text |
 | Camera | Scan with straightening and cropping; OCR in Hebrew and English on the device |
-| Later | Android widget; stylus with palm rejection; signing with a certificate. Dropping the widget, the certificate, and scanning with the camera was suggested to the user on 2026-12-22 and is not decided: ask before starting any of them, and before OCR |
+| Later | Stylus with palm rejection. Ask before starting OCR |
 
 The order is mine, the list is the user's; they may reorder it. Check before promising: OCR and certificate signing need a library chosen.
 
-**Declined for now, do not build:** sync through Google Drive (2026-12-22), a list of every PDF on the device (same day), read aloud, auto-scroll, shapes, ready-made stamps, measuring, creating forms, Bates numbering, attachments inside a PDF, backgrounds and headers, PDF/A, AI summary.
+**Declined for now, do not build:** signing with a certificate and an Android widget (2026-12-23), sync through Google Drive (2026-12-22), a list of every PDF on the device (same day), read aloud, auto-scroll, shapes, ready-made stamps, measuring, creating forms, Bates numbering, attachments inside a PDF, backgrounds and headers, PDF/A, AI summary.

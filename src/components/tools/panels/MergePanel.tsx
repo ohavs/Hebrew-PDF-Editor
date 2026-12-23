@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { PDFDocument, type PDFPage } from 'pdf-lib'
-import { copyPages } from '../../../utils/copyPages'
+import { carryContents, copyPages, joinContents } from '../../../utils/copyPages'
+import { joinLabels } from '../../../utils/pageLabels'
 import * as pdfjsLib from 'pdfjs-dist'
 import { usePDFStore, useUIStore, usePick } from '../../../store'
 import { usePDF } from '../../../hooks/usePDF'
@@ -244,7 +245,7 @@ export const MergePanel: React.FC = () => {
   /** Build the merged document in the exact page order shown. */
   const buildMerged = async (): Promise<Uint8Array> => {
     const out = await PDFDocument.create()
-    const pages = new Map<string, PDFPage>()
+    const pages = new Map<string, PDFPage>(), parts: Array<{ id: string; from: PDFDocument; name: string }> = []
     // All the pages of a file at once: what they share, such as fonts, comes along once
     for (const item of items) {
       const mine = mergePageOrder.map(splitKey).filter(k => k.itemId === item.id)
@@ -252,8 +253,15 @@ export const MergePanel: React.FC = () => {
       const src = await PDFDocument.load(item.kind === 'current' ? await getEdited({ withDecorations: true }) : plain.current.get(item.id)!)
       const which = mine.map(k => k.page).filter(p => p < src.getPageCount())
       ;(await copyPages(src, out, which)).forEach((p, i) => pages.set(pageKey(item.id, which[i]), p))
+      parts.push({ id: item.id, from: src, name: sourceLabel(item.id) })
     }
-    for (const key of mergePageOrder) { const page = pages.get(key); if (page) out.addPage(page) }
+    const placed = mergePageOrder.filter(key => pages.has(key))
+    for (const key of placed) out.addPage(pages.get(key)!)
+    const files = parts.map(p => ({ ...p, which: placed.map(splitKey).map(k => k.itemId === p.id ? k.page : null) }))
+    // One file alone is what it was, and needs no line that says so
+    if (files.length === 1) carryContents(files[0].from, out, files[0].which)
+    else joinContents(out, files)
+    joinLabels(out, files)
     return out.save()
   }
 

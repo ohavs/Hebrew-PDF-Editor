@@ -61,6 +61,16 @@ export function carryLabels(from: PDFDocument, to: PDFDocument, which: number[])
   if (labels) writeLabels(to, which.map(i => labels[i] ?? null))
 }
 
+/** For a document put together from several. A file that only counts its pages, 1 2 3, calls them nothing: they would count from 1 again in the middle. */
+export function joinLabels(to: PDFDocument, parts: Array<{ from: PDFDocument; which: Array<number | null> }>) {
+  const all: Labels = to.getPageIndices().map(() => null)
+  for (const { from, which } of parts) {
+    const labels = readLabels(from)
+    if (labels?.some(l => l && (l.before || (l.style && l.style !== 'D')))) which.forEach((p, i) => { if (p !== null) all[i] = labels[p] ?? null })
+  }
+  if (all.some(Boolean)) writeLabels(to, all.map((l, i) => l ?? { before: '', style: 'D', n: i + 1 }))
+}
+
 /**
  * Around putting pages into a document: `put` puts `count` of them at `at`, and
  * the pages after them keep the names they had. The new ones have those they
