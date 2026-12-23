@@ -1,7 +1,7 @@
 {
   "name": "hebrew-pdf-app",
   "private": true,
-  "version": "0.3.1",
+  "version": "0.5.0",
   "description": "The Tauri command line only. The interface is built from ../src.",
   "scripts": {
     "tauri": "tauri"
