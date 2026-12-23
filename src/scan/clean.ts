@@ -8,6 +8,8 @@ export interface Light { w: number; h: number; rgb: Float32Array }
 const smooth = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t) }
 /** Cells along the longer side: finer than the edge of a shadow, wider than a stroke of a letter */
 const CELLS = 144
+/** How far from the edge of a shadow the guess may be wrong about where it is, in cells */
+const NEAR = 4
 
 /**
  * The light on the page. `guess` is what the second network makes of it, on a grid
@@ -17,10 +19,20 @@ const CELLS = 144
  */
 export function lightOn(pic: Picture, guess: { rgb: [Float32Array, Float32Array, Float32Array]; g: number }): Light {
   const { data, width: W, height: H } = pic, k = CELLS / Math.max(W, H), w = Math.max(2, Math.round(W * k)), h = Math.max(2, Math.round(H * k)), rgb = new Float32Array(w * h * 3), G = guess.g
-  const seen = new Float32Array(w * h * 3), sure = new Float32Array(w * h), bins = new Uint32Array(256)
+  const seen = new Float32Array(w * h * 3), sure = new Float32Array(w * h), edge = new Float32Array(w * h), bins = new Uint32Array(256)
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const u = Math.min(G - 1.001, Math.max(0, (x + .5) / w * G - .5)), v = Math.min(G - 1.001, Math.max(0, (y + .5) / h * G - .5)), i = u | 0, j = v | 0, a = u - i, b = v - j, z = j * G + i, at = (y * w + x) * 3
-    for (let n = 0; n < 3; n++) { const m = guess.rgb[n]; rgb[at + n] = Math.max(.03, (m[z] * (1 - a) + m[z + 1] * a) * (1 - b) + (m[z + G] * (1 - a) + m[z + G + 1] * a) * b) }
+    const u = Math.min(G - 1.001, Math.max(0, (x + .5) / w * G - .5)), v = Math.min(G - 1.001, Math.max(0, (y + .5) / h * G - .5)), i = u | 0, j = v | 0, a = u - i, b = v - j, z = j * G + i
+    for (let n = 0; n < 3; n++) { const m = guess.rgb[n]; rgb[(y * w + x) * 3 + n] = Math.max(.03, (m[z] * (1 - a) + m[z + 1] * a) * (1 - b) + (m[z + G] * (1 - a) + m[z + G + 1] * a) * b) }
+  }
+  const level = (i: number) => rgb[i * 3] * .3 + rgb[i * 3 + 1] * .59 + rgb[i * 3 + 2] * .11
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const at = (y * w + x) * 3
+    // Beside the edge of a shadow it may be anything from the light outside it to the dark inside
+    let least = 9, most = 0
+    for (let j = Math.max(0, y - NEAR); j <= Math.min(h - 1, y + NEAR); j += 2) for (let i = Math.max(0, x - NEAR); i <= Math.min(w - 1, x + NEAR); i += 2) { const l = level(j * w + i); least = Math.min(least, l); most = Math.max(most, l) }
+    const here = level(y * w + x)
+    least = Math.min(1, least / here); most = Math.max(1, most / here)
+    edge[y * w + x] = smooth(.12, .35, 1 - least / most)
     // The lighter part of what is in the cell is paper, if there is any in it
     const x0 = Math.floor(x * W / w), x1 = Math.floor((x + 1) * W / w), y0 = Math.floor(y * H / h), y1 = Math.floor((y + 1) * H / h)
     bins.fill(0)
@@ -29,14 +41,14 @@ export function lightOn(pic: Picture, guess: { rgb: [Float32Array, Float32Array,
     let from = 255, over = 0, r = 0, g = 0, l = 0, count = 0
     while (from > 0 && over + bins[from] < all * .4) over += bins[from--]
     for (let q = y0; q < y1; q++) for (let p = x0; p < x1; p++) { const s = (q * W + p) * 4; if ((data[s] * 77 + data[s + 1] * 150 + data[s + 2] * 29) >> 8 >= from) { r += data[s]; g += data[s + 1]; l += data[s + 2]; count++ } }
-    const cell = [r, g, l].map(v => v / Math.max(1, count) / 255), ratio = cell.map((v, n) => v / rgb[at + n]), mean = (ratio[0] + ratio[1] + ratio[2]) / 3, tint = Math.max(...ratio) - Math.min(...ratio)
-    sure[y * w + x] = (1 - smooth(.14, .3, Math.abs(mean - 1))) * (1 - smooth(.1, .22, tint)) + 1e-4
-    ratio.forEach((v, n) => { seen[at + n] = Math.min(1.6, Math.max(.6, v)) })
+    const cell = [r, g, l].map(v => v / Math.max(1, count) / 255), ratio = cell.map((v, n) => v / rgb[at + n]), mean = (ratio[0] + ratio[1] + ratio[2]) / 3, tint = (Math.max(...ratio) - Math.min(...ratio)) / Math.max(1, mean)
+    sure[y * w + x] = (1 - smooth(.14, .3, Math.max(least - mean, mean - most))) * (1 - smooth(.1, .22, tint)) + 1e-4
+    ratio.forEach((v, n) => { seen[at + n] = Math.min(Math.max(1.6, most * 1.2), Math.max(Math.min(.6, least * .8), v)) })
   }
   // What the paper says against the guess, spread to the cells that say nothing: first near, then further
   let left = Float32Array.from(sure, s => s), fixed = Float32Array.from(seen, (v, i) => v * sure[(i / 3) | 0])
   const settle = new Float32Array(w * h * 3), done = new Float32Array(w * h)
-  for (const reach of [1, 3, 8, 24, 64]) {
+  for (const reach of [0, 1, 3, 8, 24, 64]) {
     for (const across of [true, false]) {
       const l2 = new Float32Array(w * h), f2 = new Float32Array(w * h * 3), n1 = across ? w : h, n2 = across ? h : w, s1 = across ? 1 : w, s2 = across ? w : 1
       for (let q = 0; q < n2; q++) {
@@ -48,18 +60,63 @@ export function lightOn(pic: Picture, guess: { rgb: [Float32Array, Float32Array,
       fixed = f2
     }
     for (let i = 0; i < w * h; i++) {
-      const take = (1 - done[i]) * smooth(.05, .5, left[i])
+      const take = (1 - done[i]) * smooth(.05, .5, left[i]) * (reach ? 1 : edge[i])
       if (take > 0) for (let n = 0; n < 3; n++) settle[i * 3 + n] += take * fixed[i * 3 + n] / left[i]
       done[i] += take
     }
   }
   for (let i = 0; i < w * h; i++) for (let n = 0; n < 3; n++) rgb[i * 3 + n] = Math.min(1.1, rgb[i * 3 + n] * (settle[i * 3 + n] + (1 - done[i])))
-  return { w, h, rgb }
+  return edge.some(v => v > 0) ? finer(pic, { w, h, rgb }, edge) : { w, h, rgb }
+}
+
+/**
+ * The edge of a shadow can be as sharp as print. There the light is read again from
+ * the paper, on cells of a few dots: whatever is dark and narrower than a window is
+ * filled with what is around it, which takes letters out and leaves an edge where it is.
+ */
+function finer({ data, width: W, height: H }: Picture, { w, h, rgb }: Light, edge: Float32Array): Light {
+  const C = Math.max(1, Math.round(Math.max(W, H) / 900)), R = 4, fw = Math.floor(W / C), fh = Math.floor(H / C), out = new Float32Array(fw * fh * 3), how = new Float32Array(fw * fh)
+  for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) {
+    const u = Math.min(w - 1.001, Math.max(0, (x + .5) / fw * w - .5)), v = Math.min(h - 1.001, Math.max(0, (y + .5) / fh * h - .5)), i = u | 0, j = v | 0, a = u - i, b = v - j, z = j * w + i
+    const mix = (m: Float32Array, k: number, n: number) => (m[z * k + n] * (1 - a) + m[(z + 1) * k + n] * a) * (1 - b) + (m[(z + w) * k + n] * (1 - a) + m[(z + w + 1) * k + n] * a) * b
+    for (let n = 0; n < 3; n++) out[(y * fw + x) * 3 + n] = mix(rgb, 3, n)
+    how[y * fw + x] = mix(edge, 1, 0)
+  }
+  /** The most (or the least) of the R cells to each side, along the rows or down them */
+  const most = (m: Float32Array, across: boolean, sign: number) => {
+    const r = new Float32Array(m.length), step = across ? 1 : fw, n = across ? fw : fh
+    for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) {
+      const i = y * fw + x, k = across ? x : y
+      let v = m[i] * sign
+      for (let d = Math.max(-R, -k); d <= Math.min(R, n - 1 - k); d++) v = Math.max(v, m[i + d * step] * sign)
+      r[i] = v * sign
+    }
+    return r
+  }
+  const seen = [0, 1, 2].map(n => {
+    let m = new Float32Array(fw * fh)
+    for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) { let s = 0; for (let j = 0; j < C; j++) for (let i = 0; i < C; i++) s += data[((y * C + j) * W + x * C + i) * 4 + n]; m[y * fw + x] = s / (C * C * 255) }
+    for (const sign of [1, -1]) for (const across of [true, false]) m = most(m, across, sign)
+    return m
+  })
+  const S = 5 * Math.max(1, Math.round(fw / w)), coarse = Float32Array.from({ length: fw * fh }, (_, i) => out[i * 3] * .3 + out[i * 3 + 1] * .59 + out[i * 3 + 2] * .11)
+  for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) {
+    const i = y * fw + x
+    if (how[i] <= 0) continue
+    // It is light only when it is between what the light is on the two sides of the edge
+    const now = seen[0][i] * .3 + seen[1][i] * .59 + seen[2][i] * .11
+    let low = 9, top = 0
+    for (let j = -S; j <= S; j += S) for (let k = -S; k <= S; k += S) { const l = coarse[Math.min(fh - 1, Math.max(0, y + j)) * fw + Math.min(fw - 1, Math.max(0, x + k))]; low = Math.min(low, l); top = Math.max(top, l) }
+    const t = how[i] * (1 - smooth(.06, .16, Math.max(1 - now / low, now / top - 1)))
+    for (let n = 0; n < 3; n++) out[i * 3 + n] += (seen[n][i] - out[i * 3 + n]) * t
+  }
+  return { w: fw, h: fh, rgb: out }
 }
 
 /** The longer side of a page of ink: 300 dots to an inch of A4. With one bit for a dot, letters need them. */
 const FINE = 3508
 
+const DEEPER = .25
 /** Under that light, what is really on the page. Uses up the picture it is given. A page of ink may come back larger. */
 export function clean(pic: Picture, light: Light, look: Exclude<Look, 'photo'>): Picture {
   const { data, width: W, height: H } = pic, { w, h, rgb } = light, N = W * H, Y = new Float32Array(N), row = new Float32Array(W * 3)
@@ -81,7 +138,7 @@ export function clean(pic: Picture, light: Light, look: Exclude<Look, 'photo'>):
   // Print in a photograph is never quite black
   let black = 0, sum = 0
   while (black < 90 && sum < N * .004) sum += bins[black++]
-  const low = Math.min(.42, black / 200), high = .93
+  const low = Math.min(.42, black / 200)
   // Each dot against those around it, to undo a little of the blur of the lens
   const B = new Float32Array(N), T = new Float32Array(N)
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; T[i] = Y[i] * .4 + (Y[x > 0 ? i - 1 : i] + Y[x < W - 1 ? i + 1 : i]) * .24 + (Y[x > 1 ? i - 2 : i] + Y[x < W - 2 ? i + 2 : i]) * .06 }
@@ -94,8 +151,9 @@ export function clean(pic: Picture, light: Light, look: Exclude<Look, 'photo'>):
   const least = Math.min(.012, grain / 5000 * 1.5)
   const strong = .9
   for (let i = 0; i < N; i++) {
-    const y = Y[i], d = y - B[i], a = Math.abs(d), g = least * dim[i] / 12, real = smooth(g * 1.2, g * 3 + .004, a), sharp = B[i] + d * real + strong * d * smooth(g + .004, g * 3 + .03, a)
-    const t = Math.min(1, Math.max(0, (sharp - low) / (high - low))), at = i * 4
+    const y = Y[i], d = y - B[i], a = Math.abs(d), g = least * dim[i] / 12, white = .945 - Math.min(.1, g), real = smooth(g * 1.2, g * 3 + .004, a), sharp = B[i] + d * real + strong * d * smooth(g + .004, g * 3 + .03, a)
+    // What is faint is drawn a little darker, as a pencil and thin small letters come out pale. Paper is white from `white` on: from less where it is dark and the grain is strong.
+    const v = Math.min(1, Math.max(0, (sharp - low) / (white - low))), t = look === 'ink' ? v : v - DEEPER * v * v * (1 - v), at = i * 4
     T[i] = t
     if (look !== 'color') continue
     const c0 = data[at] / 200 - y, c1 = data[at + 1] / 200 - y, c2 = data[at + 2] / 200 - y, far = Math.max(Math.abs(c0), Math.abs(c1), Math.abs(c2)), k = 1.15 * smooth(.025 + g * 3, .08 + g * 6, far)

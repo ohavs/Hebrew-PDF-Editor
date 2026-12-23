@@ -26,7 +26,7 @@ export class Watch {
 
   see(found: Found, now: number, auto: boolean): { say: Say; shoot: boolean } {
     const no = (say: Say) => { this.good = false; this.from = null; return { say, shoot: false } }
-    if (!found || found.sure < .35) {
+    if (!found || found.sure < .45) {
       // One look that fails does not put the outline out
       if (++this.missed > 3) { this.quad = null; this.from = null; if (this.last && ++this.moved > 2) this.last = null }
       return this.quad ? { say: 'move', shoot: false } : no('none')

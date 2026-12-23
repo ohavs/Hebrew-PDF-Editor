@@ -1,4 +1,4 @@
-import { sharpen, type Picture } from './edges'
+import { sharpen, type Border, type Picture } from './edges'
 import { at, findQuad, type Quad } from './fit'
 import { shrink, type Part } from './flat'
 import { GRID, SIDE, type Net } from './net'
@@ -38,6 +38,15 @@ function manyLooks(small: Uint8ClampedArray, net: Net): Three {
   return sum
 }
 const found = ([page, border, corner]: Three) => findQuad({ page, border, corner })
+const MARGIN = .14
+/** What the network said of a part of the photograph, for any place in the photograph */
+const over = (map: Float32Array, part: Part): Border => (x, y) => at(map, (x - part.x) / part.w * GRID, (y - part.y) / part.h * GRID)
+const share = (pic: Picture, part: Part) => Math.max(part.w * pic.width, part.h * pic.height) / Math.max(pic.width, pic.height)
+/** The border of a page whose corners are known, as it is seen from near, and what part of the photograph that is */
+export function borderNear(pic: Picture, quad: Quad, net: Net): { part: number; border: Border } {
+  const near = around(quad, MARGIN)
+  return { part: share(pic, near), border: over(manyLooks(shrink(pic, SIDE, SIDE, near).data, net)[1], near) }
+}
 
 /**
  * The page in a photograph, as exactly as the photograph allows. First where it is
@@ -48,17 +57,17 @@ const found = ([page, border, corner]: Three) => findQuad({ page, border, corner
  */
 export function exactly(pic: Picture, net: Net): Found {
   const look = (part: Part) => manyLooks(shrink(pic, SIDE, SIDE, part).data, net), far = look(ALL)
-  let part = ALL, best = found(far)
+  let part = ALL, best = found(far), border = over(far[1], ALL)
   if (best || (best = found(look(part = { x: .15, y: .15, w: .7, h: .7 })))) {
-    const q = best.quad.map(p => ({ x: part.x + p.x * part.w, y: part.y + p.y * part.h })) as Quad, near = around(q, .14), said = look(near)
+    const q = best.quad.map(p => ({ x: part.x + p.x * part.w, y: part.y + p.y * part.h })) as Quad, near = around(q, MARGIN), said = look(near)
     for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) for (let n = 0; n < 3; n++) {
       const k = y * GRID + x
       said[n][k] = (said[n][k] + at(far[n], (near.x + (x + .5) / GRID * near.w) * GRID, (near.y + (y + .5) / GRID * near.h) * GRID)) / 2
     }
     const both = found(said)
-    if (both) { best = both; part = near }
+    if (both) { best = both; part = near; border = over(said[1], near) }
   }
   if (!best) return null
   const quad = best.quad.map(p => ({ x: part.x + p.x * part.w, y: part.y + p.y * part.h })) as Quad
-  return { quad: sharpen(pic, quad, Math.max(part.w * pic.width, part.h * pic.height) / Math.max(pic.width, pic.height)), sure: best.sure }
+  return { quad: sharpen(pic, quad, share(pic, part), border), sure: best.sure }
 }

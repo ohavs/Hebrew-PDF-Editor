@@ -63,7 +63,8 @@ export async function addPhoto(photo: Blob, seen: Quad | null = null): Promise<n
   const id = next++, { look } = usePages.getState()
   let found: Awaited<ReturnType<typeof findPage>>
   try { found = await findPage(photo) } catch (e) { console.error(e); return null }
-  const quad = found.found?.quad ?? seen
+  // Below this it is as a rule not a page: then all of the photograph
+  const quad = found.found && found.found.sure > .35 ? found.found.quad : seen
   usePages.setState(s => ({ shots: [...s.shots, { id, photo, url: URL.createObjectURL(photo), size: found.size, quad: quad ?? WHOLE, found: !!quad, turn: 0, look, made: null, ready: false, view: '', failed: false }] }))
   remake(id)
   return id

@@ -3,14 +3,18 @@ import { crossing, inOrder, type Point, type Quad } from './fit'
 /** A picture as numbers: red, green, blue and one unused, row after row. */
 export interface Picture { data: Uint8ClampedArray; width: number; height: number }
 
-const STEPS = 60, REACH = 1.1 / 64, WIDER = 1.3 / 64
+const STEPS = 60, REACH = 1.1 / 64, WIDER = 1.3 / 64, WIDEST = 2.6 / 64
+/** How likely the border of the page is at a place in the photograph, by the network */
+export type Border = (x: number, y: number) => number
+/** What a change in the picture counts for where the network sees no border at all */
+const LEAST = .15
 /** How far along the side each step is. The corners themselves are left out: another side is there as well. */
 const F = Float32Array.from({ length: STEPS }, (_, k) => .04 + .92 * k / (STEPS - 1))
 
 /** A side of the page and what is around it: how much the picture changes at each step along it, at each of M places across it. */
 interface Strip { a: Point; b: Point; out: Point; n: number; M: number; ways: Float32Array[] }
 
-function strip({ data, width: w, height: h }: Picture, a: Point, b: Point, middle: Point, R: number): Strip {
+function strip({ data, width: w, height: h }: Picture, a: Point, b: Point, middle: Point, R: number, border?: Border): Strip {
   const wide = Math.max(2, Math.round(Math.max(w, h) / 400)), n = Math.ceil(R), N = 2 * (n + wide) + 1, M = 2 * n + 1, len = Math.hypot(b.x - a.x, b.y - a.y) || 1, u = { x: (b.x - a.x) / len, y: (b.y - a.y) / len }
   const s = (middle.x - a.x) * -u.y + (middle.y - a.y) * u.x > 0 ? -1 : 1, out = { x: -u.y * s, y: u.x * s }
   // The picture across the side, a little spread along it against letters and grain
@@ -36,8 +40,8 @@ function strip({ data, width: w, height: h }: Picture, a: Point, b: Point, middl
       if (x <= 1 || x >= w - 2 || y <= 1 || y >= h - 2) continue
       const z = row + m * 3, d = [0, 1, 2].map(q => (across[z + (2 * wide + 1) * 3 + q] - across[z + (wide + 1) * 3 + q] - across[z + wide * 3 + q] + across[z + q]) / wide)
       // One way of changing for the whole side: lighter or darker, warmer or colder
-      const by = [(d[0] + d[1] + d[2]) / 3, d[0] - (d[1] + d[2]) / 2, d[2] - d[1]]
-      by.forEach((v, q) => { ways[q * 2][k * M + m] = v > 0 ? v / (v + 6) : 0; ways[q * 2 + 1][k * M + m] = v < 0 ? -v / (6 - v) : 0 })
+      const by = [(d[0] + d[1] + d[2]) / 3, d[0] - (d[1] + d[2]) / 2, d[2] - d[1]], likely = border ? LEAST + (1 - LEAST) * Math.min(1, 1.4 * border(x / w, y / h)) : 1
+      by.forEach((v, q) => { ways[q * 2][k * M + m] = v > 0 ? v / (v + 6) * likely : 0; ways[q * 2 + 1][k * M + m] = v < 0 ? -v / (6 - v) * likely : 0 })
     }
   }
   return { a, b, out, n, M, ways }
@@ -122,7 +126,7 @@ function curved({ n, M, ways }: Strip, least: number): [number, number, number, 
   const off = Math.max(...Array.from(F, f => Math.abs(c[2] * bow(f) + c[3] * wave(f)))), soft = soften(by, M), on = along(soft, M, f => c[0] + c[1] * f + c[2] * bow(f) + c[3] * wave(f))
   let fits = 0
   for (let k = 0; k < STEPS; k++) if (ws[k] > .02 && Math.abs(ys[k] - c[0] - c[1] * F[k] - c[2] * bow(F[k]) - c[3] * wave(F[k])) < least * 1.4) fits++
-  if (off < least || fits < STEPS * .6 || on < .25 || on < along(soft, M, f => line[0] + line[1] * f) * 1.07) return null
+  if (off < least || fits < STEPS * .6 || on < .25 || on < along(soft, M, f => line[0] + line[1] * f) * 1.2) return null
   return [c[0] - n, c[0] + c[1] - n, c[2], c[3]]
 }
 
@@ -132,13 +136,13 @@ const centre = (p: Point[]) => ({ x: (p[0].x + p[1].x + p[2].x + p[3].x) / 4, y:
  * a pixel. `quad` is right to about one part in a hundred of what was looked at, which
  * is `part` of the photograph; so is what is searched.
  */
-export function sharpen(pic: Picture, quad: Quad, part = 1): Quad {
+export function sharpen(pic: Picture, quad: Quad, part = 1, border?: Border): Quad {
   const { width: w, height: h } = pic, big = Math.max(w, h)
   let p: Point[] = quad.map(q => ({ x: q.x * w, y: q.y * h }))
   for (const step of [1, .45]) {
     const R = REACH * big * part * step, c = centre(p)
     const lines = p.map((a, side): [Point, Point] => {
-      const b = p[(side + 1) % 4], ends = (step < 1 && curved(strip(pic, a, b, c, WIDER * big * part), big / 1000)) || straight(strip(pic, a, b, c, R), R), { out } = strip0(a, b, c)
+      const b = p[(side + 1) % 4], ends = (step < 1 && curved(strip(pic, a, b, c, (border ? WIDEST : WIDER) * big * part, border), big / 1000)) || straight(strip(pic, a, b, c, R, border), R), { out } = strip0(a, b, c)
       return ends ? [{ x: a.x + out.x * ends[0], y: a.y + out.y * ends[0] }, { x: b.x + out.x * ends[1], y: b.y + out.y * ends[1] }] : [a, b]
     })
     p = p.map((old, i) => { const [a, b] = lines[(i + 3) % 4], [c1, d] = lines[i], z = crossing(a, b, c1, d); return z && Math.hypot(z.x - old.x, z.y - old.y) <= 4 * R ? z : old })
@@ -150,10 +154,10 @@ const strip0 = (a: Point, b: Point, c: Point) => { const len = Math.hypot(b.x - 
 /** How far a side is from the straight line between its corners, `f` of the way along it. In parts of the photograph. */
 export type Bend = (f: number) => Point
 /** The sides of a sheet that does not lie flat. Null for a straight one. */
-export function bends(pic: Picture, quad: Quad): Array<Bend | null> {
+export function bends(pic: Picture, quad: Quad, part = 1, border?: Border): Array<Bend | null> {
   const { width: w, height: h } = pic, big = Math.max(w, h), p = quad.map(q => ({ x: q.x * w, y: q.y * h })), c = centre(p)
   return p.map((a, i) => {
-    const s = strip(pic, a, p[(i + 1) % 4], c, WIDER * big), found = curved(s, big / 1000)
+    const s = strip(pic, a, p[(i + 1) % 4], c, (border ? WIDEST : WIDER) * big * part, border), found = curved(s, big / 1000)
     // The corners stay where they are: they were found with this in mind, or put there by hand
     if (!found || Math.max(Math.abs(found[0]), Math.abs(found[1])) > big / 150) return null
     return f => { const d = found[2] * bow(f) + found[3] * wave(f); return { x: s.out.x * d / w, y: s.out.y * d / h } }

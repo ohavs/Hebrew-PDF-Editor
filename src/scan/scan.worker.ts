@@ -1,6 +1,6 @@
 import { clean, lightOn, type Look } from './clean'
 import { bends, type Picture } from './edges'
-import { exactly, lookAt, type Found } from './find'
+import { borderNear, exactly, lookAt, type Found } from './find'
 import type { Quad } from './fit'
 import { flatten, proportions, sheetFor, shrink, sizeIn } from './flat'
 import { SIDE, readNet, type Net } from './net'
@@ -40,8 +40,8 @@ async function find(photo: Blob): Promise<{ found: Found; size: [number, number]
 }
 
 async function make(photo: Blob, quad: Quad, turn: number, look: Look): Promise<Made> {
-  const pic = await open(photo, 4200), ratio = proportions(quad, pic.width, pic.height), [w, h] = sizeIn(quad, pic.width, pic.height, ratio, MOST)
-  let flat = flatten(pic, quad, w, h, bends(pic, quad))
+  const pic = await open(photo, 4200), ratio = proportions(quad, pic.width, pic.height), [w, h] = sizeIn(quad, pic.width, pic.height, ratio, MOST), near = borderNear(pic, quad, await page)
+  let flat = flatten(pic, quad, w, h, bends(pic, quad, near.part, near.border))
   if (look !== 'photo') {
     const [b, g, r] = (await light)(shrink(flat, SIDE, SIDE).data)
     flat = clean(flat, lightOn(flat, { rgb: [r, g, b], g: 64 }), look)
