@@ -26,7 +26,7 @@ async function openAndSearch(page: import('@playwright/test').Page, bytes: Buffe
   await page.waitForTimeout(500)
   await upload(page, 'doc.pdf', bytes, 'application/pdf')
   await page.waitForTimeout(3000)
-  // In the PC's toolbar; behind "עוד" on a phone
+  // Over the document on a PC; behind "עוד" on a phone
   const search = page.getByRole('button', { name: /חיפוש/ })
   if (!(await search.count())) await page.getByRole('button', { name: 'עוד', exact: true }).click()
   await search.first().click()

@@ -1,6 +1,5 @@
 import React, { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { filedAs, useFiling } from '../store/filing'
 import { useLibrary, favouriteTools } from '../store/library'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { matches } from '../utils/match'
@@ -10,7 +9,6 @@ import { Art } from '../ui/Art'
 import { isNative } from '../native/host'
 import { DocBar, DocGrid, useCards, useChoice } from './DeskDocs'
 import { DocList } from './Docs'
-import { Folders, Marks, useTags } from './Filing'
 import { Shelf, ToolRow } from './Shelf'
 import { Frame, pickFile } from './Shell'
 
@@ -56,14 +54,12 @@ const FEW = 6
 
 const DeskHome: React.FC<{ path: string }> = ({ path }) => {
   const { documents, query, loaded } = useLibrary()
-  const filing = useFiling()
   const { cards, switcher } = useCards(), choice = useChoice()
   const [all, setAll] = useState(false)
 
   const q = query.trim()
-  const { tag, setTag, options, tagged } = useTags(documents)
-  const docs = q ? documents.filter(d => matches(`${d.name} ${filedAs(d.id, filing)}`, q)) : tagged
-  const shown = q || tag || all || docs.length <= FEW + 1 ? docs : docs.slice(0, FEW)
+  const docs = q ? documents.filter(d => matches(d.name, q)) : documents
+  const shown = q || all || docs.length <= FEW + 1 ? docs : docs.slice(0, FEW)
   const tools = q ? TOOLS.filter(t => matches(`${t.label} ${t.desc}`, q)) : []
 
   return (
@@ -74,14 +70,12 @@ const DeskHome: React.FC<{ path: string }> = ({ path }) => {
           {documents.length > 0 && switcher}
         </div>
         {tools.length > 0 && <div className="tl" style={{ marginTop: 20 }}>{tools.map(t => <ToolRow key={t.id} tool={t} />)}</div>}
-        {!q && options.length > 0 && <div style={{ marginTop: 16 }}><Marks label="תגיות" value={tag} options={options} onChange={setTag} /></div>}
         <div style={{ height: 18 }} />
         {!q && loaded && !documents.length ? <Open size="big" note="גוררים לכאן קובץ, או לוחצים כדי לבחור" />
-          : <DocGrid docs={shown} cards={cards} choice={choice} lead={!q && !tag}
-            first={!q && !tag && <Open size={cards ? 'cell' : 'low'} note="או גוררים קובץ לכאן" />}
+          : <DocGrid docs={shown} cards={cards} choice={choice} lead={!q}
+            first={!q && <Open size={cards ? 'cell' : 'low'} note="או גוררים קובץ לכאן" />}
             empty={q && !tools.length && <b>אין מסמך או כלי בשם הזה</b>} />}
         {shown.length < docs.length && <button type="button" className="all-docs" onClick={() => setAll(true)}>עוד {docs.length - shown.length} שנפתחו כאן<Icon name="down2" size={20} /></button>}
-        <div style={{ marginTop: 22 }}><Folders query={q} /></div>
         {!q && <div style={{ marginTop: 22 }}><Shelf title="כלים" tone="mint" tools={FRONT.map(id => toolById(id)!)} play /></div>}
         <About />
       </Frame>

@@ -43,7 +43,7 @@ export const PDFViewer: React.FC<{ emptyState?: React.ReactNode; footer?: React.
   const phone = useIsMobile()
   // The options have room of their own beside the pages, whether or not there are any just now:
   // pages that step aside whenever something is selected would never hold still
-  const panel = useUIStore(s => s.rightPanelOpen)
+  const panel = useUIStore(s => s.rightPanelOpen && s.editing)
   // Another document is other pages, though they have the same numbers
   const tab = useTabs(s => s.active)
   const cover = useDisplay(s => s.cover), paper = useDisplay(s => s.paper)

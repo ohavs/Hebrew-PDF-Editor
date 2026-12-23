@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { makePdf, upload, openToolWithPdf } from './fixtures'
+import { makePdf, upload, openToolWithPdf, startEditing } from './fixtures'
 
 async function openEditor(page: import('@playwright/test').Page) {
   await page.goto('/#/editor', { waitUntil: 'networkidle' })
@@ -56,6 +56,7 @@ test.describe('mobile interaction', () => {
     const openButton = page.getByRole('button', { name: 'הגדרות כלי' })
 
     // Picking a tool must not throw its settings over the document
+    await startEditing(page)
     await page.getByRole('button', { name: 'טקסט' }).first().click()
     await page.waitForTimeout(600)
     await expect(settings).toBeHidden()
@@ -80,6 +81,7 @@ test.describe('mobile interaction', () => {
     await openEditor(page)
 
     // Place a text box
+    await startEditing(page)
     await page.getByRole('button', { name: 'טקסט' }).first().click()
     await page.waitForTimeout(400)
     const pageBox = (await page.locator('#page-0').boundingBox())!
@@ -124,10 +126,7 @@ test.describe('mobile interaction', () => {
       const { overflowX } = getComputedStyle(el)
       return overflowX === 'auto' || overflowX === 'scroll'
     }).map(el => `${location.hash} ${el.tagName}.${el.className}`))
-    await page.addInitScript(() => localStorage.setItem('filing', JSON.stringify({
-      folders: ['דירה', 'מסמכים לסידור עם רואה החשבון של העסק', 'c', 'd', 'e', 'f', 'g'].map((name, id) => ({ id: String(id), name })), of: {},
-    })))
-    for (const path of ['/', '/files', '/folder/1', '/tools', '/settings', '/bin', '/create', '/tools/merge', '/tools/organize', '/tools/watermark', '/tools/compress', '/tools/page-numbers', '/tools/split']) {
+    for (const path of ['/', '/files', '/tools', '/settings', '/bin', '/create', '/tools/merge', '/tools/organize', '/tools/watermark', '/tools/compress', '/tools/page-numbers', '/tools/split']) {
       await page.goto('/#' + path)
       await page.waitForTimeout(500)
       expect(await wide()).toEqual([])

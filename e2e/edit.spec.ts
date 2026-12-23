@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, StandardFonts } from 'pdf-lib'
 import { readFileSync } from 'fs'
-import { confirmDownload, makeTextPdf, trackErrors, upload } from './fixtures'
+import { confirmDownload, makeTextPdf, trackErrors, upload, startEditing } from './fixtures'
 
 /** Working on the page itself: taking hold of things, writing, marking, and what reaches the file. */
 
@@ -13,6 +13,8 @@ async function open(page: Page, bytes: Buffer) {
   await upload(page, 'edit.pdf', bytes, 'application/pdf')
   await expect(page.locator('#page-0 canvas[data-drawn]')).toBeVisible({ timeout: 30_000 })
   await page.evaluate(() => document.fonts.ready)
+  await startEditing(page)
+  await page.waitForTimeout(700) // the page has come to rest beside the others
 }
 /** Points of the page to points of the window. */
 async function onPage(page: Page, width = 595) {
@@ -28,6 +30,7 @@ async function drag(page: Page, from: readonly [number, number], to: readonly [n
 async function tool(page: Page, name: string, isMobile: boolean) {
   const bar = page.getByRole('navigation', { name: 'כלים' })
   const names: Record<string, string> = { הדגשה: 'סימון', ציור: 'עט' }
+  await startEditing(page)
   if (!isMobile) return page.getByRole('toolbar', { name: 'כלים' }).getByRole('button', { name, exact: true }).click()
   const there = bar.getByRole('button', { name: names[name] ?? name, exact: true })
   if (await there.count()) return there.click()

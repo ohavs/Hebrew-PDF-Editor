@@ -1,5 +1,5 @@
 import { test, expect, type Browser, type Page } from '@playwright/test'
-import { makeTextPdf, trackErrors, upload } from './fixtures'
+import { makeTextPdf, startEditing, trackErrors, upload } from './fixtures'
 
 /** Reading: marking words and taking them along, in the order they are read. */
 
@@ -169,12 +169,14 @@ test.describe('searching', () => {
     await expect(hits.getByRole('button')).toHaveCount(2)
     await page.getByRole('button', { name: 'סגירת החיפוש' }).click()
     await expect(found(page)).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'דפים', exact: true })).toBeVisible()
+    await expect(page.locator('.left')).toHaveCSS('width', '0px')
   })
 
   test('what was written here is found too, and the marked words can be looked for', async ({ page, isMobile }) => {
     test.skip(!!isMobile, 'with the mouse')
     await open(page, await makeTextPdf([['Invoice for Dana', 'Dana signed']]))
+    await startEditing(page)
+    await page.waitForTimeout(700) // the page has come to rest
     await page.keyboard.press('t')
     const at = await onPage(page)
     await page.mouse.click(...at(0.4, 0.5))
@@ -189,6 +191,68 @@ test.describe('searching', () => {
   })
 })
 
+test.describe('a document on a PC opens to be read', () => {
+  test.beforeEach(({ isMobile }) => test.skip(!!isMobile, 'on a phone the page fills the screen anyway'))
+  const tools = (page: Page) => page.getByRole('toolbar', { name: 'כלים' })
+  const edit = (page: Page) => page.getByRole('button', { name: 'עריכה', exact: true })
+
+  test('and the tools come and go at the press of a button', async ({ page }) => {
+    const errors = trackErrors(page)
+    await open(page, await makeTextPdf([['One'], ['Two'], ['Three']]))
+    await expect(edit(page)).toHaveAttribute('aria-pressed', 'false')
+    await expect(tools(page)).toHaveCount(0)
+    await expect(page.locator('[data-thumb-item]')).toHaveCount(0)
+    // Nothing is kept free beside the page, which stands in the middle
+    const middle = async (what: string) => { const b = (await page.locator(what).boundingBox())!; return b.x + b.width / 2 }
+    expect(Math.abs(await middle('#page-0') - await middle('.pdf-scroll-container'))).toBeLessThan(10)
+    await page.getByRole('button', { name: 'הבא', exact: true }).click()
+    await expect(page.getByLabel('עמוד', { exact: true })).toHaveValue('2')
+
+    await edit(page).click()
+    await expect(tools(page)).toBeVisible()
+    await expect(page.locator('[data-thumb-item]')).toHaveCount(3)
+    await tools(page).getByRole('button', { name: 'ציור', exact: true }).click()
+    // Done with it: the tool is put down too
+    await edit(page).click()
+    await expect(tools(page)).toHaveCount(0)
+    await expect(page.locator('[data-thumb-item]')).toHaveCount(0)
+    const at = await onPage(page, 1)
+    await drag(page, at(0.3, 0.4), at(0.6, 0.6))
+    await expect(page.locator('[data-object]')).toHaveCount(0)
+    // The key of a tool brings them all
+    await page.keyboard.press('h')
+    await expect(tools(page).getByRole('button', { name: 'הדגשה', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    expect(errors).toEqual([])
+  })
+
+  test('its pages stand beside it for whoever asked for them, the next time too', async ({ page }) => {
+    await open(page, await makeTextPdf([['One'], ['Two']]))
+    await page.getByRole('button', { name: 'דפים ותוכן' }).click()
+    await expect(page.locator('[data-thumb-item]')).toHaveCount(2)
+    await page.keyboard.press('Control+f')
+    await expect(page.locator('[data-thumb-item]')).toHaveCount(0)
+    await page.getByRole('button', { name: 'דפים ותוכן' }).click()
+    await expect(page.locator('[data-thumb-item]')).toHaveCount(2)
+    await page.reload()
+    await open(page, await makeTextPdf([['Another'], ['Two'], ['Three']]))
+    await expect(tools(page)).toHaveCount(0)
+    await expect(page.locator('[data-thumb-item]')).toHaveCount(3)
+  })
+
+  for (const width of [1000, 1300]) test(`a page seen in its whole width stays so when the tools come, in a window of ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 700 })
+    await open(page, await makeTextPdf([['One']]))
+    await page.getByLabel('גודל התצוגה').selectOption('fit-width')
+    await edit(page).click()
+    const box = page.locator('.pdf-scroll-container')
+    await page.waitForTimeout(700)
+    await expect.poll(() => box.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    const [page0, view] = [(await page.locator('#page-0').boundingBox())!, (await box.boundingBox())!]
+    expect(page0.x).toBeGreaterThanOrEqual(view.x)
+    expect(page0.x + page0.width).toBeLessThanOrEqual(view.x + view.width)
+  })
+})
+
 test.describe('contents, bookmarks and links', () => {
   const P = `<p>${'מילים של פסקה רגילה שממלאות את הדף. '.repeat(30)}</p>`
   const book = async (browser: Browser, outline: boolean) => {
@@ -200,7 +264,7 @@ test.describe('contents, bookmarks and links', () => {
     return bytes
   }
   async function contents(page: Page, isMobile: boolean) {
-    if (!isMobile) return page.getByRole('button', { name: 'תוכן', exact: true }).click()
+    if (!isMobile) { if (!await page.locator('.left .seg').count()) await page.getByRole('button', { name: 'דפים ותוכן' }).click(); return page.getByRole('button', { name: 'תוכן', exact: true }).click() }
     await page.getByRole('button', { name: 'עוד', exact: true }).click()
     await page.getByRole('dialog', { name: 'עוד' }).getByRole('button', { name: 'תוכן וסימניות' }).click()
   }

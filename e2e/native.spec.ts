@@ -74,7 +74,7 @@ test.describe('inside the app', () => {
       await expect(page.locator('#page-0 canvas[data-drawn]')).toBeVisible()
       await expect(page.getByText('מכתב.pdf').first()).toBeVisible()
       // To read, with everything to edit at hand
-      await expect(page.getByRole('button', { name: 'טקסט', exact: true }).first()).toBeEnabled()
+      await expect(page.getByRole('button', { name: isMobile ? 'טקסט' : 'עריכה', exact: true }).first()).toBeEnabled()
       if (isMobile) await page.getByRole('button', { name: 'עוד', exact: true }).click()
       await page.getByRole('button', { name: isMobile ? 'דף הבית' : 'דף ראשי' }).click()
       await expect(page.getByText('מה פותחים היום?').first()).toBeVisible()

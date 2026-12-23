@@ -5,15 +5,13 @@ import { useDocuments } from '../hooks/useDocuments'
 import { EDIT_TOOLS } from '../components/editor/tools'
 import { search } from '../read/find'
 import { usePDFStore, useUIStore } from '../store'
-import { filedAs, useFiling } from '../store/filing'
 import { favouriteTools, useLibrary } from '../store/library'
 import type { ToolType } from '../store/types'
 import { TOOLS, toolById, type ToolId } from '../tools/catalog'
-import { Art, FolderArt } from '../ui/Art'
+import { Art } from '../ui/Art'
 import { Icon, type IconName } from '../ui/Icon'
 import { Sheet } from '../ui/Sheet'
 import { Thumb, pagesText, timeAgo } from './Docs'
-import { docsText } from './Filing'
 import { tidy, wordsOf } from '../utils/match'
 
 export const useFinder = create<{ open: boolean }>()(() => ({ open: false }))
@@ -60,7 +58,6 @@ const Everything: React.FC = () => {
   const navigate = useNavigate(), { pathname } = useLocation()
   const { documents, uses } = useLibrary()
   const { openSaved } = useDocuments()
-  const filing = useFiling()
   const inDocument = usePDFStore(s => !!s.pdfDoc) && /^\/(editor|create)$/.test(pathname)
   const [query, setQuery] = useState(''), [at, setAt] = useState(0)
   const list = useRef<HTMLDivElement>(null)
@@ -69,7 +66,7 @@ const Everything: React.FC = () => {
   const groups = useMemo(() => {
     const icon = (name: IconName) => <span className="ico"><Icon name={name} /></span>
     const ui = useUIStore.getState()
-    const docs: Row[] = documents.map(d => ({ key: d.id, name: d.name, also: filedAs(d.id, filing), note: `${pagesText(d.pageCount)} · ${timeAgo(d.updatedAt)}`, picture: <span className="th"><Thumb d={d} /></span>, run: () => openSaved(d) }))
+    const docs: Row[] = documents.map(d => ({ key: d.id, name: d.name, note: `${pagesText(d.pageCount)} · ${timeAgo(d.updatedAt)}`, picture: <span className="th"><Thumb d={d} /></span>, run: () => openSaved(d) }))
     const tool = (id: ToolId): Row => {
       const t = toolById(id)!
       // On an open document the tool comes to it, not the other way round
@@ -85,23 +82,18 @@ const Everything: React.FC = () => {
       act('settings', 'הגדרות', 'gear', () => inDocument ? ui.setSettingsOpen(true) : navigate('/settings'), 'החתימות שלי ברירת מחדל'),
       act('dark', ui.darkMode ? 'מצב בהיר' : 'מצב כהה', ui.darkMode ? 'sun' : 'moon', ui.toggleDarkMode, 'לילה צבע'),
     ]
-    const folders: Row[] = filing.folders.map(f => {
-      const inside = documents.filter(d => filing.of[d.id]?.folder === f.id)
-      return { key: `folder-${f.id}`, name: f.name, also: 'תיקייה', note: docsText(inside.length), picture: <FolderArt pages={inside.map(d => d.thumbnail)} size={46} />, run: () => navigate(`/folder/${f.id}`) }
-    })
     const all: Array<[string, Row[]]> = !typed
       ? [['מסמכים אחרונים', docs.slice(0, 4)], ['כלים', favouriteTools(uses).map(tool)]]
       : [
         ['במסמך הזה', matching(onPage, typed).slice(0, 4)],
         ['מסמכים', matching(docs, typed).slice(0, 6)],
-        ['תיקיות', matching(folders, typed).slice(0, 3)],
         ['כלים', matching(TOOLS.map(t => tool(t.id)), typed).slice(0, 5)],
         ['עוד', matching(actions, typed).slice(0, 4)],
         // Last, so that the name of a tool leads to the tool
         ['בתוך המסמך', inDocument ? [act('inside', `חיפוש ״${typed}״ בטקסט`, 'search', () => { ui.setSearchOpen(true); search(typed) })] : []],
       ]
     return all.filter(([, rows]) => rows.length)
-  }, [documents, uses, typed, inDocument, filing]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [documents, uses, typed, inDocument]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const rows = groups.flatMap(([, r]) => r), chosen = Math.min(at, rows.length - 1)
   useEffect(() => { list.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' }) }, [chosen])

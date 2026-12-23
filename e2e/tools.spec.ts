@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 import { PDFDocument, PDFName } from 'pdf-lib'
 import { readFileSync } from 'fs'
 import { deflateSync } from 'zlib'
-import { makePdf, makeColoredPdf, makeDocx, upload, openToolWithPdf, confirmDownload, trackErrors, openToolGroup } from './fixtures'
+import { makePdf, makeColoredPdf, makeDocx, upload, openToolWithPdf, confirmDownload, trackErrors, openToolGroup, startEditing } from './fixtures'
 
 /** A 1x1 solid PNG of the given colour, built by hand. */
 function colorPng(r: number, g: number, b: number): Buffer {
@@ -42,6 +42,7 @@ async function openToolbox(page: import('@playwright/test').Page) {
   await page.waitForTimeout(500)
   await upload(page, 'test.pdf', await makePdf(2), 'application/pdf')
   await expect(page.locator('#page-0 canvas[data-drawn]')).toBeVisible()
+  await startEditing(page)
   const toolbox = page.getByRole('button', { name: 'כלי PDF', exact: true })
   if (await toolbox.isVisible()) await toolbox.click()
   else {
@@ -178,6 +179,7 @@ test.describe('PDF tools', () => {
     await upload(page, 'text.pdf', await makePdf(1), 'application/pdf')
     await page.waitForTimeout(3500)
 
+    await startEditing(page)
     // The tool is in the desktop toolbar, and behind "עוד" on a phone
     const toolButton = page.getByRole('button', { name: 'ערוך טקסט' })
     if (!(await toolButton.first().isVisible().catch(() => false))) {
@@ -233,6 +235,7 @@ test.describe('PDF tools', () => {
     await upload(page, 'colors.pdf', await makeColoredPdf([
       [220, 30, 30], [30, 180, 60], [40, 70, 220],
     ]), 'application/pdf')
+    await startEditing(page)
     await page.waitForTimeout(3500)
 
     const items = page.locator('[data-thumb-item]')
@@ -271,6 +274,7 @@ test.describe('PDF tools', () => {
     await upload(page, 'colors.pdf', await makeColoredPdf([
       [220, 30, 30], [30, 180, 60], [40, 70, 220],
     ]), 'application/pdf')
+    await startEditing(page)
     await page.waitForTimeout(3500)
 
     const items = page.locator('[data-thumb-item]')
@@ -298,6 +302,7 @@ test.describe('PDF tools', () => {
     await page.goto('/#/editor', { waitUntil: 'networkidle' })
     await page.waitForTimeout(500)
     await upload(page, 'test.pdf', await makePdf(2), 'application/pdf')
+    await page.getByRole('button', { name: 'דפים ותוכן' }).click()
     await page.waitForTimeout(3000)
 
     /** Horizontal centre of the active tab and of the underline. */

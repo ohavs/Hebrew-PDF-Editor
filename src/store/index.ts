@@ -33,6 +33,10 @@ const MAX_RECENT = 10
 // ────────────────────────────────────────────────
 interface UIState {
   activeTool: ToolType
+  /** On a PC a document opens to be read; its tools come when they are asked for */
+  editing: boolean
+  /** Whether the pages stand beside the document, in each of the two */
+  sideOpen: { read: boolean; edit: boolean }
   sidePanel: SidePanel
   rightPanelOpen: boolean
   darkMode: boolean
@@ -89,6 +93,8 @@ interface UIState {
   removeSavedSignature: (id: string) => void
 
   setTool: (tool: ToolType) => void
+  setEditing: (v: boolean) => void
+  setSideOpen: (v: boolean) => void
   setSidePanel: (panel: SidePanel) => void
   toggleSidePanel: (panel: SidePanel) => void
   setRightPanelOpen: (open: boolean) => void
@@ -133,8 +139,12 @@ function savedStyles(): Styles {
   return Object.fromEntries(Object.entries(STYLES).map(([k, v]) => [k, { ...v, ...saved[k as keyof Styles] }])) as unknown as Styles
 }
 
+const savedSides = () => { try { return JSON.parse(localStorage.getItem('sideOpen') || '{}') } catch { return {} } }
+
 export const useUIStore = create<UIState>()((set, get) => ({
   activeTool: 'select',
+  editing: false,
+  sideOpen: { read: false, edit: true, ...savedSides() },
   sidePanel: 'thumbnails',
   rightPanelOpen: localStorage.getItem('toolPanel') !== 'closed',
   darkMode: localStorage.getItem('darkMode') === 'true',
@@ -174,7 +184,16 @@ export const useUIStore = create<UIState>()((set, get) => ({
     }
     // From here on the options are the tool's, not those of what was selected
     if (tool !== 'select') useAnnotationsStore.getState().select([])
-    set({ activeTool: tool })
+    set(tool === 'select' ? { activeTool: tool } : { activeTool: tool, editing: true })
+  },
+  setEditing: (v) => {
+    if (!v) get().setTool('select')
+    set(v ? { editing: true } : { editing: false, toolboxOpen: false })
+  },
+  setSideOpen: (v) => {
+    const sideOpen = { ...get().sideOpen, [get().editing ? 'edit' : 'read']: v }
+    localStorage.setItem('sideOpen', JSON.stringify(sideOpen))
+    set({ sideOpen })
   },
   setSidePanel: (panel) => set({ sidePanel: panel }),
   toggleSidePanel: (panel) => set((s) => ({ sidePanel: s.sidePanel === panel ? null : panel })),
@@ -200,7 +219,7 @@ export const useUIStore = create<UIState>()((set, get) => ({
     if (!undo) setTimeout(() => get().removeToast(id), 3500)
   },
   removeToast: (id) => set((s) => ({ toasts: s.toasts.filter(t => t.id !== id) })),
-  setToolboxOpen: (v) => set(v ? { toolboxOpen: true, searchOpen: false } : { toolboxOpen: false }),
+  setToolboxOpen: (v) => set(v ? { toolboxOpen: true, searchOpen: false, editing: true } : { toolboxOpen: false }),
   setToolboxCategory: (cat) => set({ toolboxCategory: cat }),
   setSettingsOpen: (v) => set({ settingsOpen: v }),
   setSearchOpen: (v) => set(v ? { searchOpen: true, toolboxOpen: false } : { searchOpen: false }),

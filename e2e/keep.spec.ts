@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { makePdf } from './fixtures'
+import { makePdf, startEditing } from './fixtures'
 
 /** Leaving without a file, deleting, and the recycle bin. */
 const openDoc = async (page: Page) => {
@@ -8,6 +8,7 @@ const openDoc = async (page: Page) => {
   await expect(page.locator('#page-0 canvas[data-drawn]')).toBeVisible()
 }
 const draw = async (page: Page) => {
+  await startEditing(page)
   await page.getByRole('button', { name: /^(ציור|עט)$/ }).click()
   const box = (await page.locator('#page-0').boundingBox())!
   await page.mouse.move(box.x + 80, box.y + 200)

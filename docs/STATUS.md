@@ -9,7 +9,8 @@ On the same day the user asked for these, and they are on this branch too, waiti
 - **Favourites are out, everywhere.** Do not bring them back.
 - **No "my documents".** The app does not read the computer's documents, only what was opened in it, so nothing may be called that. Home is "מה פותחים היום?": the way in, then what was opened with the last one large ("ממשיכים לקרוא", its page and a line for how far), and the tools under them. The phone's second tab is "אחרונים".
 - **It has to look like a PDF reader first.** Reading comes before tools wherever both are shown.
-- Folders and tags are shown only to whoever made some; they are made from a document's own menu. Whether to take them out as well was left to the user.
+- **Folders and tags are out too** (their answer: yes, take them off). What an earlier version kept under `filing` and `starred` in the web view's storage is left there and read by nothing.
+- **On a PC a document opens to be read** (their answer: yes): no tools row and no pages at the side, only paging, zoom, search and the form. "עריכה" brings the tools and the pages, and puts them away. It is `editing` in the UI store: each open document has its own (`store/tabs.ts`), a new one or one made from Word starts with the tools, and so does whoever takes a tool by its key, the signing tool or "פתח בעורך". The pages at the side are remembered apart for reading and for editing (`sideOpen`). On a phone nothing changed. Tests call `startEditing` before they reach for a tool.
 
 The live website is still the old interface, on the branch `claude/hebrew-pdf-editor-saas-TELeJ`. On 2026-12-23, at the user's request, it got only the fixes: `copyPages.ts` and `lock.ts`, with their tests (`pages-out.spec.ts`, `password.spec.ts`), at 1b35b77. That was for this once: ask before pushing there again.
 
@@ -110,10 +111,10 @@ The user approved the design on 2026-12-22: https://claude.ai/artifact/RS8phpGVo
 - Windows: `tauri-plugin-single-instance`. A second double click hands its file to the running window (`files::open_another`, event `file-waiting`), and the smoke test checks it.
 - `src/shell/Finder.tsx`: Ctrl+K, and the magnifying glass on the phone. Other words for tools are in `ALSO`.
 
-### Folders and tags (0.4.0)
+### Taken out by the user
 
-- `src/store/filing.ts`, `src/shell/Filing.tsx`: for the app's own documents, kept on the device by document id. A document is in one folder at most, and a document in a folder is still in every list. A tag exists while some document has it. Deleting a folder deletes no document, and can be undone.
 - **A list of every PDF on the device was built and then taken out, by the user's decision on 2026-12-22**: it needed code of its own on each system, a walk over the drives and Android's "access to all files", and dragging a file in or choosing one is enough for them. Do not build it again unless they ask. It is in commit d27d5c9.
+- Favourites, folders and tags, on 2026-12-23. They are in commit 5df184e and before it.
 - The user would rather go without a feature that is heavy to build and keep. Say what a big one costs before starting it.
 
 ### Files with a password (`src/utils/lock.ts`, 0.4.0)
@@ -124,7 +125,7 @@ The user approved the design on 2026-12-22: https://claude.ai/artifact/RS8phpGVo
 
 ### Tools of 0.5.0
 
-- **Name and details** (`utils/details.ts`, `DetailsPanel.tsx`). A document is known by its name, so another name is another id: `renameDocument` (`useDocuments.ts`) carries the folder, tags, bookmarks and last page along, and the tab. Anything new that is kept by document id must be added to `follow` in `store/library.ts`. Whatever copies pages to a new document calls `carryDetails` next to `carryForm`. The details are written without reloading the document, so undo and page order stay; `readDetails` remembers what was written, as the pdf.js document is still the old one.
+- **Name and details** (`utils/details.ts`, `DetailsPanel.tsx`). A document is known by its name, so another name is another id: `renameDocument` (`useDocuments.ts`) carries the bookmarks and last page along, and the tab. Anything new that is kept by document id must be added to `follow` in `store/library.ts`. Whatever copies pages to a new document calls `carryDetails` next to `carryForm`. The details are written without reloading the document, so undo and page order stay; `readDetails` remembers what was written, as the pdf.js document is still the old one.
 - **Crop and size** (`utils/pageSize.ts`, `CropPanel.tsx`). Cropping sets the crop box: hidden, not deleted, and the tool says so. Resizing wraps the content in a scale and moves annotations with it (`moveNotes`). Sides are by the page as it is seen, whatever its `/Rotate`.
 - **Several files together** (`BatchPanel.tsx`, tool id `batch`). Everything is made first and saved at the end, so stopping leaves nothing behind. The last password that worked is tried on the next file. Compressing keeps no copy that is not smaller.
 - **Shared to the app** (Android, `native/Arrived.tsx`). `Opened.shared` is how many files came together: 0 opened, 1 shared (opens in the document and asks what to do), more go to the `batch` tool. `serve_opened` deletes the file after reading **on Android only**, where it is a copy; on Windows it is the user's own file.
@@ -164,7 +165,7 @@ The user approved the design on 2026-12-22: https://claude.ai/artifact/RS8phpGVo
 - One design line for both apps, in the existing colours (white, `#e5e7eb`, black, mint `#d1ffca`, yellow for marks). Heebo. Line icons, no emoji.
 - **Phone.** Bottom bar: home, recent, tools, settings. The three favourite tools are **not** in the bar (user's correction): they are three blocks on the home page, with an "all tools" button under them, besides the tools tab. Tool screens: files as cards, dashed "add", large option cards, one wide action button, a result sheet with open, share and print.
 - The three blocks start as merge, remove protection, organize, and **follow use**: count finished jobs per tool, stored on the device, recent ones weighing more. Reorder only when the home page is entered, never under the finger.
-- **Windows.** Side menu, search on top, tool cards, documents as cards or list, multi-select with an action bar. Editor: document tabs, labelled tools, a context row, thumbnails at the side.
+- **Windows.** Side menu, search on top, tool cards, documents as cards or list, multi-select with an action bar. Editor: document tabs, labelled tools, a context row, thumbnails at the side; the tools and the thumbnails only while editing.
 - It is a **PDF reader** as much as an editor. On the phone, tools matter more than the editor.
 - A print page of our own on both. Android still shows its own screen to choose the printer. On Windows, printing without the system's window needs native code (list printers, send pages); today the web view prints.
 - Motion on everything, "butter smooth". Two springs only, as in the user's Noted app: touch (k 520, c 25) and glide (k 230, c 30), interruptible, a light haptic on each action (native on Android), no sounds, reduced motion respected. The `motion` package is planned; keep its size in check with LazyMotion.
@@ -177,7 +178,7 @@ Each version is complete and keeps all 17 tools. Every "engine" item needs phase
 |---|---|
 | **0.3.0** | The whole new design on the existing tools; print page; follow-use blocks; favourites; default PDF app; resume at the last page |
 | **0.3.1** | The user's comments on 0.3.0: new editing engine, heavy files, forms in place, opening straight into the document; most of the reader; several open documents; Ctrl+K; and the fix for unsaved work that was replaced |
-| 0.4.0, reader | Done. Out with 0.3.1: select and copy, search with a result list, contents, bookmarks, links, reading modes (night, warm, page by page, two pages, continuous), text only, zoom to the width of the words, several open documents, one search for everything (Ctrl+K). Out with 0.5.0: folders and tags, and from 0.5.0 and 0.6.0: a password tool, removing protection with the text kept, pages from another file in the organizer, another tool on a finished file |
+| 0.4.0, reader | Done. Out with 0.3.1: select and copy, search with a result list, contents, bookmarks, links, reading modes (night, warm, page by page, two pages, continuous), text only, zoom to the width of the words, several open documents, one search for everything (Ctrl+K). Out with 0.5.0: folders and tags (taken off since), and from 0.5.0 and 0.6.0: a password tool, removing protection with the text kept, pages from another file in the organizer, another tool on a finished file |
 | **0.5.0**, tools | Done: crop and resize pages; sharing into a tool; one action on many files; rename and document details. (Merging chosen pages was there already) |
 | 0.6.0, engine | Out with 0.5.0: compress without turning pages into pictures; links; save over the original, with the version before it in the bin; covering that removes what is under it, by saving the page as a picture. Left: edit existing text in the file itself; removing covered text while the rest of the page stays text |
 | 0.7.0, camera | Scan with straightening and cropping; OCR in Hebrew and English on the device |

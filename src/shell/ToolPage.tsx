@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { usePDFStore, usePick } from '../store'
+import { usePDFStore, useUIStore, usePick } from '../store'
 import { useLibrary } from '../store/library'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { useMayLeave } from '../hooks/useLeave'
@@ -68,7 +68,7 @@ const OpenFile: React.FC = () => {
     <div className="f" data-open-file>
       <span className="th"><Thumb d={d ?? { thumbnail: '' }} /></span>
       <span className="grow"><b className="el">{fileName}</b><span className="m">{pagesText(pageCount)}</span></span>
-      <button type="button" className="pill desktop-only" onClick={() => navigate('/editor')}>פתח בעורך</button>
+      <button type="button" className="pill desktop-only" onClick={() => { useUIStore.getState().setEditing(true); navigate('/editor') }}>פתח בעורך</button>
       <button type="button" className="ib mobile-only" aria-label="פתח בעורך" onClick={() => navigate('/editor')}><Icon name="edit" /></button>
       <button type="button" className="ib" aria-label="החלפת הקובץ" title="החלפת הקובץ" onClick={pickFile}><Icon name="open" /></button>
       <button type="button" className="ib" aria-label="סגירת הקובץ" title="סגירת הקובץ" onClick={async () => { if (await may()) closeDocument() }}><Icon name="x" /></button>

@@ -17,7 +17,7 @@ import { persistCurrentSession } from './keep'
  */
 type Pdf = ReturnType<typeof usePDFStore.getState>
 type Notes = ReturnType<typeof useAnnotationsStore.getState>
-interface Parked { pdf: Partial<Pdf>; notes: Partial<Notes>; form: { count: number; state: ReturnType<typeof useForm.getState>['state'] }; place: Place | null; at: number }
+interface Parked { pdf: Partial<Pdf>; notes: Partial<Notes>; form: { count: number; state: ReturnType<typeof useForm.getState>['state'] }; place: Place | null; editing: boolean; at: number }
 export interface Place { page: number; x: number; y: number }
 export interface Tab {
   key: number
@@ -73,7 +73,7 @@ function snapshot(): Tab[] {
     pdf: Object.fromEntries(HERE.map(k => [k, s[k]])),
     notes: { annotations: a.annotations, formFields: a.formFields, past: a.past, future: a.future },
     form: { count: f.count, state: f.state === 'reading' ? 'asking' : f.state },
-    place: placeNow(), at: Date.now(),
+    place: placeNow(), editing: useUIStore.getState().editing, at: Date.now(),
   }
   return lighter(tabs.map(t => t.key === active ? { ...t, parked } : t))
 }
@@ -90,12 +90,14 @@ function lighter(tabs: Tab[]): Tab[] {
 }
 const forget = (t: Tab) => { if (t.parked && t.parked !== 'kept') letGo(t.parked.pdf.pdfDoc) }
 
-/** Makes room for another document. */
+/** Makes room for another document, which will be one to read. */
 export function park() {
-  if (!usePDFStore.getState().pdfDoc || get().active === null) return
-  set({ tabs: snapshot(), active: null })
-  usePDFStore.getState().clearPdf()
-  useAnnotationsStore.setState({ annotations: [], formFields: [], past: [], future: [], selectedIds: [], selectedId: null })
+  if (usePDFStore.getState().pdfDoc && get().active !== null) {
+    set({ tabs: snapshot(), active: null })
+    usePDFStore.getState().clearPdf()
+    useAnnotationsStore.setState({ annotations: [], formFields: [], past: [], future: [], selectedIds: [], selectedId: null })
+  }
+  useUIStore.setState({ editing: false })
 }
 
 /**
@@ -117,7 +119,7 @@ export function show(key: number): boolean {
   const tab = get().tabs.find(t => t.key === key)
   if (!tab || !tab.parked) return !!tab
   if (tab.parked === 'kept') return false
-  const { pdf, notes, form, place: at } = tab.parked
+  const { pdf, notes, form, place: at, editing } = tab.parked
   const tabs = usePDFStore.getState().pdfDoc && get().active !== null ? snapshot() : get().tabs
   belongs(pdf.pdfDoc, openForDrawing(pdf.pdfBytes!.slice().buffer, passwordOf(pdf.pdfBytes) || undefined))
   held.delete(pdf.pdfDoc)
@@ -126,6 +128,7 @@ export function show(key: number): boolean {
   useAnnotationsStore.setState({ ...notes, selectedIds: [], selectedId: null })
   usePDFStore.setState({ ...pdf, hasUnsavedChanges: false, isLoading: false })
   useForm.setState({ ...form, field: null })
+  useUIStore.setState({ editing })
   applySizes()
   return true
 }

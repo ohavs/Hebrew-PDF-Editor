@@ -21,7 +21,7 @@ import { useTarget } from '../../edit/target'
 
 const ROW: Array<ToolType | null> = ['select', null, 'text', 'signature', 'highlight', 'draw', 'redact', null, 'edit-text', 'eraser', 'image', 'comment', 'shapes', 'stamp', null]
 
-/** The PC editor's three rows: the document, the tools, and what the tool needs. */
+/** Over the document on a PC: what is open, the tools once they are asked for, and a row for reading it. */
 export const EditorTop: React.FC<{ create: boolean }> = ({ create }) => {
   const navigate = useNavigate()
   const back = useBack()
@@ -29,11 +29,12 @@ export const EditorTop: React.FC<{ create: boolean }> = ({ create }) => {
   const { pdfDoc, zoom, setZoom, currentPage, setCurrentPage, pageCount } = usePick(usePDFStore, 'pdfDoc', 'zoom', 'setZoom', 'currentPage', 'setCurrentPage', 'pageCount')
   const pageOrder = usePDFStore(s => s.pageOrder), at = pageOrder.indexOf(currentPage)
   const { past, future, undo, redo } = usePick(useAnnotationsStore, 'past', 'future', 'undo', 'redo')
-  const { activeTool, setTool, toolboxOpen, setToolboxOpen, searchOpen, setSearchOpen, setSettingsOpen, rightPanelOpen, setRightPanelOpen } = usePick(useUIStore, 'activeTool', 'setTool', 'toolboxOpen', 'setToolboxOpen', 'searchOpen', 'setSearchOpen', 'setSettingsOpen', 'rightPanelOpen', 'setRightPanelOpen')
+  const { editing, setEditing, sideOpen, setSideOpen, activeTool, setTool, toolboxOpen, setToolboxOpen, searchOpen, setSearchOpen, setSettingsOpen, rightPanelOpen, setRightPanelOpen } = usePick(useUIStore, 'editing', 'setEditing', 'sideOpen', 'setSideOpen', 'activeTool', 'setTool', 'toolboxOpen', 'setToolboxOpen', 'searchOpen', 'setSearchOpen', 'setSettingsOpen', 'rightPanelOpen', 'setRightPanelOpen')
   const { insertImageFiles } = useInsertImage()
   const { download, share } = useDownloadDocument()
   const { kind, objects } = useTarget()
   const form = useForm()
+  const working = editing && !!pdfDoc, side = sideOpen[editing ? 'edit' : 'read'], beside = side && !toolboxOpen && !searchOpen
   const isMarked = useMine().some(b => b.page === currentPage)
   const [busy, setBusy] = useState(false)
   const [typed, setTyped] = useState<string | null>(null)
@@ -49,10 +50,18 @@ export const EditorTop: React.FC<{ create: boolean }> = ({ create }) => {
   const finish = async (how: () => Promise<boolean>) => { setBusy(true); try { await how() } finally { setBusy(false) } }
   const fullscreen = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()
 
-  const tool = (key: string, label: string, icon: IconName, on: boolean, run: () => void, disabled = !pdfDoc, group = 'tool') => (
+  const pages = () => { setToolboxOpen(false); setSearchOpen(false); if (beside || !side) setSideOpen(!side) }
+  const toForm = () => form.state === 'none' || form.state === 'asking' ? findFields() : form.state !== 'reading' && useForm.setState({ state: form.state === 'on' ? 'ready' : 'on' })
+  const inForm = form.state === 'on' || form.state === 'ready'
+
+  const tool = (key: string, label: string, icon: IconName, on: boolean, run: () => void, disabled = false, group = 'tool') => (
     <button key={key} type="button" className="k" aria-pressed={on} disabled={disabled} onClick={run}>
       {on && <Tile group={group} />}<Icon name={icon} />{label}
     </button>
+  )
+
+  const line = (label: string, icon: IconName, on: boolean, run: () => void) => (
+    <button type="button" className="word" aria-label={label} title={label} aria-pressed={on} onClick={run}><Icon name={icon} size={20} /><span>{label}</span></button>
   )
 
   return (
@@ -63,29 +72,37 @@ export const EditorTop: React.FC<{ create: boolean }> = ({ create }) => {
         <TabStrip create={create} />
         <span className="grow" />
         {pdfDoc && <>
-          <IconButton icon="undo" label="בטל (Ctrl+Z)" disabled={!past.length} onClick={undo} />
-          <IconButton icon="redo" label="בצע שוב (Ctrl+Y)" disabled={!future.length} onClick={redo} />
+          {(working || past.length > 0 || future.length > 0) && <>
+            <IconButton icon="undo" label="בטל (Ctrl+Z)" disabled={!past.length} onClick={undo} />
+            <IconButton icon="redo" label="בצע שוב (Ctrl+Y)" disabled={!future.length} onClick={redo} />
+          </>}
           <IconButton icon="share" label="שתף" disabled={busy} onClick={() => finish(share)} />
+          <button type="button" className="pill editing" aria-pressed={working} onClick={() => setEditing(!working)}><Icon name="pen" />עריכה</button>
           <button type="button" className="pill" onClick={() => navigate('/print')}><Icon name="print" />הדפסה</button>
           <button type="button" className="pill dark-pill" disabled={busy} onClick={() => finish(download)}><Icon name="down" />שמירה</button>
         </>}
       </div>
 
-      <div className="ed-tools" role="toolbar" aria-label="כלים" onWheel={e => { if (e.deltaY) e.currentTarget.scrollLeft += e.deltaY }}>
+      {working && <div className="ed-tools" role="toolbar" aria-label="כלים" onWheel={e => { if (e.deltaY) e.currentTarget.scrollLeft += e.deltaY }}>
         {ROW.map((id, i) => id === null ? <hr key={i} />
-          : tool(id, EDIT_TOOLS[id].label, EDIT_TOOLS[id].icon, id !== 'image' && activeTool === id, () => pick(id), !pdfDoc && id !== 'select'))}
+          : tool(id, EDIT_TOOLS[id].label, EDIT_TOOLS[id].icon, id !== 'image' && activeTool === id, () => pick(id)))}
         {tool('toolbox', 'כלי PDF', 'tools', toolboxOpen, () => setToolboxOpen(!toolboxOpen), false, 'toolbox')}
-        {form.count > 0 && tool('form', 'טופס', 'form', form.state === 'on' || form.state === 'ready', () => form.state === 'none' || form.state === 'asking' ? findFields() : form.state !== 'reading' && useForm.setState({ state: form.state === 'on' ? 'ready' : 'on' }), false, 'form')}
+        {form.count > 0 && tool('form', 'טופס', 'form', inForm, toForm, false, 'form')}
         <span className="grow" />
-        {tool('search', 'חיפוש', 'search', searchOpen, () => setSearchOpen(!searchOpen), !pdfDoc, 'search')}
+        {tool('search', 'חיפוש', 'search', searchOpen, () => setSearchOpen(!searchOpen), false, 'search')}
         <input ref={images} type="file" accept="image/*" multiple hidden
           onChange={e => { const files = [...e.target.files ?? []]; e.target.value = ''; insertImageFiles(files) }} />
-      </div>
+      </div>}
 
       <div className="ctx">
+        {working ? <IconButton icon="pages" label="דפים ותוכן" size={20} on={beside} onClick={pages} /> : pdfDoc && <>
+          {line('דפים ותוכן', 'pages', beside, pages)}
+          {line('חיפוש', 'search', searchOpen, () => setSearchOpen(!searchOpen))}
+          {form.count > 0 && line('טופס', 'form', inForm, toForm)}
+        </>}
         {pdfDoc && <OptionsRow />}
         {pdfDoc && kind && <IconButton icon="sliders" label="הגדרות הכלי" on={rightPanelOpen} onClick={() => setRightPanelOpen(!rightPanelOpen)} />}
-        {(!pdfDoc || !kind || !objects.length) && <span className="el m">{EDIT_TOOLS[activeTool]?.hint || EDIT_TOOLS.select.hint}</span>}
+        {working && (!kind || !objects.length) && <span className="el m">{EDIT_TOOLS[activeTool]?.hint || EDIT_TOOLS.select.hint}</span>}
         <span className="grow" />
         {pdfDoc && <>
           <span className="row" style={{ gap: 2 }}>
@@ -110,6 +127,7 @@ export const EditorTop: React.FC<{ create: boolean }> = ({ create }) => {
             </select>
             <IconButton icon="zoomin" label="הגדל" size={20} onClick={() => setZoom(zoom + 0.1)} />
           </span>
+          {!working && !kind && <span className="grow" />}
           <IconButton icon="ribbon" label={isMarked ? 'הסרת הסימנייה מהדף (B)' : 'סימנייה בדף הזה (B)'} size={20} on={isMarked} onClick={() => toggleBookmark()} />
           <span ref={eye}><IconButton icon="book" label="תצוגה" on={shows} onClick={() => setShows(!shows)} /></span>
           {shows && <Popover anchor={eye.current!} onClose={() => setShows(false)} label="תצוגה" className="wide"><DisplayOptions onDone={() => setShows(false)} /></Popover>}

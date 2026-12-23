@@ -9,7 +9,6 @@ import { Icon } from '../ui/Icon'
 import { IconButton } from '../ui/controls'
 import { glide, touch } from '../ui/motion'
 import { DocNote, Read, Thumb, asFile, useDocActions } from './Docs'
-import { dragDocs, fileAway } from './Filing'
 import { fileItem } from './Shell'
 
 /** Cards or rows on a PC, the same choice for every list. */
@@ -34,8 +33,7 @@ export function useChoice() {
 }
 type Choice = ReturnType<typeof useChoice>
 
-/** Documents on a PC. A press on one that is chosen drags all that are. `first` stands before them, and `lead` makes
-    the last one that was read stand out. */
+/** Documents on a PC. `first` stands before them, and `lead` makes the last one that was read stand out. */
 export const DocGrid: React.FC<{ docs: SessionMeta[]; cards: boolean; choice: Choice; empty?: React.ReactNode; first?: React.ReactNode; lead?: boolean }> = ({ docs, cards, choice, empty, first, lead }) => {
   const act = useDocActions()
   const loaded = useLibrary(s => s.loaded)
@@ -46,8 +44,7 @@ export const DocGrid: React.FC<{ docs: SessionMeta[]; cards: boolean; choice: Ch
       {docs.map((d, i) => {
         const chosen = choice.chosen.includes(d.id), on = lead && cards && !i
         return (
-          <article key={d.id} className={`card d ${chosen ? 'sel' : ''} ${on ? 'going' : ''}`} data-doc={d.id} style={{ '--i': i } as React.CSSProperties}
-            draggable onDragStart={dragDocs(chosen ? docs.filter(x => choice.chosen.includes(x.id)).map(x => x.id) : [d.id])}>
+          <article key={d.id} className={`card d ${chosen ? 'sel' : ''} ${on ? 'going' : ''}`} data-doc={d.id} style={{ '--i': i } as React.CSSProperties}>
             <button type="button" className="open" aria-label={`פתיחת ${d.name}`} onClick={e => act.open(d, e)} />
             <div className="pv"><Thumb d={d} />{!on && <Read d={d} />}</div>
             <div className="meta">
@@ -87,7 +84,6 @@ export const DocBar: React.FC<{ docs: SessionMeta[]; choice: Choice }> = ({ docs
           {one && <button type="button" className="pill" onClick={() => act.share(picked[0])}><Icon name="share" />שיתוף</button>}
           {one && <button type="button" className="pill" onClick={() => act.print(picked[0])}><Icon name="print" />הדפסה</button>}
           {one && <button type="button" className="pill" onClick={() => act.rename(picked[0]).then(choice.clear)}><Icon name="pen" />שינוי שם</button>}
-          <button type="button" className="pill" onClick={() => fileAway(picked)}><Icon name="folder" />תיקייה ותגיות</button>
           <button type="button" className="pill" onClick={async () => { if (await act.remove(picked)) choice.clear() }}><Icon name="trash" />מחיקה</button>
           <span className="grow" />
           <m.b key={picked.length} style={{ whiteSpace: 'nowrap' }} initial={{ y: 10, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={touch}>{one ? 'נבחר אחד' : `נבחרו ${picked.length}`}</m.b>

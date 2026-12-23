@@ -187,33 +187,3 @@ export type ArtName = keyof typeof ART
 export const Art: React.FC<{ name: ArtName; size?: number; play?: boolean }> = ({ name, size = 96, play }) => (
   <svg className={`art${play ? ' play' : ''}`} viewBox="0 0 96 96" width={size} height={size} aria-hidden="true">{ART[name]}</svg>
 )
-
-/** A folder with the first pages of what is in it. The empty one is for making a new one. */
-export const FolderArt: React.FC<{ pages: string[]; size?: number; fresh?: boolean }> = ({ pages, size = 96, fresh }) => {
-  const id = useId()
-  if (fresh) return (
-    <svg className="art flat" viewBox="0 0 96 96" width={size} height={size} aria-hidden="true">
-      <path d="M12 30a5 5 0 015-5h20l7 8h35a5 5 0 015 5v41a5 5 0 01-5 5H17a5 5 0 01-5-5z" fill="none" stroke="currentColor" strokeOpacity=".45" strokeWidth="2.4" strokeDasharray="6 5" strokeLinejoin="round" />
-      <Go to="rotate(90deg)" at="48px 58px"><path d="M48 47v22M37 58h22" stroke="currentColor" strokeWidth="4.6" strokeLinecap="round" /></Go>
-    </svg>
-  )
-  const three = pages.slice(0, 3)
-  return (
-    <svg className="art" viewBox="0 0 96 96" width={size} height={size} aria-hidden="true">
-      <clipPath id={id}><rect width="38" height="52" rx="2.5" /></clipPath>
-      <path d="M12 30a5 5 0 015-5h20l7 8h35a5 5 0 015 5v30H12z" style={{ fill: 'var(--table)' }} />
-      {three.map((src, i) => {
-        // The last one opened stands in the middle, in front
-        const [x, y, r] = three.length === 1 ? [29, 13, -3] : [[31, 11, -2], [14, 19, -9], [46, 18, 8]][i]
-        return { i, el: (
-          <Go key={i} to={`translate(0px, ${i ? -5 : -8}px)`} late={!!i}>
-            <Page x={x} y={y} w={38} h={52} r={r}>
-              {src && <image href={src} width="38" height="52" preserveAspectRatio="xMidYMin slice" clipPath={`url(#${id})`} />}
-            </Page>
-          </Go>
-        ) }
-      }).reverse().map(p => p.el)}
-      <path d="M8 45h80l-6 35a5 5 0 01-5 4H19a5 5 0 01-5-4z" fill={GREEN} />
-    </svg>
-  )
-}

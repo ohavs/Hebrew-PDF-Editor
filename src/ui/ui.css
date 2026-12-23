@@ -247,6 +247,11 @@ input.t:focus { border-color: var(--fg); }
 .ed-tools hr { width: 1px; height: 34px; border: 0; background: var(--line); margin: 0 6px; flex: none; }
 .ctx { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 16px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: 14.5px; }
 .ctx .ib { width: 40px; height: 40px; }
+.word { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border-radius: 13px; font-weight: 600; font-size: 14.5px; white-space: nowrap; cursor: pointer; }
+.word:hover:not([aria-pressed=true]) { background: var(--soft); }
+.word[aria-pressed=true] { background: var(--fg); color: var(--on); }
+@media (max-width: 1040px) { .word > span { display: none; } }
+.pill.editing[aria-pressed=true] { background: var(--mint); border-color: var(--mint); }
 .ed-top .ctx > * { flex: none; }
 .ed-top .ctx > .optrow { flex: 0 1 auto; }
 .ed-top .ctx > .m { flex: 0 1000 auto; min-width: 0; }
@@ -709,20 +714,3 @@ input[type=color].sw::-webkit-color-swatch { border: 0; border-radius: 50%; }
 .finder .th, .finder .ico, .finder [role=option] > svg { width: 46px; flex: none; } .finder .th { padding-inline: 6px; }
 .finder .ico { display: grid; place-items: center; }
 .finder .m { display: block; }
-
-/* ── Folders and tags ────────────────────────────────────────────────────── */
-.folders { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 4px; }
-.desk .folders { grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); }
-.folders .names { display: block; width: 100%; min-width: 0; }
-.art.flat { filter: none; }
-.folders .tool-go { transition: scale .35s var(--sp), background .18s; }
-.folders .over { background: var(--mint); scale: 1.06; }
-.folders .over .go { transform: var(--to); }
-.picks { display: flex; flex-wrap: wrap; gap: 8px; }
-.picks button { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; max-width: 100%; padding: 0 14px; border-radius: 99px; font-weight: 600; font-size: 14.5px; background: var(--card); cursor: pointer; }
-.picks small { font-size: 12.5px; font-weight: 500; color: var(--mute); font-variant-numeric: tabular-nums; }
-.picks [aria-pressed=true] { background: var(--fg); color: var(--on); }
-.picks [aria-pressed=true] small { color: inherit; opacity: .7; }
-.picks .fresh { background: none; box-shadow: inset 0 0 0 1.5px var(--line); }
-@media (hover: hover) { .picks button:not([aria-pressed=true]):hover { background: var(--soft); } }
-.d[draggable=true] { -webkit-user-drag: element; }

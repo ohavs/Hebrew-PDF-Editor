@@ -1,7 +1,6 @@
 import React, { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { usePDFStore, useUIStore, usePick } from '../store'
-import { useFiling } from '../store/filing'
 import { lastPage, useLibrary } from '../store/library'
 import { getSession, sessionBytes, type SessionMeta } from '../utils/sessions'
 import { embedAnnotationsIntoPdf, shareOrDownload } from '../utils/pdfExport'
@@ -11,7 +10,6 @@ import { persistCurrentSession, persisted } from '../store/keep'
 import { useDocuments, isOpen, renameDocument, trashDocument } from '../hooks/useDocuments'
 import { Icon, type IconName } from '../ui/Icon'
 import { Sheet } from '../ui/Sheet'
-import { fileAway } from './Filing'
 
 export function timeAgo(ts: number): string {
   const min = Math.floor((Date.now() - ts) / 60000)
@@ -107,10 +105,10 @@ export const Thumb: React.FC<{ d: Pick<SessionMeta, 'thumbnail'> }> = ({ d }) =>
   <span className="pg">{d.thumbnail ? <img src={d.thumbnail} alt="" draggable={false} /> : <Icon name="file" size={18} />}</span>
 )
 
-/** Under a document's name: its tags, how long it is or where it was left, and when it was used. */
+/** Under a document's name: how long it is or where it was left, and when it was used. */
 export const DocNote: React.FC<{ d: SessionMeta }> = ({ d }) => {
-  const tags = useFiling(s => s.of[d.id]?.tags), at = readTo(d)
-  return <>{[...(tags?.length ? [tags.map(t => `#${t}`).join(' ')] : []), at ? `עמוד ${at} מתוך ${d.pageCount}` : pagesText(d.pageCount), timeAgo(d.updatedAt)].join(' · ')}</>
+  const at = readTo(d)
+  return <>{[at ? `עמוד ${at} מתוך ${d.pageCount}` : pagesText(d.pageCount), timeAgo(d.updatedAt)].join(' · ')}</>
 }
 
 /** A document as a row: name, pages, when. `lead` is the one to go on reading. */
@@ -152,7 +150,6 @@ export const DocList: React.FC<{ docs: SessionMeta[]; empty?: React.ReactNode; l
             {item('print', 'הדפסה', () => act.print(shown))}
             {item('pages', 'ארגון דפים', () => act.use(shown, 'organize'))}
             {item('pen', 'שינוי שם', () => act.rename(shown))}
-            {item('folder', 'תיקייה ותגיות', () => fileAway([shown]))}
             {item('trash', 'מחיקה', () => act.remove([shown]))}
           </div>
         </>}

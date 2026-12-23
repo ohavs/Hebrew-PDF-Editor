@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { PDFDocument } from 'pdf-lib'
 import { readFileSync } from 'fs'
-import { makePdf, makeColoredPdf, upload, selectToolInPanel } from './fixtures'
+import { makePdf, makeColoredPdf, upload, selectToolInPanel, startEditing } from './fixtures'
 import { stampText, stampApplies, stampPosition, stampConfig } from '../src/utils/pageStamp'
 import type { PageNumberSettings } from '../src/store'
 
@@ -120,6 +120,7 @@ async function openPdfTool(
       await page.waitForTimeout(900)
       return
     }
+    await startEditing(page)
     // The toolbox button toggles, so opening it twice would close it again
     await page.getByRole('button', { name: 'כלי PDF' }).first().click()
     await page.waitForTimeout(600)

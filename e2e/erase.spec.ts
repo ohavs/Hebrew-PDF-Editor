@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFRawStream, PDFString, StandardFonts, decodePDFRawStream, type PDFObject } from 'pdf-lib'
 import { readFileSync } from 'fs'
 import { strFromU8, unzipSync } from 'fflate'
-import { confirmDownload, makeTextPdf, trackErrors, upload } from './fixtures'
+import { confirmDownload, makeTextPdf, trackErrors, upload, startEditing } from './fixtures'
 
 /** What is covered is not in the file any more, in any of the places a file may say it. */
 const N = (s: string) => PDFName.of(s), hex = (s: string) => Buffer.from(s).toString('hex').toUpperCase()
@@ -40,6 +40,7 @@ async function everything(doc: PDFDocument) {
 async function cover(page: Page, isMobile: boolean, [x1, y1, x2, y2]: number[], width: number) {
   await expect(page.locator('#page-0 canvas[data-drawn]')).toBeVisible({ timeout: 30_000 })
   await page.waitForTimeout(500)
+  await startEditing(page)
   await (isMobile ? page.getByRole('navigation', { name: 'כלים' }) : page.getByRole('toolbar', { name: 'כלים' })).getByRole('button', { name: 'כיסוי', exact: true }).click()
   const box = (await page.locator('#page-0').boundingBox())!, k = box.width / width
   await page.mouse.move(box.x + x1 * k, box.y + y1 * k); await page.mouse.down(); await page.mouse.move(box.x + x2 * k, box.y + y2 * k, { steps: 6 }); await page.mouse.up()

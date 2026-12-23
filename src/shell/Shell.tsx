@@ -16,7 +16,6 @@ import { OWN_FILES, toolById, type ToolId } from '../tools/catalog'
 import { Bin } from './Bin'
 import { HomePage } from './Home'
 import { FilesPage } from './Files'
-import { FilingSheet, FolderPage } from './Filing'
 import { ToolsPage } from './Tools'
 import { ToolPage } from './ToolPage'
 import { SettingsPage } from './Settings'
@@ -83,7 +82,6 @@ export const Shell: React.FC<{ location: Location }> = ({ location }) => {
       </div>
       {phone && <Nav path={path} />}
       {here && <DropCover />}
-      <FilingSheet />
       <input ref={el => { if (el) picker = el }} type="file" accept=".pdf,application/pdf" hidden
         onChange={e => { const files = [...e.target.files ?? []]; e.target.value = ''; incoming(files) }} />
     </div>
@@ -92,7 +90,7 @@ export const Shell: React.FC<{ location: Location }> = ({ location }) => {
 
 const Nav: React.FC<{ path: string }> = ({ path }) => {
   const navigate = useNavigate()
-  const at = path === '/' ? '/' : ['/files', '/bin'].includes(path) || path.startsWith('/folder/') ? '/files' : path.startsWith('/settings') ? '/settings' : '/tools'
+  const at = path === '/' ? '/' : ['/files', '/bin'].includes(path) ? '/files' : path.startsWith('/settings') ? '/settings' : '/tools'
   const items: Array<[string, string, IconName]> = [['/', 'בית', 'home'], ['/files', 'אחרונים', 'clock'], ['/tools', 'כלים', 'tools'], ['/settings', 'הגדרות', 'gear']]
   return (
     <nav className="nav" aria-label="ניווט">
@@ -119,7 +117,7 @@ const Side: React.FC<{ path: string }> = ({ path }) => {
   const { darkMode, toggleDarkMode } = usePick(useUIStore, 'darkMode', 'toggleDarkMode')
   const at = toolIn(path)
   const main = MAIN.slice(0, useRoom())
-  const now = at ? ((main as string[]).includes(at) ? `/tools/${at}` : '/tools') : path.startsWith('/folder/') ? '/' : path
+  const now = at ? ((main as string[]).includes(at) ? `/tools/${at}` : '/tools') : path
   const item = (to: string, label: string, icon: IconName) => (
     <button key={to} type="button" className="n" aria-current={now === to ? 'page' : undefined} onClick={() => { if (path !== to) navigate(to) }}>
       {now === to && <Tile group="side" />}<Icon name={icon} />{label}
@@ -149,7 +147,7 @@ const Top: React.FC<{ path: string }> = ({ path }) => {
       <label className="srch">
         <Icon name="search" />
         <input value={query} placeholder="חיפוש במסמכים ובכלים" aria-label="חיפוש במסמכים ובכלים"
-          onChange={e => { setQuery(e.target.value); if (!/^\/($|folder\/)/.test(path)) navigate('/') }} />
+          onChange={e => { setQuery(e.target.value); if (path !== '/') navigate('/') }} />
         {query && <button type="button" aria-label="ניקוי החיפוש" onClick={() => setQuery('')}><Icon name="x" size={18} /></button>}
       </label>
       <span className="grow" />
@@ -190,7 +188,6 @@ const Page: React.FC<{ path: string; phone: boolean }> = ({ path, phone }) => {
   if (path.startsWith('/tools') || path.startsWith('/convert')) return <ToolsPage path={path} />
   if (path === '/settings') return <SettingsPage path={path} />
   if (phone && ['/files', '/bin'].includes(path)) return <FilesPage path={path} />
-  if (path.startsWith('/folder/')) return <FolderPage path={path} />
   if (path === '/bin') return <Frame path={path}><h1 style={{ marginBottom: 16 }}>סל המחזור</h1><Bin /></Frame>
   return <HomePage path={path} />
 }

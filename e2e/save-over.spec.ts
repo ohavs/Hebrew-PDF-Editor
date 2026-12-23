@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { PDFDocument } from 'pdf-lib'
-import { makePdf, makeTextPdf, trackErrors } from './fixtures'
+import { makePdf, makeTextPdf, trackErrors, startEditing } from './fixtures'
 
 declare global { interface Window { __over?: Array<{ opened: string; bytes: Blob }>; __busy?: boolean; __disk?: FileSystemFileHandle } }
 
@@ -12,6 +12,7 @@ test.describe('saving over the file it was opened from', () => {
     // Any change will do
     await page.locator('#page-0 canvas[data-drawn]').waitFor()
     await page.waitForTimeout(400)
+    await startEditing(page)
     await page.getByRole('button', { name: 'כיסוי', exact: true }).first().click()
     const box = (await page.locator('#page-0').boundingBox())!
     await page.mouse.move(box.x + 100, box.y + 100); await page.mouse.down(); await page.mouse.move(box.x + 220, box.y + 160, { steps: 4 }); await page.mouse.up()

@@ -68,6 +68,7 @@ export const FromWordPanel: React.FC = () => {
       useAnnotationsStore.getState().selectAnnotation(null)
       setFile(null)
       addToast('המסמך נפתח לעריכה — הקש על כל פסקה כדי לערוך אותה', 'success')
+      useUIStore.getState().setEditing(true)
       window.location.hash = '#/editor'
     } catch (e: any) {
       console.error(e)

@@ -155,6 +155,9 @@ try {
   const saveOver = async file => {
     const was = readFileSync(file)
     // Without a change the same bytes are written, and nothing would tell
+    // It opens to be read
+    const edit = page.getByRole('button', { name: 'עריכה', exact: true })
+    if (await edit.getAttribute('aria-pressed') === 'false') await edit.click()
     await page.getByRole('toolbar', { name: 'כלים' }).getByRole('button', { name: 'כיסוי', exact: true }).click()
     const { x, y } = await page.locator('#page-0').boundingBox()
     // Clear of the options, which lie over the page in a window this narrow

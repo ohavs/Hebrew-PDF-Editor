@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFString } from 'pdf-lib'
 import { readFileSync } from 'fs'
-import { confirmDownload, makeTextPdf, trackErrors, upload } from './fixtures'
+import { confirmDownload, makeTextPdf, trackErrors, upload, startEditing } from './fixtures'
 
 const N = (s: string) => PDFName.of(s)
 const open = async (page: Page, bytes: Buffer, name = 'links.pdf') => {
@@ -61,6 +61,7 @@ test('words lead to an address or a page, in the saved file and when it is opene
 test('any object can lead somewhere, and stop', async ({ page, isMobile }) => {
   test.skip(isMobile, 'the panel at the side is on a PC')
   await open(page, await makeTextPdf([['Contract here'], ['Two'], ['Three']]))
+  await startEditing(page)
   await page.getByRole('button', { name: 'צורות', exact: true }).first().click()
   const box = (await page.locator('#page-0').boundingBox())!
   await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.3); await page.mouse.down()

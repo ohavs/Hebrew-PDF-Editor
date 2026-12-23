@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { makePdf, makeTextPdf, trackErrors, upload } from './fixtures'
+import { makePdf, makeTextPdf, trackErrors, upload, startEditing } from './fixtures'
 
 const names = (page: Page) => page.locator('.tab [role=tab]').allInnerTexts()
 /** What is kept in the list of documents. */
@@ -25,6 +25,7 @@ async function another(page: Page, isMobile: boolean, name: string, buffer: Buff
   await page.getByLabel('קובץ PDF נוסף').setInputFiles({ name, mimeType: 'application/pdf', buffer })
 }
 async function write(page: Page, isMobile: boolean, text: string) {
+  await startEditing(page)
   await (isMobile ? page.locator('.bar, .ed nav').getByRole('button', { name: 'טקסט', exact: true }) : page.locator('.ed-tools').getByRole('button', { name: 'טקסט', exact: true })).click()
   const box = (await page.locator('#page-0').boundingBox())!
   await page.mouse.click(box.x + 120, box.y + 200)
@@ -44,12 +45,15 @@ test.describe('several open documents', () => {
     test.skip(!!isMobile, 'tabs are for the PC')
     const errors = trackErrors(page)
     await open(page, 'one.pdf', await makePdf(6))
+    await startEditing(page)
     const box = page.locator('.pdf-scroll-container')
     await box.evaluate(el => { el.scrollTop = 2500 })
     await page.waitForTimeout(400)
     await another(page, false, 'two.pdf', await makeTextPdf([['Second document']]))
     await expect.poll(() => names(page)).toEqual(['one.pdf', 'two.pdf'])
     await drawn(page)
+    // Another document is one to read, whatever is done in the first
+    await expect(page.locator('.ed-tools')).toHaveCount(0)
     await write(page, false, 'written here')
 
     await page.getByRole('tab', { name: 'one.pdf' }).click()

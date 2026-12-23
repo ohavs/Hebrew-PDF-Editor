@@ -183,6 +183,13 @@ export async function selectToolInPanel(page: Page, label: string | RegExp) {
   await page.waitForTimeout(400)
 }
 
+/** On a PC a document opens to be read, and its tools come when they are asked for. A phone has them at hand. */
+export async function startEditing(page: Page) {
+  if (await page.locator('html.phone').count()) return
+  const edit = page.locator('.ed-top').getByRole('button', { name: 'עריכה', exact: true })
+  if (await edit.getAttribute('aria-pressed') === 'false') await edit.click()
+}
+
 /** Open one category section of the tools panel. */
 export async function openToolGroup(page: Page, group: string) {
   const header = page.getByRole('button', { name: new RegExp(`^${group}`) }).first()

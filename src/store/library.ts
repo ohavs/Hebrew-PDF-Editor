@@ -1,7 +1,6 @@
 import { create } from 'zustand'
 import { listSessions, deleteSession, emptyOldBin, trashSession, restoreSession, sessionIdForName, type SessionMeta } from '../utils/sessions'
 import type { ToolId } from '../tools/catalog'
-import { useFiling } from './filing'
 
 /** What the app remembers about documents and habits, beyond the open document. */
 
@@ -70,20 +69,13 @@ export const useLibrary = create<Library>()((set, get) => ({
   },
   trash: async id => { const s = await trashSession(id); await get().refresh(); return s?.id ?? null },
   restore: async id => {
-    const was = get().bin.find(d => d.id === id)?.trashed?.id
     const s = await restoreSession(id)
-    // Back under another name: its folder and tags come along
-    if (s && was && s.id !== was) useFiling.getState().copied(was, s.id)
     await get().refresh()
     return s?.name ?? null
   },
   destroy: async ids => {
-    const gone = get().bin.filter(d => ids.includes(d.id)).map(d => d.trashed!.id)
     for (const id of ids) await deleteSession(id)
     await get().refresh()
-    // Unless another document has the name now, or waits in the bin with it
-    const { documents, bin } = get()
-    useFiling.getState().forget(gone.filter(id => !documents.some(d => d.id === id) && !bin.some(d => d.trashed!.id === id)))
   },
   setTool: tool => set({ tool }),
   setQuery: query => set({ query }),
@@ -119,8 +111,6 @@ export function favouriteTools(uses: Uses): ToolId[] {
 export function follow(from: string, to: string) {
   const pages = read<Record<string, number>>('lastPages', {})
   if (from in pages) { const { [from]: page, ...rest } = pages; write('lastPages', { ...rest, [to]: page }) }
-  useFiling.getState().copied(from, to)
-  useFiling.getState().forget([from])
 }
 
 /** Where reading stopped, by document. Survives the document leaving the list. */

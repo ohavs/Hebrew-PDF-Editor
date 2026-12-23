@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { makeTextPdf, makeTablePdf, upload } from './fixtures'
+import { makeTextPdf, makeTablePdf, upload, startEditing } from './fixtures'
 import { PDFDocument } from 'pdf-lib'
 
 /**
@@ -31,6 +31,7 @@ async function openInEditor(page: import('@playwright/test').Page, name: string,
  */
 async function armEditText(page: import('@playwright/test').Page, isMobile: boolean) {
   if (isMobile) await page.getByRole('button', { name: 'עוד' }).first().click()
+  else await startEditing(page)
   await page.getByRole('button', { name: 'ערוך טקסט' }).first().click()
   await expect(page.locator('[data-text-edit-layer]').first()).toBeVisible()
 }
