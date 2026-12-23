@@ -1,10 +1,10 @@
 # Status
 
-Updated 2026-12-23. Work happens on `claude/native-apps`. 0.5.0 was approved by the user and published on 2026-12-23. It holds all that was built since 0.3.1: what was described to them as 0.4.0, the tools of 0.5.0 and the lighter half of 0.6.0. **The approval was for 0.5.0 only: ask before raising the version again.** What is left of 0.6.0 is heavy and waits for the user: taking the text itself out of a page, which both real text editing and covering without a picture need. Also waiting for their answer: the camera, the certificate, the widget and OCR.
+Updated 2026-12-23. Work happens on `claude/native-apps`. 0.6.0 was approved by the user on 2026-12-23: the new name, home and the reading mode below. **The approval was for 0.6.0 only: ask before raising the version again.** 0.5.0 went out earlier the same day. It holds all that was built since 0.3.1: what was described to them as 0.4.0, the tools of 0.5.0 and the lighter half of 0.6.0. What is left of the engine work is heavy and waits for the user: taking the text itself out of a page, which both real text editing and covering without a picture need. Also waiting for their answer: the camera, the certificate, the widget and OCR.
 
-On 2026-12-23 the user chose the name **PDFresh** and its icon, a page with a mint leaf. The app is renamed on this branch but **not released**: that needs their approval, a new version number and new release notes. See "Name and icon" in CLAUDE.md for what keeps the old name and why. What stays as it was on a computer that is updated: the folder's name, and the name under a taskbar pin until it is pinned again. The live website keeps the old name and icon until they ask. The Windows test updated the published 0.5.0 into it: one app, its documents kept.
+On 2026-12-23 the user chose the name **PDFresh** and its icon, a page with a mint leaf. See "Name and icon" in CLAUDE.md for what keeps the old name and why. What stays as it was on a computer that is updated: the folder's name, and the name under a taskbar pin until it is pinned again. The live website keeps the old name and icon until they ask. The Windows test updated the published 0.5.0 into it: one app, its documents kept.
 
-On the same day the user asked for these, and they are on this branch too, waiting for the same release:
+On the same day the user asked for these, which are in 0.6.0 as well:
 
 - **Favourites are out, everywhere.** Do not bring them back.
 - **No "my documents".** The app does not read the computer's documents, only what was opened in it, so nothing may be called that. Home is "מה פותחים היום?": the way in, then what was opened with the last one large ("ממשיכים לקרוא", its page and a line for how far), and the tools under them. The phone's second tab is "אחרונים".
@@ -53,7 +53,7 @@ How to release: see CLAUDE.md.
 
 - The limits of the old internals still apply (table in PLAN.md section 1): added text is saved as a picture. "Edit text" covers the old line and writes over it, so the old line is still in the file.
 - Flipbook from a URL is still subject to the other site's cross-origin rule, as on the website. The native side could fetch it instead.
-- Saving goes to Downloads, or on Windows over the file that was opened (from 0.6.0).
+- Saving goes to Downloads, or on Windows over the file that was opened (from 0.5.0).
 - The Windows installer is not code-signed, so SmartScreen warns on the first install.
 - Engine only: reading text back through PDFium, a bracket next to English at the end of a Hebrew line comes back reversed, and words with vowel points are split by line breaks.
 
@@ -136,24 +136,24 @@ The user approved the design on 2026-12-22: https://claude.ai/artifact/RS8phpGVo
 - Field answers of pages that are out go too (`pruneFields`). `e2e/pages-out.spec.ts` looks for both in everything the file holds.
 - The live website still has this, and the empty pages of protected files, until its branch gets the fixes. That is the user's to decide, as pushing there deploys.
 
-### Compressing (`src/utils/shrink.ts`, from 0.6.0)
+### Compressing (`src/utils/shrink.ts`, from 0.5.0)
 
 - Pictures are saved again as JPEG, no finer than the page needs at the chosen dots to an inch, and only if they come out smaller; text and lines are not touched; whatever nothing refers to is left out. Left alone: CMYK, black and white, JPEG 2000, pictures with a colour key or inverted, and anything that only gives another its transparency. Turning pages into pictures is still there as a second way.
 - Checked on 14 made files against MuPDF (looks the same, text, links and contents the same) and `qpdf --check`.
 
-### Links (`src/edit/link.ts`, from 0.6.0)
+### Links (`src/edit/link.ts`, from 0.5.0)
 
 - A link is a field, `link`, on any object, and not an object of its own: words that are marked get a blue underline that carries it. `page:` and a number is a page by its place in the file, before any reordering. Written into the saved file as a link of its own for each line; only http, https, mailto and tel are taken.
 - In a question to the user (`promptText`), `note` says what may be written and `hint` what was wrong, in red.
 
-### Saving over the original (`src/native/original.ts`, from 0.6.0)
+### Saving over the original (`src/native/original.ts`, from 0.5.0)
 
 - Windows only. A file that was double clicked is known to the native side (`save_over`, by the id it was opened with); one that was dropped or picked, to the web view, as a file handle. `on_permission_request` in `lib.rs` lets the web view write to it without a question of its own. Known until the app closes: a document that is opened from the list later is saved to Downloads, as before.
 - Before the first writing, what is on the disk goes to the app's recycle bin as "(גרסה קודמת)". That is all there is of "earlier versions", on purpose. What we wrote ourselves gets no copy. If another program changed the file meanwhile, that is asked about.
 - An input that opens documents is opened with `pickFor(input)`, not `input.click()`.
 - `scripts/windows_smoke.mjs` does it for real, for a file that was opened and one that is dragged in. A headless browser refuses the permission, so `save-over.spec.ts` uses a handle of the browser's own disk.
 
-### Covering (`src/utils/eraseUnder.ts`, from 0.6.0)
+### Covering (`src/utils/eraseUnder.ts`, from 0.5.0)
 
 - What is under a cover leaves the file: the page becomes a picture of itself at 200 dots to an inch, and with it go notes (their windows and answers too), fields and links under the cover, and the description of the text for reading aloud. The rest of the notes and fields of the page stay. `e2e/erase.spec.ts` looks for each of them in everything the file holds.
 - It is one choice for all covers, in the options of the tool, on unless turned off, and read when the file is written. It is not kept on each cover on purpose: the panel would then say one thing while an older cover did another.
@@ -180,9 +180,10 @@ Each version is complete and keeps all 17 tools. Every "engine" item needs phase
 | **0.3.1** | The user's comments on 0.3.0: new editing engine, heavy files, forms in place, opening straight into the document; most of the reader; several open documents; Ctrl+K; and the fix for unsaved work that was replaced |
 | 0.4.0, reader | Done. Out with 0.3.1: select and copy, search with a result list, contents, bookmarks, links, reading modes (night, warm, page by page, two pages, continuous), text only, zoom to the width of the words, several open documents, one search for everything (Ctrl+K). Out with 0.5.0: folders and tags (taken off since), and from 0.5.0 and 0.6.0: a password tool, removing protection with the text kept, pages from another file in the organizer, another tool on a finished file |
 | **0.5.0**, tools | Done: crop and resize pages; sharing into a tool; one action on many files; rename and document details. (Merging chosen pages was there already) |
-| 0.6.0, engine | Out with 0.5.0: compress without turning pages into pictures; links; save over the original, with the version before it in the bin; covering that removes what is under it, by saving the page as a picture. Left: edit existing text in the file itself; removing covered text while the rest of the page stays text |
-| 0.7.0, camera | Scan with straightening and cropping; OCR in Hebrew and English on the device |
-| 0.8.0 | Android widget; stylus with palm rejection; signing with a certificate. Dropping the widget, the certificate, and scanning with the camera (0.7.0) was suggested to the user on 2026-12-22 and is not decided: ask before starting any of them, and before OCR |
+| **0.6.0** | The name PDFresh and its icon; home as a place to open and go on reading; a document on a PC opens to be read; favourites, folders and tags taken out |
+| Engine, no version yet | Out with 0.5.0: compress without turning pages into pictures; links; save over the original, with the version before it in the bin; covering that removes what is under it, by saving the page as a picture. Left: edit existing text in the file itself; removing covered text while the rest of the page stays text |
+| Camera | Scan with straightening and cropping; OCR in Hebrew and English on the device |
+| Later | Android widget; stylus with palm rejection; signing with a certificate. Dropping the widget, the certificate, and scanning with the camera was suggested to the user on 2026-12-22 and is not decided: ask before starting any of them, and before OCR |
 
 The order is mine, the list is the user's; they may reorder it. Check before promising: OCR and certificate signing need a library chosen.
 
