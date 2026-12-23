@@ -53,6 +53,11 @@ test.describe('my documents', () => {
     await above(open, tools)
     await above(going, tools)
     await expect(page.getByText(/מועדפים|המסמכים שלי/)).toHaveCount(0)
+    // A press on the picture itself, whatever lies over it
+    await page.waitForTimeout(700)
+    const picture = (await going.locator('.pg').boundingBox())!
+    await page.mouse.click(picture.x + picture.width / 2, picture.y + picture.height / 2)
+    await expect(page.locator('#page-4 canvas[data-drawn]')).toBeVisible()
   })
 
   test.describe('folders and tags', () => {
