@@ -12,6 +12,15 @@ path = sys.argv[1]
 text = open(path, encoding='utf-8').read()
 internet = '<uses-permission android:name="android.permission.INTERNET" />'
 assert internet in text, 'the manifest template changed'
+# What the page takes in its stride. Anything missing here makes Android build the screen
+# again, and the page is loaded from the start, out of the document that was open: another
+# text size or display size, or a new wallpaper, which gives new system colours.
+changes = 'android:configChanges="'
+assert text.count(changes) == 1, 'the manifest template changed'
+start = text.index(changes) + len(changes)
+end = text.index('"', start)
+mine = 'density|fontScale|fontWeightAdjustment|layoutDirection|colorMode|grammaticalGender|navigation|touchscreen|mcc|mnc|assetsPaths'
+text = text[:start] + '|'.join(dict.fromkeys((text[start:end] + '|' + mine).split('|'))) + text[end:]
 open(path, 'w', encoding='utf-8').write(text.replace(internet, internet + '''
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />

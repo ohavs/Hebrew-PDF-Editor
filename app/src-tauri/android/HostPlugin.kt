@@ -23,7 +23,6 @@ import android.provider.OpenableColumns
 import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import android.webkit.MimeTypeMap
-import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.core.content.FileProvider
@@ -37,6 +36,7 @@ import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+import app.tauri.plugin.PluginManager
 import java.io.File
 import java.io.IOException
 import kotlin.concurrent.thread
@@ -75,7 +75,10 @@ private const val EMPTY_PDF = "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>end
 
 /** The Android half of `files.rs` and `updates.rs`. */
 @TauriPlugin(permissions = [Permission(strings = [Manifest.permission.WRITE_EXTERNAL_STORAGE], alias = STORAGE)])
-class HostPlugin(private val activity: Activity) : Plugin(activity) {
+class HostPlugin(private val first: Activity) : Plugin(first) {
+  /** The screen there is now. Android may build it again, with a new page on it, and this plugin stays. */
+  private val activity: Activity get() = PluginManager.activity ?: first
+
   /** `shared` is how many came together from a share, and 0 for a file that was opened. */
   private class Sent(val uri: Uri, val shared: Int)
 
@@ -86,7 +89,7 @@ class HostPlugin(private val activity: Activity) : Plugin(activity) {
   init {
     // Opening the app from the recents screen repeats the intent that first
     // started it; that file was already opened.
-    val intent = activity.intent
+    val intent = first.intent
     if (intent != null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) waiting += filesIn(intent)
   }
 
@@ -268,15 +271,10 @@ class HostPlugin(private val activity: Activity) : Plugin(activity) {
     }
   }
 
-  private lateinit var page: WebView
-
-  override fun load(webView: WebView) {
-    super.load(webView)
-    page = webView
-  }
-
   private val back = object : OnBackPressedCallback(true) {
-    override fun handleOnBackPressed() = page.evaluateJavascript("window.dispatchEvent(new Event('systemback'))", null)
+    override fun handleOnBackPressed() {
+      (activity as MainActivity).page?.evaluateJavascript("window.dispatchEvent(new Event('systemback'))", null)
+    }
   }
 
   /** While a sheet is open, the back button closes it instead of leaving the screen. */

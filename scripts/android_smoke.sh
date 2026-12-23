@@ -25,7 +25,11 @@ fail() {
 why_it_ended() {
   echo "running now: $(adb shell pidof "$app")"
   adb shell dumpsys activity exit-info "$app" | grep -E "timestamp=|reason=|description=" | head -40
+  echo "built again: $(built_again)"
 }
+# When Android builds the screen again the page starts over, out of the document.
+# The number at the end says what changed (ActivityInfo.CONFIG_*).
+built_again() { adb logcat -d -b events | grep -E "wm_relaunch[a-z_]*: .*$app"; }
 # Wait until something on screen matches $1.
 see() {
   for _ in $(seq "${2:-20}"); do
@@ -78,6 +82,19 @@ echo "$saved"
 id=$(grep -oE '_id=[0-9]+' <<<"$saved" | head -1 | cut -d= -f2)
 [ -n "$id" ] || fail "nothing was saved to Downloads"
 echo "saved to Downloads"
+
+# Another text size and display size, with a document that is still open
+adb shell settings put system font_scale 1.3
+adb shell wm density $(($(adb shell wm density | grep -oE '[0-9]+' | tail -1) - 40))
+sleep 5
+see '1 מתוך 1'
+shot 2a-larger
+adb shell settings put system font_scale 1.0
+adb shell wm density reset
+sleep 3
+see '1 מתוך 1'
+[ -z "$(built_again)" ] || fail "the screen was built again"
+echo "another text size leaves the document open"
 
 tap 'עוד'
 see 'שתף'
