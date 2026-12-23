@@ -10,6 +10,7 @@ export const GROUP_LABELS: Record<ToolGroup, string> = {
 }
 
 const TOOLS_BY_ID = {
+  scan: ['סריקת מסמך', 'צילום של דפים לקובץ PDF', 'camera', 'convert', 'הסריקה מוכנה'],
   organize: ['ארגון דפים', 'סידור, סיבוב ומחיקה', 'pages', 'pages', 'הסדר החדש נשמר'],
   merge: ['מיזוג PDF', 'כמה קבצים לקובץ אחד', 'merge', 'pages', 'הקבצים מוזגו'],
   split: ['פיצול', 'חלוקה לכמה קבצים', 'split', 'pages', 'הקובץ פוצל'],
@@ -48,4 +49,4 @@ export const TOOL_GROUPS = (Object.keys(GROUP_LABELS) as ToolGroup[])
   .map(group => ({ group, label: GROUP_LABELS[group], tools: TOOLS.filter(t => t.group === group) }))
 
 /** These bring their own files; all the others work on the open document. */
-export const OWN_FILES: ToolId[] = ['merge', 'batch', 'unlock', 'from-image', 'from-word', 'flipbook']
+export const OWN_FILES: ToolId[] = ['scan', 'merge', 'batch', 'unlock', 'from-image', 'from-word', 'flipbook']

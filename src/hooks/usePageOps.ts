@@ -5,7 +5,7 @@ import { persistCurrentSession } from '../store/keep'
 import { changed } from '../forms/read'
 import { carryForm } from '../forms/write'
 import { copyPages, withPages } from '../utils/copyPages'
-import { keepingLabels, readLabels } from '../utils/pageLabels'
+import { keepingLabels, readLabels, writeLabels } from '../utils/pageLabels'
 import { embedAnnotationsIntoPdf, shareOrDownload, downloadBlob } from '../utils/pdfExport'
 import { lock, passwordOf, unlock } from '../utils/lock'
 import { askFileName, openFile } from '../components/ui/PromptDialog'
@@ -201,6 +201,19 @@ export function usePageOps() {
     return true
   }
 
+  /** `count` more pages at the end, drawn by whoever asks. */
+  const addPages = async (add: (doc: PDFDocument) => Promise<unknown>, count: number, name: string): Promise<boolean> => {
+    const labels = [...bakedLabels(), ...Array.from({ length: count }, (_, i) => count === 1 ? name : `${name} · ${i + 1}`)]
+    const doc = await PDFDocument.load(await getEdited()), had = doc.getPageCount(), theirs = readLabels(doc)
+    await add(doc)
+    if (theirs) writeLabels(doc, [...theirs.slice(0, had), ...Array.from({ length: count }, () => null)])
+    if (!await loadPDF((await doc.save()).buffer as ArrayBuffer, { name: fileName })) return false
+    usePDFStore.getState().setPageLabels(labels)
+    usePDFStore.getState().setCurrentPage(had)
+    addToast(count === 1 ? 'דף אחד נוסף' : `${count} דפים נוספו`, 'success')
+    return true
+  }
+
   const rotateAllPages = async (): Promise<boolean> => {
     try {
       const labels = bakedLabels()
@@ -213,5 +226,5 @@ export function usePageOps() {
     } catch (e) { console.error(e); addToast('שגיאה בסיבוב', 'error'); return false }
   }
 
-  return { deletePage, duplicatePage, addBlankAfter, addFromFile, rotateAllPages, changePages, getEdited }
+  return { deletePage, duplicatePage, addBlankAfter, addFromFile, addPages, rotateAllPages, changePages, getEdited }
 }

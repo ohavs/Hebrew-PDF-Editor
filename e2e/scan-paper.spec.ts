@@ -1,0 +1,189 @@
+import { test, expect, type Browser, type Page } from '@playwright/test'
+import { PDFDocument, PDFName, PDFRawStream } from 'pdf-lib'
+import { makePdf, trackErrors, upload } from './fixtures'
+
+/*
+ * Photographs of paper. They are made here: a sheet lying on a table, seen from
+ * the side with a shadow over it, so where its corners are is known exactly.
+ */
+interface Photo { file: Buffer; corners: Array<{ x: number; y: number }> }
+const WORDS = 'the meeting of the committee began at ten and the minutes of the last one were read and approved by all of those present '
+
+async function photograph(browser: Browser, { turn = 4, lean = 28, table = '#5b4636', mark = '#c0392b', shadow = .45 } = {}): Promise<Photo> {
+  const page = await browser.newPage({ viewport: { width: 900, height: 1200 }, deviceScaleFactor: 1.6, isMobile: false })
+  await page.setContent(`<style>
+    body { margin: 0; height: 1200px; overflow: hidden; background: repeating-linear-gradient(94deg, #0000 0 34px, #0002 34px 37px), ${table}; display: grid; place-items: center; perspective: 960px }
+    #sheet { position: relative; width: 620px; height: 877px; background: #f4f1ea; transform: rotateX(${lean}deg) rotateZ(${turn}deg); font: 15px/1.6 serif; box-shadow: 0 3px 14px #0009 }
+    #sheet p { position: absolute; inset: 150px 60px 60px; margin: 0; overflow: hidden; color: #222 }
+    #sheet i { position: absolute; width: 0; height: 0 } #sheet b { position: absolute; top: 50px; left: 60px; width: 120px; height: 60px; background: ${mark} }
+    #shadow { position: absolute; inset: 0; background: linear-gradient(115deg, #0000 45%, rgba(0,0,20,${shadow}) 52%) }
+  </style><div id="sheet"><b></b><p>${WORDS.repeat(22)}</p>${['left:0;top:0', 'right:0;top:0', 'right:0;bottom:0', 'left:0;bottom:0'].map(s => `<i style="${s}"></i>`).join('')}</div><div id="shadow"></div>`)
+  const corners = await page.locator('#sheet i').evaluateAll(all => all.map(e => { const r = e.getBoundingClientRect(); return { x: r.x / 900, y: r.y / 1200 } }))
+  const file = await page.screenshot({ type: 'jpeg', quality: 92 })
+  await page.close()
+  return { file, corners }
+}
+const asFile = (name: string, { file }: Photo) => ({ name, mimeType: 'image/jpeg', buffer: file })
+const pages = (page: Page) => page.locator('.scans [data-grid-cell]')
+const made = async (page: Page, n: number) => {
+  await expect(pages(page)).toHaveCount(n, { timeout: 40_000 })
+  await expect(page.locator('.scans [role=status]')).toHaveCount(0, { timeout: 60_000 })
+}
+/** Opens the tool without the camera, and gives it the photographs. */
+async function scan(page: Page, photos: Photo[]) {
+  await page.addInitScript(() => { if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('', 'NotFoundError') } })
+  await page.goto('/#/tools/scan', { waitUntil: 'networkidle' })
+  const camera = page.getByRole('dialog', { name: 'סריקה במצלמה' })
+  if (await page.evaluate(() => innerWidth < 768)) { await expect(camera).toContainText('לא נמצאה כאן מצלמה'); await camera.locator('input[type=file]').setInputFiles(photos.map((p, i) => asFile(`p${i}.jpg`, p))) }
+  else await page.locator('.panel input[type=file]').setInputFiles(photos.map((p, i) => asFile(`p${i}.jpg`, p)))
+  await made(page, photos.length)
+}
+/** Reads the picture of a page: how light its paper is where the shadow was and where it was not, and where the red mark is. */
+const look = (page: Page) => page.locator('.cam-page').evaluate(async (img: HTMLImageElement) => {
+  await img.decode()
+  const c = document.createElement('canvas'), w = c.width = img.naturalWidth, h = c.height = img.naturalHeight, g = c.getContext('2d')!
+  g.drawImage(img, 0, 0)
+  const mean = (x: number, y: number) => { const { data } = g.getImageData(Math.round(x * w), Math.round(y * h), 12, 12); let r = 0, gr = 0, b = 0; for (let i = 0; i < data.length; i += 4) { r += data[i]; gr += data[i + 1]; b += data[i + 2] } return [r, gr, b].map(v => Math.round(v / 144)) }
+  const all = g.getImageData(0, 0, w, h).data, tones = new Set<number>()
+  for (let i = 0; i < all.length; i += 4 * 37) tones.add(all[i])
+  return { ratio: w / h, light: mean(.04, .3), shade: mean(.95, .9), mark: mean(.19, .09), beside: mean(.35, .09), tones: tones.size }
+})
+async function corners(page: Page) {
+  await page.getByRole('button', { name: 'פינות' }).click()
+  const at = await page.locator('.corner-hold').evaluateAll(all => all.map(e => ({ x: parseFloat((e as HTMLElement).style.left) / 100, y: parseFloat((e as HTMLElement).style.top) / 100 })))
+  return at
+}
+
+test('the page is found on the photograph, straightened, and freed of the shadow', async ({ page, browser }) => {
+  const errors = trackErrors(page), photo = await photograph(browser)
+  await scan(page, [photo])
+  await pages(page).getByRole('button').first().click()
+  const color = await look(page)
+  expect(Math.abs(color.ratio / (210 / 297) - 1)).toBeLessThan(.02)
+  for (const v of [...color.light, ...color.shade, ...color.beside]) expect(v).toBeGreaterThan(238)
+  expect(color.mark[0] - color.mark[1]).toBeGreaterThan(90)
+
+  const one = page.getByRole('dialog', { name: 'דף 1' })
+  await one.getByRole('button', { name: 'שחור־לבן' }).click()
+  await expect.poll(async () => (await look(page)).tones, { timeout: 30_000 }).toBeLessThanOrEqual(2)
+  await one.getByRole('button', { name: 'צילום', exact: true }).click()
+  await expect.poll(async () => (await look(page)).shade[0], { timeout: 30_000 }).toBeLessThan(180)
+
+  const at = await corners(page)
+  photo.corners.forEach((c, i) => expect(Math.hypot(at[i].x - c.x, (at[i].y - c.y) * 4 / 3), `corner ${i}`).toBeLessThan(.006))
+  expect(errors).toEqual([])
+})
+
+test('scanned pages become a PDF, or join the open one', async ({ page, browser }) => {
+  const errors = trackErrors(page)
+  await page.goto('/#/editor', { waitUntil: 'networkidle' })
+  await upload(page, 'have.pdf', await makePdf(2), 'application/pdf')
+  await expect(page.locator('#page-0 canvas[data-drawn]')).toBeVisible()
+  await scan(page, [await photograph(browser), await photograph(browser, { turn: -6, table: '#2c3e50', mark: '#1f5fc0' })])
+  await page.getByRole('group', { name: 'איך הדפים ייראו' }).getByRole('button', { name: 'שחור־לבן' }).click()
+  const wait = page.waitForEvent('download')
+  await page.getByRole('button', { name: /יצירת PDF/ }).click()
+  const ask = page.getByRole('dialog', { name: /שם הקובץ/ })
+  await expect(ask.getByRole('textbox')).toHaveValue(/^סריקה \d\d\.\d\d\.\d{4}$/)
+  await ask.getByRole('button', { name: 'הורד' }).click()
+  const file = await wait
+  const { readFile } = await import('node:fs/promises'), doc = await PDFDocument.load(await readFile((await file.path())!))
+  expect(doc.getPages().map(p => [Math.round(p.getWidth()), Math.round(p.getHeight())])).toEqual([[595, 842], [595, 842]])
+  const bits = doc.context.enumerateIndirectObjects().flatMap(([, o]) => o instanceof PDFRawStream && o.dict.get(PDFName.of('Subtype')) === PDFName.of('Image') ? [String(o.dict.get(PDFName.of('BitsPerComponent')))] : [])
+  expect(bits).toEqual(['1', '1'])
+
+  await expect(page.getByRole('dialog', { name: 'הפעולה הסתיימה' })).toContainText('הסריקה מוכנה')
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: /הוספה לסוף/ }).click()
+  await expect(page.locator('.pdf-page-wrapper')).toHaveCount(4)
+  await expect(page.locator('#page-2 canvas[data-drawn]')).toBeVisible()
+  const ink = await page.locator('#page-2 canvas.pdf-canvas').evaluate((c: HTMLCanvasElement) => {
+    const { data } = c.getContext('2d')!.getImageData(0, 0, c.width, c.height)
+    let dark = 0
+    for (let i = 0; i < data.length; i += 4) if (data[i] < 128) dark++
+    return dark / (data.length / 4)
+  })
+  expect(ink).toBeGreaterThan(.02)
+  expect(ink).toBeLessThan(.3)
+  expect(errors).toEqual([])
+})
+
+test('pages can be put in order, moved at the corners, taken away and brought back, and wait for the next time', async ({ page, browser }) => {
+  await scan(page, [await photograph(browser), await photograph(browser, { turn: -5, table: '#3a3f44', mark: '#1f5fc0' })])
+  const first = pages(page).first().locator('img')
+  // The second is dragged to be the first
+  const grip = page.getByRole('img', { name: 'גרירה לשינוי הסדר' }), from = (await grip.nth(1).boundingBox())!, to = (await grip.nth(0).boundingBox())!
+  const was = await first.getAttribute('src')
+  await page.mouse.move(from.x + 20, from.y + 20); await page.mouse.down()
+  await page.mouse.move(to.x + 20, to.y + 20, { steps: 8 }); await page.mouse.up()
+  await expect(first).not.toHaveAttribute('src', was!)
+
+  await pages(page).getByRole('button').first().click()
+  await corners(page)
+  const corner = page.locator('.corner-hold').first(), box = (await corner.boundingBox())!, before = await corner.evaluate(e => (e as HTMLElement).style.left)
+  await page.mouse.move(box.x + 24, box.y + 24); await page.mouse.down()
+  await page.mouse.move(box.x + 54, box.y + 54, { steps: 5 })
+  await expect(page.locator('.glass')).toBeVisible()
+  await page.mouse.up()
+  await expect(page.locator('.glass')).toHaveCount(0)
+  expect(await corner.evaluate(e => (e as HTMLElement).style.left)).not.toBe(before)
+  const src = await first.getAttribute('src')
+  await page.getByRole('button', { name: 'זהו' }).click()
+  await expect(page.locator('.cam-page')).not.toHaveAttribute('src', src!, { timeout: 30_000 })
+
+  await page.getByRole('button', { name: 'מחיקה' }).click()
+  await page.getByRole('button', { name: 'חזרה לכל הדפים' }).click()
+  await expect(pages(page)).toHaveCount(1)
+  await page.locator('.toast').getByRole('button').first().click()
+  await expect(pages(page)).toHaveCount(2)
+
+  await page.waitForTimeout(500)
+  await page.reload({ waitUntil: 'networkidle' })
+  await made(page, 2)
+  await page.getByRole('button', { name: 'התחלה מחדש' }).click()
+  await expect(pages(page)).toHaveCount(0)
+})
+
+test.describe('the camera', () => {
+  test.beforeEach(({ isMobile }) => test.skip(!isMobile, 'on a phone'))
+
+  test('takes a page by itself once it is still, and then the next one', async ({ page, browser }) => {
+    const errors = trackErrors(page), photos = [await photograph(browser), await photograph(browser, { turn: -4, lean: 20, table: '#24384a', mark: '#1f5fc0' })]
+    await page.addInitScript(files => {
+      const c = document.createElement('canvas'), g = c.getContext('2d')!, pictures = files.map(f => { const i = new Image(); i.src = `data:image/jpeg;base64,${f}`; return i })
+      c.width = 900; c.height = 1200
+      const w = window as unknown as { __show: number }
+      w.__show = 0
+      setInterval(() => { const i = pictures[w.__show]; g.fillStyle = '#5b4636'; g.fillRect(0, 0, 900, 1200); if (i?.complete) g.drawImage(i, 0, 0, 900, 1200) }, 40)
+      navigator.mediaDevices.getUserMedia = async () => c.captureStream(25)
+      // Not there in every web view: then what the camera shows is taken
+      delete (window as unknown as { ImageCapture?: unknown }).ImageCapture
+    }, photos.map(p => p.file.toString('base64')))
+    await page.goto('/', { waitUntil: 'networkidle' })
+    await page.locator('.drop', { hasText: 'סריקה' }).click()
+    const camera = page.getByRole('dialog', { name: 'סריקה במצלמה' }), done = camera.getByRole('button', { name: /סיום/ })
+    await expect(done).toHaveAccessibleName('סיום, דף אחד', { timeout: 30_000 })
+    // The same page is not taken again
+    await page.waitForTimeout(2500)
+    await expect(done).toHaveAccessibleName('סיום, דף אחד')
+    await expect(camera.getByRole('status')).toHaveText('אפשר לעבור לדף הבא')
+    await page.evaluate(() => { (window as unknown as { __show: number }).__show = 9 })
+    await expect(camera.getByRole('status')).toHaveText('מכוונים את המצלמה אל הדף')
+    await page.evaluate(() => { (window as unknown as { __show: number }).__show = 1 })
+    await expect(done).toHaveAccessibleName('סיום, 2 דפים', { timeout: 30_000 })
+    await done.click()
+    await expect(camera).toHaveCount(0)
+    await made(page, 2)
+    expect(errors).toEqual([])
+  })
+
+  test('says what to do when it may not be used', async ({ page }) => {
+    await page.addInitScript(() => { navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('', 'NotAllowedError') } })
+    await page.goto('/#/tools/scan', { waitUntil: 'networkidle' })
+    const camera = page.getByRole('dialog', { name: 'סריקה במצלמה' })
+    await expect(camera).toContainText('אין לאפליקציה גישה למצלמה')
+    await expect(camera.getByRole('button', { name: 'בחירת תמונות' })).toBeVisible()
+    await camera.getByRole('button', { name: 'סגירת המצלמה' }).click()
+    await expect(page.getByRole('button', { name: 'צילום מסמך' })).toBeVisible()
+  })
+})

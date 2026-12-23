@@ -60,6 +60,14 @@ const ART = {
     <Page x={52} y={28} w={36} h={48} r={-4}><Text x={30} y={10} w={[22, 24, 16]} /></Page>
     <Go to="translate(-6px, 3px)"><path d="M8 74h52l-7-8M60 74l-7 8" fill="none" stroke={GREEN} strokeWidth="5.5" strokeLinecap="round" strokeLinejoin="round" /></Go>
   </>,
+  scan: <>
+    <Page x={12} y={30} w={48} h={58} r={-14}><Text x={39} y={12} w={[29, 22, 30, 25, 29, 14]} step={7} /></Page>
+    <Go to="translate(-9px, 7px) rotate(-9deg)"><g transform="rotate(9 62 40)">
+      <rect x="42" y="7" width="42" height="68" rx="7" fill={INK} /><rect x="46" y="12" width="34" height="51" rx="2.5" fill={LEAF} />
+      <rect x="51.5" y="19" width="23" height="34" fill="#fff" /><Text x={71} y={26} w={[14, 10, 15, 8]} />
+      <path d="M50 25v-7h7M69 18h7v7M76 47v7h-7M57 54h-7v-7" fill="none" stroke={GREEN} strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" /><circle cx="63" cy="69" r="3" fill={YELLOW} />
+    </g></Go>
+  </>,
   crop: <>
     <Page x={18} y={14} w={60} h={70}><Picture x={13} y={19} w={34} h={32} /></Page>
     <Go to="translate(4px, 4px)"><path d="M24 9v14M10 26h43" fill="none" stroke={INK} strokeWidth="5" strokeLinecap="round" /><path d="M24 23v41" stroke={INK} strokeWidth="5" strokeLinecap="round" /></Go>

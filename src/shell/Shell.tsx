@@ -104,7 +104,7 @@ const Nav: React.FC<{ path: string }> = ({ path }) => {
 }
 
 /** The most used first: a lower window shows fewer, and the rest are in "all the tools". */
-const MAIN: ToolId[] = ['merge', 'organize', 'sign', 'split', 'compress', 'unlock', 'to-word', 'from-image', 'watermark', 'page-numbers', 'to-image', 'compare']
+const MAIN: ToolId[] = ['merge', 'organize', 'sign', 'scan', 'split', 'compress', 'unlock', 'to-word', 'from-image', 'watermark', 'page-numbers', 'to-image', 'compare']
 const roomFor = () => Math.max(3, Math.min(MAIN.length, Math.floor((window.innerHeight - 500) / 47)))
 function useRoom() {
   const [n, setN] = useState(roomFor)

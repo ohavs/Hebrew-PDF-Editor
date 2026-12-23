@@ -22,6 +22,8 @@ end = text.index('"', start)
 mine = 'density|fontScale|fontWeightAdjustment|layoutDirection|colorMode|grammaticalGender|navigation|touchscreen|mcc|mnc|assetsPaths'
 text = text[:start] + '|'.join(dict.fromkeys((text[start:end] + '|' + mine).split('|'))) + text[end:]
 open(path, 'w', encoding='utf-8').write(text.replace(internet, internet + '''
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <queries>

@@ -18,22 +18,35 @@ export const About = () =>
 export const HomePage: React.FC<{ path: string }> = ({ path }) => useIsMobile() ? <PhoneHome path={path} /> : <DeskHome path={path} />
 
 /** The way in. Large while there is nothing else to open. */
-const Open: React.FC<{ size: 'big' | 'low' | 'cell'; note: string }> = ({ size, note }) => (
+const Open: React.FC<{ size: 'big' | 'low' | 'cell'; note?: string }> = ({ size, note }) => (
   <button type="button" className={`drop ${size}`} onClick={pickFile}>
-    <Art name="open" /><span><b>פתיחת PDF</b><span className="m">{note}</span></span>
+    <Art name="open" /><span><b>פתיחת PDF</b>{note && <span className="m">{note}</span>}</span>
   </button>
 )
+
+/** Paper is brought in from here as well. */
+const Scan: React.FC<{ size: 'low' | 'cell' }> = ({ size }) => {
+  const navigate = useNavigate()
+  return (
+    <button type="button" className={`drop ${size}`} onClick={() => navigate('/tools/scan')}>
+      <Art name="scan" /><span><b>סריקה</b>{size === 'low' && <span className="m">צילום של דפים לקובץ PDF</span>}</span>
+    </button>
+  )
+}
 
 const PhoneHome: React.FC<{ path: string }> = ({ path }) => {
   const navigate = useNavigate()
   const { documents, loaded } = useLibrary()
   // Decided on the way in, so a block never moves under the finger
-  const [mine] = useState(() => favouriteTools(useLibrary.getState().uses))
+  const [mine] = useState(() => { const { scan: _, ...uses } = useLibrary.getState().uses; return favouriteTools(uses) })
   const any = documents.length > 0
   return (
     <Frame path={path}>
       <h1>מה פותחים היום?</h1>
-      <div style={{ '--i': 1, marginTop: 16 } as React.CSSProperties}><Open size={any || !loaded ? 'low' : 'big'} note="לקריאה, לעריכה או לחתימה" /></div>
+      <div style={{ '--i': 1, marginTop: 16 } as React.CSSProperties}>
+        {any || !loaded ? <div className="ways"><Open size="cell" /><Scan size="cell" /></div>
+          : <div className="stack"><Open size="big" note="לקריאה, לעריכה או לחתימה" /><Scan size="low" /></div>}
+      </div>
       <div style={{ '--i': 2, marginTop: 10 } as React.CSSProperties}>
         <DocList docs={documents.slice(0, 4)} lead />
         {documents.length > 4 && <button type="button" className="all-docs" onClick={() => navigate('/files')}>כל מה שנפתח כאן<Icon name="next" size={20} /></button>}

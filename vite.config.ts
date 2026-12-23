@@ -95,6 +95,12 @@ export default defineConfig(({ mode }) => ({
             }
           },
           {
+            // What finds the page on a photograph, kept once scanning was used
+            urlPattern: /\/assets\/[^/]+\.(net|wasm)$/,
+            handler: 'CacheFirst',
+            options: { cacheName: 'scan', expiration: { maxEntries: 8 } }
+          },
+          {
             urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
             handler: 'StaleWhileRevalidate',
             options: {

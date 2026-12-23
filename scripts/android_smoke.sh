@@ -160,6 +160,24 @@ sleep 2
 shot 5b-settings
 echo "opens PDF files by default: $(grep -oE 'זו אפליקציית ברירת המחדל|פותחים קובץ, בוחרים[^"]*' android-ui.xml | head -1)"
 tap 'בית'
+
+# The camera, with the permission asked for as it is on a phone. The emulator shows a pattern, not a page.
+tap 'סריקה'
+see 'While using the app'
+tap 'While using the app'
+see 'צילום אוטומטי'
+sleep 4
+shot 5c-camera
+tap 'צילום'
+see 'סיום, (דף אחד|[0-9]+ דפים)' 40
+tap 'סיום, (דף אחד|[0-9]+ דפים)'
+see 'יצירת PDF' 60
+sleep 6
+shot 5d-scanned
+grep -q 'לא ניתן לעבד' android-ui.xml && fail "the photograph could not be made into a page"
+echo "the camera takes a page"
+tap 'בית'
+
 adb shell appops set "$app" REQUEST_INSTALL_PACKAGES allow
 before=$(updated)
 tap 'עדכון לגרסה 99.0.0'
