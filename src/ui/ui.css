@@ -547,6 +547,8 @@ input[type=color].sw::-webkit-color-swatch { border: 0; border-radius: 50%; }
 .stampname { max-width: 130px; font-weight: 800; }
 
 .props { position: absolute; top: 14px; left: 14px; width: 284px; max-height: calc(100% - 28px); overflow-y: auto; scrollbar-width: thin; padding: 16px; border-radius: 22px; background: var(--card); z-index: 30; box-shadow: 0 0 0 1px var(--line), 0 12px 40px #0002; }
+/* Together with the pages on the other side, or the page would jump and slide back */
+.desk .pdf-pages-container { transition: padding-left .4s var(--soft-sp); }
 @media (min-width: 1180px) { .desk .pdf-scroll-container[data-panel] .pdf-pages-container { padding-left: 312px; } }
 .props > .ib { position: absolute; top: 10px; left: 10px; z-index: 1; width: 34px; height: 34px; }
 .options-panel { display: grid; gap: 16px; }

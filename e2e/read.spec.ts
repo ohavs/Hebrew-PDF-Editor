@@ -176,7 +176,6 @@ test.describe('searching', () => {
     test.skip(!!isMobile, 'with the mouse')
     await open(page, await makeTextPdf([['Invoice for Dana', 'Dana signed']]))
     await startEditing(page)
-    await page.waitForTimeout(700) // the page has come to rest
     await page.keyboard.press('t')
     const at = await onPage(page)
     await page.mouse.click(...at(0.4, 0.5))

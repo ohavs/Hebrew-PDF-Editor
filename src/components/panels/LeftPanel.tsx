@@ -17,13 +17,16 @@ function useWholePage(width: number, editing: boolean) {
     const box = document.querySelector('.pdf-scroll-container'), pages = box?.querySelector('.pdf-pages-container')
     if (!box || !pages) return
     // The options of a tool have their place on the other side
-    const taken = width + parseFloat(getComputedStyle(pages).paddingLeft), less = taken - (was.current ?? taken)
-    was.current = taken
-    if (less <= 0) return
+    const taken = () => width + parseFloat(getComputedStyle(pages).paddingLeft)
+    if (was.current === null) { was.current = taken(); return }
+    // Once both have come to rest
     const later = setTimeout(() => {
+      const less = taken() - was.current!
+      was.current += less
+      if (less <= 0) return
       const over = box.scrollWidth - box.clientWidth, fit = computeFitZoom('width')
       if (fit && over > 0 && over <= less + 1) usePDFStore.getState().setZoom(fit)
-    }, 420)
+    }, 460)
     return () => clearTimeout(later)
   }, [width, editing])
 }

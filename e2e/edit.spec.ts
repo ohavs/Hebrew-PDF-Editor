@@ -14,7 +14,6 @@ async function open(page: Page, bytes: Buffer) {
   await expect(page.locator('#page-0 canvas[data-drawn]')).toBeVisible({ timeout: 30_000 })
   await page.evaluate(() => document.fonts.ready)
   await startEditing(page)
-  await page.waitForTimeout(700) // the page has come to rest beside the others
 }
 /** Points of the page to points of the window. */
 async function onPage(page: Page, width = 595) {

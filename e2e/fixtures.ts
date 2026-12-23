@@ -1,6 +1,6 @@
 import { PDFDocument, PDFName, PDFString, StandardFonts, rgb } from 'pdf-lib'
 import { zipSync, strToU8 } from 'fflate'
-import type { Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 
 /** A PDF with `pages` pages, each stamped "PAGE n" in large type. */
 export async function makePdf(pages = 3): Promise<Buffer> {
@@ -187,7 +187,11 @@ export async function selectToolInPanel(page: Page, label: string | RegExp) {
 export async function startEditing(page: Page) {
   if (await page.locator('html.phone').count()) return
   const edit = page.locator('.ed-top').getByRole('button', { name: 'עריכה', exact: true })
-  if (await edit.getAttribute('aria-pressed') === 'false') await edit.click()
+  if (await edit.getAttribute('aria-pressed') !== 'false') return
+  await edit.click()
+  // The page makes room for what comes beside it, and is measured only when it rests
+  let was = NaN
+  await expect.poll(async () => { const { x } = (await page.locator('.pdf-page-wrapper').first().boundingBox())!, rests = x === was; was = x; return rests }, { intervals: [200] }).toBe(true)
 }
 
 /** Open one category section of the tools panel. */
