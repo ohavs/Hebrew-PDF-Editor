@@ -61,7 +61,7 @@ export default defineConfig(({ mode }) => ({
         id: base,
         name: 'PDFresh',
         short_name: 'PDFresh',
-        description: 'עורך PDF מתקדם עם תמיכה מלאה בעברית',
+        description: 'קוראים, עורכים וחותמים על קובצי PDF',
         theme_color: '#ffffff',
         background_color: '#ffffff',
         display: 'standalone',

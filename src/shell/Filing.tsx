@@ -48,12 +48,8 @@ export const Folders: React.FC<{ query?: string }> = ({ query = '' }) => {
   const fit = query ? folders.filter(f => matches(f.name, query)) : folders
   // Two rows of them, so that the documents are not pushed off the phone's screen
   const shown = phone && !all && fit.length > 6 ? fit.slice(0, 5) : fit
-  if (query && !shown.length) return null
-  if (!folders.length) return (
-    <button type="button" className="tool-go line" onClick={newFolder}>
-      <FolderArt pages={[]} size={58} /><span className="grow"><b>תיקייה חדשה</b><span className="m">לסדר מסמכים לפי נושא</span></span>
-    </button>
-  )
+  // Only for whoever made one: a document's own menu has "folder and tags"
+  if (!shown.length) return null
   return <>
     {phone && !query && <div className="row"><b className="grow">תיקיות</b><button type="button" className="pill" onClick={newFolder}><Icon name="plus" />תיקייה חדשה</button></div>}
     <div className="folders">

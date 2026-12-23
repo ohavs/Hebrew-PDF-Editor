@@ -176,15 +176,11 @@ const ART = {
     <Go to="translate(0px, -9px) rotate(-3deg)"><Page x={27} y={13} w={42} h={56} r={-3}><Text x={35} y={11} w={[28, 21, 27]} /></Page></Go>
     <path d="M8 45h80l-6 35a5 5 0 01-5 4H19a5 5 0 01-5-4z" fill={GREEN} />
   </>,
-  star: <>
-    <Page x={20} y={11} w={50} h={68} r={-5}><Text x={42} y={12} w={[33, 25, 34, 28]} /></Page>
-    <Go to="rotate(20deg) scale(1.1)" at="62px 62px"><path d="M62 41l6.4 13.2 14.6 2-10.6 10.1 2.6 14.4L62 73.8l-13 6.9 2.6-14.4L41 56.200l14.600-2z" fill={YELLOW} stroke={INK} strokeWidth="2.6" strokeLinejoin="round" /></Go>
-  </>,
   trash: <>
     <Go to="translate(3px, 8px) rotate(8deg)"><Page x={29} y={7} w={36} h={46} r={-9}><Text x={30} y={10} w={[23, 17, 22]} /></Page></Go>
     <path d="M20 38h56l-5 43a6 6 0 01-6 5H31a6 6 0 01-6-5z" fill={INK} /><path d="M38 50l2 24M48 50v24M58 50l-2 24" stroke="#fff" strokeOpacity=".45" strokeWidth="3" strokeLinecap="round" />
   </>,
-} satisfies Record<ToolId | 'create' | 'open' | 'star' | 'trash', React.ReactNode>
+} satisfies Record<ToolId | 'create' | 'open' | 'trash', React.ReactNode>
 
 export type ArtName = keyof typeof ART
 

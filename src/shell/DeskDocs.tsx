@@ -8,7 +8,7 @@ import type { SessionMeta } from '../utils/sessions'
 import { Icon } from '../ui/Icon'
 import { IconButton } from '../ui/controls'
 import { glide, touch } from '../ui/motion'
-import { DocNote, Star, Thumb, asFile, useDocActions } from './Docs'
+import { DocNote, Read, Thumb, asFile, useDocActions } from './Docs'
 import { dragDocs, fileAway } from './Filing'
 import { fileItem } from './Shell'
 
@@ -34,23 +34,24 @@ export function useChoice() {
 }
 type Choice = ReturnType<typeof useChoice>
 
-/** Documents on a PC. A press on one that is chosen drags all that are. */
-export const DocGrid: React.FC<{ docs: SessionMeta[]; cards: boolean; choice: Choice; empty: React.ReactNode }> = ({ docs, cards, choice, empty }) => {
+/** Documents on a PC. A press on one that is chosen drags all that are. `first` stands before them, and `lead` makes
+    the last one that was read stand out. */
+export const DocGrid: React.FC<{ docs: SessionMeta[]; cards: boolean; choice: Choice; empty?: React.ReactNode; first?: React.ReactNode; lead?: boolean }> = ({ docs, cards, choice, empty, first, lead }) => {
   const act = useDocActions()
   const loaded = useLibrary(s => s.loaded)
   if (!docs.length) return loaded && empty ? <div className="empty">{empty}</div> : null
   return (
     <div className={`docs rise ${cards ? '' : 'list'}`}>
+      {first}
       {docs.map((d, i) => {
-        const chosen = choice.chosen.includes(d.id)
+        const chosen = choice.chosen.includes(d.id), on = lead && cards && !i
         return (
-          <article key={d.id} className={`card d ${chosen ? 'sel' : ''}`} data-doc={d.id} style={{ '--i': i } as React.CSSProperties}
+          <article key={d.id} className={`card d ${chosen ? 'sel' : ''} ${on ? 'going' : ''}`} data-doc={d.id} style={{ '--i': i } as React.CSSProperties}
             draggable onDragStart={dragDocs(chosen ? docs.filter(x => choice.chosen.includes(x.id)).map(x => x.id) : [d.id])}>
             <button type="button" className="open" aria-label={`פתיחת ${d.name}`} onClick={e => act.open(d, e)} />
-            <div className="pv"><Thumb d={d} /></div>
+            <div className="pv"><Thumb d={d} />{!on && <Read d={d} />}</div>
             <div className="meta">
-              <div className="grow"><b className="el">{d.name}</b><span className="m el"><DocNote d={d} /></span></div>
-              <Star id={d.id} />
+              <div className="grow">{on && <small>ממשיכים לקרוא</small>}<b className="el">{d.name}</b><span className="m el"><DocNote d={d} /></span>{on && <Read d={d} />}</div>
             </div>
             <button type="button" className="ck" aria-label={`בחירת ${d.name}`} aria-pressed={chosen} onClick={() => choice.pick(d.id)}><Icon name="check" size={18} /></button>
           </article>

@@ -26,7 +26,6 @@ interface Library {
   /** The recycle bin, last deleted first */
   bin: SessionMeta[]
   loaded: boolean
-  starred: string[]
   uses: Uses
   /** The tool now on screen, and whether its results come up in a sheet */
   tool: { id: ToolId; sheet: boolean } | null
@@ -42,7 +41,6 @@ interface Library {
   restore: (id: string) => Promise<string | null>
   /** For good */
   destroy: (ids: string[]) => Promise<void>
-  toggleStar: (id: string) => void
   setTool: (tool: Library['tool']) => void
   setQuery: (query: string) => void
   setSign: (sign: boolean) => void
@@ -56,7 +54,6 @@ export const useLibrary = create<Library>()((set, get) => ({
   documents: [],
   bin: [],
   loaded: false,
-  starred: read<string[]>('starred', []),
   uses: read<Uses>('toolUses', {}),
   tool: null,
   sign: false,
@@ -88,11 +85,6 @@ export const useLibrary = create<Library>()((set, get) => ({
     const { documents, bin } = get()
     useFiling.getState().forget(gone.filter(id => !documents.some(d => d.id === id) && !bin.some(d => d.trashed!.id === id)))
   },
-  toggleStar: id => set(s => {
-    const starred = s.starred.includes(id) ? s.starred.filter(x => x !== id) : [...s.starred, id]
-    write('starred', starred)
-    return { starred }
-  }),
   setTool: tool => set({ tool }),
   setQuery: query => set({ query }),
   setSign: sign => set({ sign }),
@@ -125,12 +117,7 @@ export function favouriteTools(uses: Uses): ToolId[] {
 
 /** Everything the device remembers of a document, when its id becomes another. */
 export function follow(from: string, to: string) {
-  const { starred } = useLibrary.getState(), pages = read<Record<string, number>>('lastPages', {})
-  if (starred.includes(from)) {
-    const now = starred.map(x => x === from ? to : x)
-    write('starred', now)
-    useLibrary.setState({ starred: now })
-  }
+  const pages = read<Record<string, number>>('lastPages', {})
   if (from in pages) { const { [from]: page, ...rest } = pages; write('lastPages', { ...rest, [to]: page }) }
   useFiling.getState().copied(from, to)
   useFiling.getState().forget([from])

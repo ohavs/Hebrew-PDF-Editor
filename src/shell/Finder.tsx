@@ -80,7 +80,6 @@ const Everything: React.FC = () => {
     const actions = [
       act('new', 'מסמך חדש', 'plus', () => navigate('/create'), 'ריק דף חדש'),
       ...(inDocument ? [act('print', 'הדפסה', 'print', () => navigate('/print'), 'מדפסת להדפיס')] : [
-        act('starred', 'מועדפים', 'star', () => navigate('/starred')),
         act('bin', 'סל המחזור', 'trash', () => navigate('/bin'), 'שנמחקו נמחק שחזור'),
       ]),
       act('settings', 'הגדרות', 'gear', () => inDocument ? ui.setSettingsOpen(true) : navigate('/settings'), 'החתימות שלי ברירת מחדל'),

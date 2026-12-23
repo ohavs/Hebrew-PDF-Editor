@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Locator, type Page } from '@playwright/test'
 import { makePdf, upload, confirmDownload, openToolWithPdf } from './fixtures'
 
 const openDoc = async (page: Page) => {
@@ -34,14 +34,25 @@ test.describe('my documents', () => {
     expect(await inView(page)).toBe(5)
   })
 
-  test('a starred document is among the favourites after a restart', async ({ page }) => {
+  test('home is for opening and reading: the document that was left, its page, and then the tools', async ({ page }) => {
+    await page.goto('/#/')
+    // With nothing to go on reading, the way in comes first
+    const open = page.locator('.view').last().getByRole('button', { name: /פתיחת PDF/ }), tools = page.locator('.shelf').first()
+    const above = async (a: Locator, b: Locator) => expect((await a.boundingBox())!.y).toBeLessThan((await b.boundingBox())!.y)
+    await above(open, tools)
+    await expect(page.locator('[data-doc]')).toHaveCount(0)
+
     await openDoc(page)
+    await page.locator('.pdf-scroll-container').evaluate(el => { el.scrollTop = (document.querySelector('#page-4') as HTMLElement).offsetTop })
     await page.waitForTimeout(2500)
     await page.goto('/#/')
-    await page.getByRole('button', { name: 'מועדף', exact: true }).first().click()
-    await page.goto('/#/starred')
-    await page.reload()
-    await expect(page.getByText('book.pdf').first()).toBeVisible()
+    const going = page.locator('.going')
+    await expect(going).toContainText('ממשיכים לקרוא')
+    await expect(going).toContainText('book.pdf')
+    await expect(going).toContainText('עמוד 5 מתוך 8')
+    await above(open, tools)
+    await above(going, tools)
+    await expect(page.getByText(/מועדפים|המסמכים שלי/)).toHaveCount(0)
   })
 
   test.describe('folders and tags', () => {
@@ -151,8 +162,11 @@ test.describe('my documents', () => {
     test('on a PC documents are dropped into a folder, all the chosen ones together', async ({ page, isMobile }) => {
       test.skip(!!isMobile, 'a mouse')
       await two(page, isMobile)
-      await page.getByRole('button', { name: /^תיקייה חדשה/ }).click()
+      await file(page, 'alpha.pdf', isMobile)
+      await sheet(page).getByRole('button', { name: 'תיקייה חדשה' }).click()
       await name(page, 'שם התיקייה', 'עבודה')
+      await sheet(page).getByRole('button', { name: 'בלי תיקייה' }).click()
+      await done(page, isMobile)
       for (const n of names) { await card(page, n).hover(); await page.getByRole('button', { name: `בחירת ${n}` }).click() }
       await card(page, 'beta.pdf').dragTo(page.getByRole('button', { name: /^עבודה/ }))
       await expect(page.getByRole('button', { name: /^עבודה\s*2 מסמכים$/ })).toBeVisible()

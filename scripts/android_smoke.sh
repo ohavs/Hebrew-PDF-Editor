@@ -61,7 +61,7 @@ see 'עדכון לגרסה 99.0.0'
 shot 1-home
 echo "home page, and it knows about an update"
 
-tap 'קבצים'
+tap 'אחרונים'
 tap 'מסמך חדש'
 see 'מספר עמודים'
 adb shell input swipe 500 1600 500 500 # the button may be below the fold

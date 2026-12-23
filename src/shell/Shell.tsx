@@ -92,8 +92,8 @@ export const Shell: React.FC<{ location: Location }> = ({ location }) => {
 
 const Nav: React.FC<{ path: string }> = ({ path }) => {
   const navigate = useNavigate()
-  const at = path === '/' ? '/' : ['/files', '/starred', '/bin'].includes(path) || path.startsWith('/folder/') ? '/files' : path.startsWith('/settings') ? '/settings' : '/tools'
-  const items: Array<[string, string, IconName]> = [['/', 'בית', 'home'], ['/files', 'קבצים', 'open'], ['/tools', 'כלים', 'tools'], ['/settings', 'הגדרות', 'gear']]
+  const at = path === '/' ? '/' : ['/files', '/bin'].includes(path) || path.startsWith('/folder/') ? '/files' : path.startsWith('/settings') ? '/settings' : '/tools'
+  const items: Array<[string, string, IconName]> = [['/', 'בית', 'home'], ['/files', 'אחרונים', 'clock'], ['/tools', 'כלים', 'tools'], ['/settings', 'הגדרות', 'gear']]
   return (
     <nav className="nav" aria-label="ניווט">
       {items.map(([to, label, icon]) => (
@@ -128,8 +128,7 @@ const Side: React.FC<{ path: string }> = ({ path }) => {
   return (
     <nav className="side" aria-label="תפריט">
       <Logo />
-      {item('/', 'המסמכים שלי', 'home')}
-      {item('/starred', 'מועדפים', 'star')}
+      {item('/', 'בית', 'home')}
       <small>כלים</small>
       {main.map(id => { const t = toolById(id)!; return item(`/tools/${id}`, t.label, t.icon) })}
       {item('/tools', 'כל הכלים', 'tools')}
@@ -150,7 +149,7 @@ const Top: React.FC<{ path: string }> = ({ path }) => {
       <label className="srch">
         <Icon name="search" />
         <input value={query} placeholder="חיפוש במסמכים ובכלים" aria-label="חיפוש במסמכים ובכלים"
-          onChange={e => { setQuery(e.target.value); if (!/^\/($|starred$|folder\/)/.test(path)) navigate('/') }} />
+          onChange={e => { setQuery(e.target.value); if (!/^\/($|folder\/)/.test(path)) navigate('/') }} />
         {query && <button type="button" aria-label="ניקוי החיפוש" onClick={() => setQuery('')}><Icon name="x" size={18} /></button>}
       </label>
       <span className="grow" />
@@ -190,10 +189,10 @@ const Page: React.FC<{ path: string; phone: boolean }> = ({ path, phone }) => {
   if (tool) return <ToolPage tool={tool} path={path} />
   if (path.startsWith('/tools') || path.startsWith('/convert')) return <ToolsPage path={path} />
   if (path === '/settings') return <SettingsPage path={path} />
-  if (phone && ['/files', '/starred', '/bin'].includes(path)) return <FilesPage path={path} />
+  if (phone && ['/files', '/bin'].includes(path)) return <FilesPage path={path} />
   if (path.startsWith('/folder/')) return <FolderPage path={path} />
   if (path === '/bin') return <Frame path={path}><h1 style={{ marginBottom: 16 }}>סל המחזור</h1><Bin /></Frame>
-  return <HomePage path={path} starred={path === '/starred'} />
+  return <HomePage path={path} />
 }
 
 /** "Drop it here", over everything, while a file is dragged over the window. */

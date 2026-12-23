@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { usePDFStore, useUIStore, usePick } from '../store'
 import { useFiling } from '../store/filing'
-import { useLibrary } from '../store/library'
+import { lastPage, useLibrary } from '../store/library'
 import { getSession, sessionBytes, type SessionMeta } from '../utils/sessions'
 import { embedAnnotationsIntoPdf, shareOrDownload } from '../utils/pdfExport'
 import { keepPassword, lock, passwordOf } from '../utils/lock'
@@ -24,6 +24,8 @@ export function timeAgo(ts: number): string {
   return new Date(ts).toLocaleDateString('he-IL')
 }
 export const pagesText = (n: number) => n === 1 ? 'עמוד אחד' : `${n} עמודים`
+/** The page where reading stopped, from 1; 0 for a document that was not read past its first. */
+const readTo = (d: SessionMeta) => { const at = Math.min(lastPage(d.name) + 1, d.pageCount); return at > 1 ? at : 0 }
 
 /** A saved document as a finished file, with everything done to it drawn in. One that has a password asks for it, and
     comes out `closed` with it or without it. Null for whoever would rather not say. */
@@ -95,44 +97,41 @@ export function useDocActions() {
   }
 }
 
+/** How much of the document is behind, as a line. */
+export const Read: React.FC<{ d: SessionMeta }> = ({ d }) => {
+  const at = readTo(d)
+  return at ? <span className="read"><i style={{ width: `${at / d.pageCount * 100}%` }} /></span> : null
+}
+
 export const Thumb: React.FC<{ d: Pick<SessionMeta, 'thumbnail'> }> = ({ d }) => (
   <span className="pg">{d.thumbnail ? <img src={d.thumbnail} alt="" draggable={false} /> : <Icon name="file" size={18} />}</span>
 )
 
-export const Star: React.FC<{ id: string }> = ({ id }) => {
-  const on = useLibrary(s => s.starred.includes(id))
-  return (
-    <button type="button" className={`ib star ${on ? 'on' : ''}`} aria-label="מועדף" aria-pressed={on} onClick={() => useLibrary.getState().toggleStar(id)}>
-      <Icon name="star" />
-    </button>
-  )
-}
-
-/** Under a document's name: its tags, how long it is and when it was used. */
+/** Under a document's name: its tags, how long it is or where it was left, and when it was used. */
 export const DocNote: React.FC<{ d: SessionMeta }> = ({ d }) => {
-  const tags = useFiling(s => s.of[d.id]?.tags)
-  return <>{[...(tags?.length ? [tags.map(t => `#${t}`).join(' ')] : []), pagesText(d.pageCount), timeAgo(d.updatedAt)].join(' · ')}</>
+  const tags = useFiling(s => s.of[d.id]?.tags), at = readTo(d)
+  return <>{[...(tags?.length ? [tags.map(t => `#${t}`).join(' ')] : []), at ? `עמוד ${at} מתוך ${d.pageCount}` : pagesText(d.pageCount), timeAgo(d.updatedAt)].join(' · ')}</>
 }
 
-/** A document as a row: name, pages, when. */
-export const DocRow: React.FC<{ d: SessionMeta; onOpen: (e: React.MouseEvent) => void; children?: React.ReactNode; i?: number }> = ({ d, onOpen, children, i }) => (
-  <div className="f" data-doc={d.id} style={{ '--i': i } as React.CSSProperties}>
+/** A document as a row: name, pages, when. `lead` is the one to go on reading. */
+export const DocRow: React.FC<{ d: SessionMeta; onOpen: (e: React.MouseEvent) => void; children?: React.ReactNode; i?: number; lead?: boolean }> = ({ d, onOpen, children, i, lead }) => (
+  <div className={`f ${lead ? 'going' : ''}`} data-doc={d.id} style={{ '--i': i } as React.CSSProperties}>
     <button type="button" className="row grow" onClick={onOpen}>
       <span className="th"><Thumb d={d} /></span>
-      <span className="grow"><b className="el">{d.name}</b><span className="m el"><DocNote d={d} /></span></span>
+      <span className="grow">{lead && <small>ממשיכים לקרוא</small>}<b className="el">{d.name}</b><span className="m el"><DocNote d={d} /></span>{lead && <Read d={d} />}</span>
     </button>
     {children}
   </div>
 )
 
-/** Rows with a star and a menu, for the phone. */
-export const DocList: React.FC<{ docs: SessionMeta[]; empty: React.ReactNode }> = ({ docs, empty }) => {
+/** Rows with a menu, for the phone. */
+export const DocList: React.FC<{ docs: SessionMeta[]; empty?: React.ReactNode; lead?: boolean }> = ({ docs, empty, lead }) => {
   const act = useDocActions()
   const [menu, setMenu] = useState<SessionMeta | null>(null)
   // The sheet keeps its text while it slides away
   const [shown, setShown] = useState<SessionMeta | null>(null)
   const loaded = useLibrary(s => s.loaded)
-  if (!docs.length) return loaded ? <div className="empty">{empty}</div> : null
+  if (!docs.length) return loaded && empty ? <div className="empty">{empty}</div> : null
   const item = (icon: IconName, label: string, run: () => void) => (
     <button type="button" onClick={() => { setMenu(null); run() }}><Icon name={icon} size={24} /><b>{label}</b></button>
   )
@@ -140,8 +139,7 @@ export const DocList: React.FC<{ docs: SessionMeta[]; empty: React.ReactNode }> 
     <>
       <div className="stack rise">
         {docs.map((d, i) => (
-          <DocRow key={d.id} d={d} i={i} onOpen={e => act.open(d, e)}>
-            <Star id={d.id} />
+          <DocRow key={d.id} d={d} i={i} lead={lead && !i} onOpen={e => act.open(d, e)}>
             <button type="button" className="ib" aria-label={`עוד על ${d.name}`} onClick={() => { setShown(d); setMenu(d) }}><Icon name="more" /></button>
           </DocRow>
         ))}

@@ -69,7 +69,7 @@ test.describe('inside the app', () => {
       const ready = await start(page, 'file')
       await expect(page).toHaveURL(/#\/editor$/)
       await expect(page.getByRole('progressbar').or(page.getByText(/טוען|פותח/)).first()).toBeVisible()
-      await expect(page.getByText(/המסמכים שלי|מה פותחים היום/)).toHaveCount(0)
+      await expect(page.getByText('מה פותחים היום?')).toHaveCount(0)
       ready()
       await expect(page.locator('#page-0 canvas[data-drawn]')).toBeVisible()
       await expect(page.getByText('מכתב.pdf').first()).toBeVisible()
@@ -77,7 +77,7 @@ test.describe('inside the app', () => {
       await expect(page.getByRole('button', { name: 'טקסט', exact: true }).first()).toBeEnabled()
       if (isMobile) await page.getByRole('button', { name: 'עוד', exact: true }).click()
       await page.getByRole('button', { name: isMobile ? 'דף הבית' : 'דף ראשי' }).click()
-      await expect(page.getByText(/המסמכים שלי|מה פותחים היום/).first()).toBeVisible()
+      await expect(page.getByText('מה פותחים היום?').first()).toBeVisible()
     })
     test('files opened while the app is up join it, one tab each', async ({ page, isMobile }) => {
       test.skip(!!isMobile, 'Windows starts the app again for each file')
@@ -127,7 +127,7 @@ test.describe('inside the app', () => {
     test('a file that cannot be read says so, at home', async ({ page }) => {
       (await start(page, 'nothing'))()
       await expect(page.locator('.toast')).toBeVisible()
-      await expect(page.getByText(/המסמכים שלי|מה פותחים היום/).first()).toBeVisible()
+      await expect(page.getByText('מה פותחים היום?').first()).toBeVisible()
     })
   })
 

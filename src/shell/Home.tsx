@@ -17,66 +17,72 @@ import { Frame, pickFile } from './Shell'
 export const About = () =>
   <p className="m" style={{ textAlign: 'center', marginTop: 28 }}>{isNative ? `פועל מקומית במכשיר · גרסה ${__APP_VERSION__}` : 'הקבצים נשארים במכשיר שלך'}</p>
 
-export const HomePage: React.FC<{ path: string; starred: boolean }> = ({ path, starred }) =>
-  useIsMobile() ? <PhoneHome path={path} /> : <DeskHome path={path} starred={starred} />
+export const HomePage: React.FC<{ path: string }> = ({ path }) => useIsMobile() ? <PhoneHome path={path} /> : <DeskHome path={path} />
+
+/** The way in. Large while there is nothing else to open. */
+const Open: React.FC<{ size: 'big' | 'low' | 'cell'; note: string }> = ({ size, note }) => (
+  <button type="button" className={`drop ${size}`} onClick={pickFile}>
+    <Art name="open" /><span><b>פתיחת PDF</b><span className="m">{note}</span></span>
+  </button>
+)
 
 const PhoneHome: React.FC<{ path: string }> = ({ path }) => {
   const navigate = useNavigate()
-  const documents = useLibrary(s => s.documents)
+  const { documents, loaded } = useLibrary()
   // Decided on the way in, so a block never moves under the finger
   const [mine] = useState(() => favouriteTools(useLibrary.getState().uses))
+  const any = documents.length > 0
   return (
     <Frame path={path}>
       <h1>מה פותחים היום?</h1>
-      <button type="button" className="drop" style={{ marginTop: 16, '--i': 1 } as React.CSSProperties} onClick={pickFile}>
-        <Art name="open" /><b>פתיחת PDF</b><span className="m">לקריאה, לעריכה או לחתימה</span>
-      </button>
-      <div style={{ '--i': 2, marginTop: 14 } as React.CSSProperties}>
+      <div style={{ '--i': 1, marginTop: 16 } as React.CSSProperties}><Open size={any || !loaded ? 'low' : 'big'} note="לקריאה, לעריכה או לחתימה" /></div>
+      <div style={{ '--i': 2, marginTop: 10 } as React.CSSProperties}>
+        <DocList docs={documents.slice(0, 4)} lead />
+        {documents.length > 4 && <button type="button" className="all-docs" onClick={() => navigate('/files')}>כל מה שנפתח כאן<Icon name="next" size={20} /></button>}
+      </div>
+      <div style={{ '--i': 3, marginTop: 18 } as React.CSSProperties}>
         <Shelf title="הכלים שלך" tone="mint" tools={mine.map(id => toolById(id)!)} play>
           <button type="button" className="shelf-all" onClick={() => navigate('/tools')}>כל הכלים<Icon name="next" size={20} /></button>
         </Shelf>
       </div>
-      <h2 className="sec" style={{ '--i': 5 } as React.CSSProperties}>אחרונים</h2>
-      <DocList docs={documents.slice(0, 12)} empty={<><b>עוד אין כאן מסמכים</b><span>כל קובץ שנפתח יופיע כאן, עם כל מה שנעשה בו.</span></>} />
       <About />
     </Frame>
   )
 }
 
 const FRONT: ToolId[] = ['merge', 'unlock', 'organize', 'sign', 'compress', 'to-word']
+/** Two rows of them in a common window, so that the tools are not far. */
+const FEW = 6
 
-const DeskHome: React.FC<{ path: string; starred: boolean }> = ({ path, starred }) => {
-  const { documents, starred: stars, query, loaded } = useLibrary()
+const DeskHome: React.FC<{ path: string }> = ({ path }) => {
+  const { documents, query, loaded } = useLibrary()
   const filing = useFiling()
   const { cards, switcher } = useCards(), choice = useChoice()
+  const [all, setAll] = useState(false)
 
   const q = query.trim()
-  const mine = documents.filter(d => !starred || stars.includes(d.id))
-  const { tag, setTag, options, tagged } = useTags(mine)
-  const docs = q ? mine.filter(d => matches(`${d.name} ${filedAs(d.id, filing)}`, q)) : tagged
+  const { tag, setTag, options, tagged } = useTags(documents)
+  const docs = q ? documents.filter(d => matches(`${d.name} ${filedAs(d.id, filing)}`, q)) : tagged
+  const shown = q || tag || all || docs.length <= FEW + 1 ? docs : docs.slice(0, FEW)
   const tools = q ? TOOLS.filter(t => matches(`${t.label} ${t.desc}`, q)) : []
 
   return (
     <>
       <Frame path={path}>
         <div className="row">
-          <h1 className="grow">{starred ? 'מועדפים' : q ? 'תוצאות החיפוש' : 'המסמכים שלי'}</h1>
-          {switcher}
+          <h1 className="grow">{q ? 'תוצאות החיפוש' : 'מה פותחים היום?'}</h1>
+          {documents.length > 0 && switcher}
         </div>
-        {!starred && !q && (
-          <div style={{ marginTop: 18 }}><Shelf tone="mint" tools={FRONT.map(id => toolById(id)!)} play /></div>
-        )}
         {tools.length > 0 && <div className="tl" style={{ marginTop: 20 }}>{tools.map(t => <ToolRow key={t.id} tool={t} />)}</div>}
-        {!starred && (documents.length > 0 || filing.folders.length > 0) && <div style={{ marginTop: 22 }}><Folders query={q} /></div>}
-        {!starred && !q ? <h2>אחרונים</h2> : <div style={{ height: 18 }} />}
-        {!q && options.length > 0 && <div style={{ marginBottom: 16 }}><Marks label="תגיות" value={tag} options={options} onChange={setTag} /></div>}
-        <DocGrid docs={docs} cards={cards} choice={choice} empty={loaded && !tools.length && (
-          <>
-            {!q && <Art name={starred ? 'star' : 'open'} play />}
-            <b>{q ? 'אין מסמך או כלי בשם הזה' : starred ? 'עוד אין מועדפים' : 'עוד אין כאן מסמכים'}</b>
-            <span>{q ? '' : starred ? 'הכוכב שליד שם המסמך מוסיף אותו לכאן.' : 'גוררים לכאן קובץ, או לוחצים על פתיחת קובץ.'}</span>
-          </>
-        )} />
+        {!q && options.length > 0 && <div style={{ marginTop: 16 }}><Marks label="תגיות" value={tag} options={options} onChange={setTag} /></div>}
+        <div style={{ height: 18 }} />
+        {!q && loaded && !documents.length ? <Open size="big" note="גוררים לכאן קובץ, או לוחצים כדי לבחור" />
+          : <DocGrid docs={shown} cards={cards} choice={choice} lead={!q && !tag}
+            first={!q && !tag && <Open size={cards ? 'cell' : 'low'} note="או גוררים קובץ לכאן" />}
+            empty={q && !tools.length && <b>אין מסמך או כלי בשם הזה</b>} />}
+        {shown.length < docs.length && <button type="button" className="all-docs" onClick={() => setAll(true)}>עוד {docs.length - shown.length} שנפתחו כאן<Icon name="down2" size={20} /></button>}
+        <div style={{ marginTop: 22 }}><Folders query={q} /></div>
+        {!q && <div style={{ marginTop: 22 }}><Shelf title="כלים" tone="mint" tools={FRONT.map(id => toolById(id)!)} play /></div>}
         <About />
       </Frame>
       <DocBar docs={docs} choice={choice} />

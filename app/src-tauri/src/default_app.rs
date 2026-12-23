@@ -53,7 +53,7 @@ mod windows {
         write(&format!(r"{CLASS}\DefaultIcon"), "", &format!("{exe},0"))?;
         write(&format!(r"{CLASS}\shell\open\command"), "", &format!("\"{exe}\" \"%1\""))?;
         write(CAPABILITIES, "ApplicationName", "PDFresh")?;
-        write(CAPABILITIES, "ApplicationDescription", "עורך PDF")?;
+        write(CAPABILITIES, "ApplicationDescription", "קורא ועורך PDF")?;
         write(CAPABILITIES, "ApplicationIcon", &format!("{exe},0"))?;
         write(&format!(r"{CAPABILITIES}\FileAssociations"), ".pdf", "HebrewPdfEditor.pdf")?;
         write(r"Software\RegisteredApplications", NAME, CAPABILITIES)?;

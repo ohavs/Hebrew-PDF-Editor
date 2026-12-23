@@ -69,13 +69,12 @@ test.describe('the name of a document and what it says about itself', () => {
     expect([doc.getTitle(), doc.getAuthor(), doc.getCreator()]).toEqual(['חוזה ישן', 'Dana', 'Some Program'])
   })
 
-  test('from the list: the star, the folder and the place in it go along', async ({ page, isMobile }) => {
+  test('from the list: the folder, the tags and the place in it go along', async ({ page, isMobile }) => {
     const errors = trackErrors(page)
     for (const name of ['other.pdf', 'contract.pdf']) { await openIn(page, 'details', name); await page.waitForTimeout(2200) }
     await page.goto('/#/')
     await page.evaluate(() => {
       localStorage.setItem('filing', JSON.stringify({ folders: [{ id: 'f', name: 'דירה' }], of: { 'sess_contract_pdf': { folder: 'f', tags: ['חשוב'] } } }))
-      localStorage.setItem('starred', JSON.stringify(['sess_contract_pdf']))
       localStorage.setItem('bookmarks', JSON.stringify({ 'sess_contract_pdf': [{ page: 1, title: 'סוף' }] }))
     })
     await page.reload()
@@ -97,7 +96,6 @@ test.describe('the name of a document and what it says about itself', () => {
     const at = (name: string) => page.locator('[data-doc]').filter({ hasText: name })
     await expect(at('שכירות.pdf').first()).toContainText('#חשוב')
     await expect(at('contract.pdf')).toHaveCount(0)
-    await expect(at('שכירות.pdf').first().getByRole('button', { name: 'מועדף' })).toHaveAttribute('aria-pressed', 'true')
 
     // A name that is taken replaces nothing
     await rename('other.pdf', 'שכירות')

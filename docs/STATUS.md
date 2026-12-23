@@ -2,7 +2,14 @@
 
 Updated 2026-12-23. Work happens on `claude/native-apps`. 0.5.0 was approved by the user and published on 2026-12-23. It holds all that was built since 0.3.1: what was described to them as 0.4.0, the tools of 0.5.0 and the lighter half of 0.6.0. **The approval was for 0.5.0 only: ask before raising the version again.** What is left of 0.6.0 is heavy and waits for the user: taking the text itself out of a page, which both real text editing and covering without a picture need. Also waiting for their answer: the camera, the certificate, the widget and OCR.
 
-On 2026-12-23 the user chose the name **PDFresh** and its icon, a page with a mint leaf. The app is renamed on this branch but **not released**: that needs their approval, a new version number and new release notes. See "Name and icon" in CLAUDE.md for what keeps the old name and why. What stays as it was on a computer that is updated: the folder's name, and the name under a taskbar pin until it is pinned again. The live website keeps the old name and icon until they ask.
+On 2026-12-23 the user chose the name **PDFresh** and its icon, a page with a mint leaf. The app is renamed on this branch but **not released**: that needs their approval, a new version number and new release notes. See "Name and icon" in CLAUDE.md for what keeps the old name and why. What stays as it was on a computer that is updated: the folder's name, and the name under a taskbar pin until it is pinned again. The live website keeps the old name and icon until they ask. The Windows test updated the published 0.5.0 into it: one app, its documents kept.
+
+On the same day the user asked for these, and they are on this branch too, waiting for the same release:
+
+- **Favourites are out, everywhere.** Do not bring them back.
+- **No "my documents".** The app does not read the computer's documents, only what was opened in it, so nothing may be called that. Home is "מה פותחים היום?": the way in, then what was opened with the last one large ("ממשיכים לקרוא", its page and a line for how far), and the tools under them. The phone's second tab is "אחרונים".
+- **It has to look like a PDF reader first.** Reading comes before tools wherever both are shown.
+- Folders and tags are shown only to whoever made some; they are made from a document's own menu. Whether to take them out as well was left to the user.
 
 The live website is still the old interface, on the branch `claude/hebrew-pdf-editor-saas-TELeJ`. On 2026-12-23, at the user's request, it got only the fixes: `copyPages.ts` and `lock.ts`, with their tests (`pages-out.spec.ts`, `password.spec.ts`), at 1b35b77. That was for this once: ask before pushing there again.
 
@@ -105,7 +112,7 @@ The user approved the design on 2026-12-22: https://claude.ai/artifact/RS8phpGVo
 
 ### Folders and tags (0.4.0)
 
-- `src/store/filing.ts`, `src/shell/Filing.tsx`: for the app's own documents, kept on the device by document id, as the stars are. A document is in one folder at most, and a document in a folder is still in every list. A tag exists while some document has it. Deleting a folder deletes no document, and can be undone.
+- `src/store/filing.ts`, `src/shell/Filing.tsx`: for the app's own documents, kept on the device by document id. A document is in one folder at most, and a document in a folder is still in every list. A tag exists while some document has it. Deleting a folder deletes no document, and can be undone.
 - **A list of every PDF on the device was built and then taken out, by the user's decision on 2026-12-22**: it needed code of its own on each system, a walk over the drives and Android's "access to all files", and dragging a file in or choosing one is enough for them. Do not build it again unless they ask. It is in commit d27d5c9.
 - The user would rather go without a feature that is heavy to build and keep. Say what a big one costs before starting it.
 
@@ -117,7 +124,7 @@ The user approved the design on 2026-12-22: https://claude.ai/artifact/RS8phpGVo
 
 ### Tools of 0.5.0
 
-- **Name and details** (`utils/details.ts`, `DetailsPanel.tsx`). A document is known by its name, so another name is another id: `renameDocument` (`useDocuments.ts`) carries the star, folder, tags, bookmarks and last page along, and the tab. Anything new that is kept by document id must be added to `follow` in `store/library.ts`. Whatever copies pages to a new document calls `carryDetails` next to `carryForm`. The details are written without reloading the document, so undo and page order stay; `readDetails` remembers what was written, as the pdf.js document is still the old one.
+- **Name and details** (`utils/details.ts`, `DetailsPanel.tsx`). A document is known by its name, so another name is another id: `renameDocument` (`useDocuments.ts`) carries the folder, tags, bookmarks and last page along, and the tab. Anything new that is kept by document id must be added to `follow` in `store/library.ts`. Whatever copies pages to a new document calls `carryDetails` next to `carryForm`. The details are written without reloading the document, so undo and page order stay; `readDetails` remembers what was written, as the pdf.js document is still the old one.
 - **Crop and size** (`utils/pageSize.ts`, `CropPanel.tsx`). Cropping sets the crop box: hidden, not deleted, and the tool says so. Resizing wraps the content in a scale and moves annotations with it (`moveNotes`). Sides are by the page as it is seen, whatever its `/Rotate`.
 - **Several files together** (`BatchPanel.tsx`, tool id `batch`). Everything is made first and saved at the end, so stopping leaves nothing behind. The last password that worked is tried on the next file. Compressing keeps no copy that is not smaller.
 - **Shared to the app** (Android, `native/Arrived.tsx`). `Opened.shared` is how many files came together: 0 opened, 1 shared (opens in the document and asks what to do), more go to the `batch` tool. `serve_opened` deletes the file after reading **on Android only**, where it is a copy; on Windows it is the user's own file.
@@ -155,7 +162,7 @@ The user approved the design on 2026-12-22: https://claude.ai/artifact/RS8phpGVo
 ### The brief
 
 - One design line for both apps, in the existing colours (white, `#e5e7eb`, black, mint `#d1ffca`, yellow for marks). Heebo. Line icons, no emoji.
-- **Phone.** Bottom bar: home, files, tools, settings. The three favourite tools are **not** in the bar (user's correction): they are three blocks on the home page, with an "all tools" button under them, besides the tools tab. Tool screens: files as cards, dashed "add", large option cards, one wide action button, a result sheet with open, share and print.
+- **Phone.** Bottom bar: home, recent, tools, settings. The three favourite tools are **not** in the bar (user's correction): they are three blocks on the home page, with an "all tools" button under them, besides the tools tab. Tool screens: files as cards, dashed "add", large option cards, one wide action button, a result sheet with open, share and print.
 - The three blocks start as merge, remove protection, organize, and **follow use**: count finished jobs per tool, stored on the device, recent ones weighing more. Reorder only when the home page is entered, never under the finger.
 - **Windows.** Side menu, search on top, tool cards, documents as cards or list, multi-select with an action bar. Editor: document tabs, labelled tools, a context row, thumbnails at the side.
 - It is a **PDF reader** as much as an editor. On the phone, tools matter more than the editor.

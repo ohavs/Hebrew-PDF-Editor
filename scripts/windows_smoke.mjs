@@ -199,7 +199,7 @@ try {
   await page.getByText('פתיחת קובצי PDF כאן').waitFor()
   await sleep(1000)
   screenshot('windows-1c-settings')
-  await page.getByRole('button', { name: 'המסמכים שלי', exact: true }).click()
+  await page.locator('.side').getByRole('button', { name: 'בית', exact: true }).click()
   await update(page, 'windows-2')
   expectOne(NAME, NAME)
   console.log('updated itself and reopened')
