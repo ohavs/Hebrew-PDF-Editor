@@ -220,8 +220,10 @@ Each version is complete and keeps all 17 tools. Every "engine" item needs phase
 | **0.7.0** | Scanning: finding the page, straightening, cleaning, the camera |
 | **0.7.1** | Scanning a page that is partly out of the photograph: nothing cut off, text straight |
 | Engine, no version yet | Out with 0.5.0: compress without turning pages into pictures; links; save over the original, with the version before it in the bin; covering that removes what is under it, by saving the page as a picture. Left: edit existing text in the file itself; removing covered text while the rest of the page stays text |
-| Camera | Scanning is out with 0.7.0. Left: OCR in Hebrew and English on the device, which the user has not decided on |
-| Later | Stylus with palm rejection. Ask before starting OCR |
+| Camera | Scanning is out with 0.7.0 |
+| **Next**: reading scans | Text recognition in Hebrew and English on the device: a scan that can be searched, marked and copied. On 2026-12-24 the user was told it was the natural next step and answered to go on |
+| Later | Stylus with palm rejection |
+| **Last** | A scanned page made again as a document that can be edited, as close to the paper as can be, print and handwriting. The user's wish of 2026-12-24, to be kept for the end. What it needs, and where a service outside the device cannot be avoided, is in PLAN.md. **Ask before anything is sent off the device** |
 
 The order is mine, the list is the user's; they may reorder it. Check before promising: OCR and certificate signing need a library chosen.
 
