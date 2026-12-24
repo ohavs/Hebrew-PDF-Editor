@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Locator } from '@playwright/test'
 import { PDFDocument, PDFName } from 'pdf-lib'
 import { readFileSync } from 'fs'
 import { deflateSync } from 'zlib'
@@ -402,6 +402,13 @@ test.describe('PDF tools', () => {
     await page.waitForTimeout(2500)
     await expect(page.locator('[data-merge-page]')).toHaveCount(4)
 
+    // One file needs no line that says so. The place of the next is asked right under the button that adds it
+    await expect(page.locator('.of-file')).toHaveCount(0)
+    const [button, place, pages] = await Promise.all([page.locator('.drop'), page.getByRole('button', { name: 'בסוף', exact: true }), page.locator('[data-merge-page]').first()].map(async l => (await l.boundingBox())!))
+    expect(place.y).toBeGreaterThan(button.y + button.height)
+    expect(place.y - button.y - button.height).toBeLessThan(70)
+    expect(place.y).toBeLessThan(pages.y)
+
     // Put the next file's pages after page 1 rather than at the end
     await page.getByRole('button', { name: 'אחרי', exact: true }).click()
     await page.getByLabel('אחרי עמוד').fill('1')
@@ -413,10 +420,12 @@ test.describe('PDF tools', () => {
 
     // Positions 2 and 3 are the newcomers, not positions 5 and 6
     const labels = await page.locator('[data-merge-page]').allInnerTexts()
-    expect(labels[1]).toContain('extra.pdf')
-    expect(labels[2]).toContain('extra.pdf')
-    expect(labels[0]).toContain('base.pdf')
-    expect(labels[3]).toContain('base.pdf')
+    expect(labels.map(l => l.split(/\s+/).slice(-3).join(' '))).toEqual(['base · 1', 'extra · 1', 'extra · 2', 'base · 2', 'base · 3', 'base · 4'])
+    // Each file has a line of its own over its pages, wherever they stand
+    await expect(page.locator('.of-file')).toHaveText(['base1 מתוך 4 עמודים', 'extra2 עמודים', 'base3 מתוך 4 עמודים'])
+    const top = async (l: Locator) => (await l.boundingBox())!.y
+    for (const [i, first] of [0, 1, 3].entries()) expect(await top(page.locator('.of-file').nth(i))).toBeLessThan(await top(page.locator('[data-merge-page]').nth(first)))
+    expect(await top(page.locator('.of-file').nth(1))).toBeGreaterThan(await top(page.locator('[data-merge-page]').first()))
 
     // ...and the newcomers arrive already selected, ready to move together
     await expect(page.locator('[data-merge-page][data-selected="true"]')).toHaveCount(2)

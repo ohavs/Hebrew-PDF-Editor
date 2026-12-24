@@ -79,7 +79,7 @@ export const Contents: React.FC<{ onGo?: () => void }> = ({ onGo }) => {
   })
   const flip = (i: number) => setClosed(s => { const n = new Set(s); if (!n.delete(i)) n.add(i); return n })
   return (
-    <div className="contents" ref={ref}>
+    <div className="toc" ref={ref}>
       <button type="button" className="add" aria-pressed={isMarked} onClick={() => toggleBookmark()}><Icon name="ribbon" size={20} />{isMarked ? `הסרת הסימנייה מדף ${here + 1}` : `סימנייה בדף ${here + 1}`}</button>
       {mine.length > 0 && (
         <section aria-label="הסימניות שלי">

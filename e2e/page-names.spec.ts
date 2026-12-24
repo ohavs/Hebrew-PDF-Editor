@@ -67,6 +67,37 @@ test.describe('what the file calls its pages', () => {
     expect(errors).toEqual([])
   })
 
+  test('a long list of contents scrolls beside the document', async ({ page, isMobile }) => {
+    const doc = await PDFDocument.create(), { context } = doc
+    const pages = Array.from({ length: 60 }, () => doc.addPage([200, 150]))
+    const top = context.nextRef(), refs = pages.map(() => context.nextRef())
+    pages.forEach((p, i) => context.assign(refs[i], context.obj({ Title: hex(`גיליון ${i + 1}`), Parent: top, Dest: context.obj([p.ref, N('XYZ'), 0, 150, null]), ...(i ? { Prev: refs[i - 1] } : {}), ...(refs[i + 1] ? { Next: refs[i + 1] } : {}) })))
+    context.assign(top, context.obj({ Type: 'Outlines', First: refs[0], Last: refs[59], Count: 60 }))
+    doc.catalog.set(N('Outlines'), top)
+    await page.goto('/#/editor', { waitUntil: 'networkidle' })
+    await page.waitForTimeout(500)
+    await upload(page, 'long.pdf', Buffer.from(await doc.save()), 'application/pdf')
+    await expect(page.locator('#page-0 canvas[data-drawn]')).toBeVisible({ timeout: 30_000 })
+    if (isMobile) {
+      await page.getByRole('button', { name: 'עוד' }).click()
+      await page.getByRole('dialog', { name: 'עוד' }).getByRole('button', { name: 'תוכן וסימניות' }).click()
+    } else {
+      await page.getByRole('button', { name: 'דפים ותוכן' }).click()
+      await page.getByRole('button', { name: 'תוכן', exact: true }).click()
+    }
+    const list = page.getByRole('region', { name: 'תוכן העניינים' })
+    await expect(list.locator('.go-to')).toHaveCount(60)
+    await page.waitForTimeout(500)
+    const first = (await list.locator('.go-to').first().boundingBox())!
+    await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2)
+    await expect(async () => {
+      await page.mouse.wheel(0, 900)
+      await expect(list.locator('.go-to').last()).toBeInViewport({ ratio: 1, timeout: 400 })
+    }).toPass({ timeout: 10_000 })
+    await list.locator('.go-to').last().click()
+    await expect(page.locator('#page-59')).toBeInViewport()
+  })
+
   test('is not made up for a file that says nothing', async ({ page }) => {
     await page.goto('/#/tools/organize', { waitUntil: 'networkidle' })
     await page.waitForTimeout(500)

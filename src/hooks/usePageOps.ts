@@ -45,12 +45,13 @@ export const closedAgain = (bytes: Uint8Array) => {
 /**
  * Finish the document from anywhere — every tool panel gets this, so
  * completing a task never requires a detour through the editor. Bakes
- * annotations, page order, rotations and live decorations, then asks for a
- * file name.
+ * annotations, page order, rotations and live decorations, and for a
+ * download asks for a file name.
  *
  * Download and share are separate on purpose: a button labelled "download"
  * that opened the system share sheet instead was the single most confusing
- * thing in the editor.
+ * thing in the editor. Sharing leaves no file on the device, so it asks for
+ * no name either: the document goes as it is called.
  */
 const savedToFile = () => { usePDFStore.setState({ unsaved: false }); void persistCurrentSession() }
 
@@ -68,15 +69,15 @@ export function useDownloadDocument() {
       if (over !== 'copy') return over
     }
     const base = fileName.replace(/\.pdf$/i, '')
-    const suggested = `${base}${opts?.suffix ?? '-ערוך'}.pdf`
-    const outName = await askFileName(suggested, '.pdf')
+    const outName = mode === 'share' ? `${base}${opts?.suffix ?? ''}.pdf` : await askFileName(`${base}${opts?.suffix ?? '-ערוך'}.pdf`, '.pdf')
     if (!outName) return false
     try {
       const bytes = await edited()
       if (mode === 'share') {
         const outcome = await shareOrDownload(bytes, outName)
+        if (outcome === 'cancelled') return false
         savedToFile()
-        addToast(outcome === 'shared' ? 'הקובץ מוכן לשיתוף' : 'הקובץ ירד בהצלחה', 'success')
+        if (outcome === 'downloaded') addToast('אין כאן חלון שיתוף, ולכן הקובץ ירד', 'info')
       } else {
         await downloadBlob(bytes, outName)
         savedToFile()

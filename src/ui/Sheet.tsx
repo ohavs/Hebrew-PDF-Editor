@@ -40,6 +40,7 @@ const Body: React.FC<Omit<Props, 'open'>> = ({ onClose, label, role = 'dialog', 
   // Escape closes the topmost sheet only, and Tab stays inside it
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (document.querySelector('[data-over-sheets]')) return
       const all = document.querySelectorAll('.no-print:not([inert]) > .sheet-box > .sheet')
       if (all[all.length - 1] !== ref.current) return
       if (e.key === 'Escape') { e.stopPropagation(); onClose() }

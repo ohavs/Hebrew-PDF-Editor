@@ -27,6 +27,14 @@ pub struct Files {
 }
 
 impl Files {
+    pub fn new() -> Self {
+        Self {
+            #[cfg(desktop)]
+            waiting: Mutex::new(std::env::args_os().nth(1).map(PathBuf::from).filter(|p| p.is_file()).into_iter().collect()),
+            ..Default::default()
+        }
+    }
+
     fn add(&self, path: impl FnOnce(&str) -> PathBuf) -> (String, PathBuf) {
         let mut known = self.known.lock().unwrap();
         known.0 += 1;
@@ -55,11 +63,10 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     // open on a desktop, where nothing is left behind anyway.
     #[cfg(mobile)]
     let _ = fs::remove_dir_all(staging_dir(app.handle())?);
-    app.manage(Files {
-        #[cfg(desktop)]
-        waiting: Mutex::new(std::env::args_os().nth(1).map(PathBuf::from).filter(|p| p.is_file()).into_iter().collect()),
-        ..Default::default()
-    });
+    #[cfg(windows)]
+    crate::alive::mind(&app.get_webview_window("main").expect("made from the configuration"));
+    #[cfg(not(any(mobile, windows)))]
+    let _ = app;
     Ok(())
 }
 

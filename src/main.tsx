@@ -41,5 +41,5 @@ const show = () => createRoot(document.getElementById('root')!).render(
 )
 
 // Spelled out rather than imported, so the website's build drops the module
-if (import.meta.env.MODE === 'native') import('./native/start').then(m => m.start()).catch(console.error).then(show)
+if (import.meta.env.MODE === 'native') import('./native/start').then(m => m.start().catch(console.error).then(show).then(m.shown), e => { console.error(e); show() })
 else show()

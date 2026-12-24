@@ -1,6 +1,7 @@
 /**
  * Install the Windows app, use it through the web view's debugging port, and
- * let it update itself from a local copy of the release. Then the same update
+ * let it update itself from a local copy of the release, and get over a web view
+ * that is stuck or gone. Then the same update
  * from the last version that had another name, which it has to replace.
  * Usage: windows_smoke.mjs <folder with the installer and latest.json>
  */
@@ -40,6 +41,28 @@ const screenshot = name => execFileSync('powershell', ['-Command', `
   [System.Drawing.Graphics]::FromImage($shot).CopyFromScreen(0, 0, 0, 0, $shot.Size)
   $shot.Save("$PWD\\${name}.png")`])
 
+/** Things Windows does for no program but one that asks it by hand. */
+const system = (what, id) => powershell(`Add-Type @"
+using System; using System.Runtime.InteropServices;
+public static class N {
+  [DllImport("ntdll.dll")] public static extern int NtSuspendProcess(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
+}
+"@
+${{
+    suspend: `[N]::NtSuspendProcess((Get-Process -Id ${id}).Handle)`,
+    // The X of its window
+    close: `[N]::PostMessage((Get-Process -Id ${id}).MainWindowHandle, 0x10, 0, 0)`,
+    question: `[N]::FindWindow('#32770', '${NAME}').ToInt64()`,
+    yes: `[N]::PostMessage([N]::FindWindow('#32770', '${NAME}'), 0x111, 6, 0)`,
+  }[what]}`)
+/** The web view's processes that work for the app. The browser is the one the others belong to. */
+const engines = type => JSON.parse(powershell(`ConvertTo-Json @(Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -like '*io.github.ohavs.hebrewpdf*' } |
+  ForEach-Object { @{ id = $_.ProcessId; type = $(if ($_.CommandLine -match '--type=([a-z-]+)') { $Matches[1] } else { 'browser' }) } })`) || '[]')
+  .filter(e => !type || e.type === type).map(e => e.id)
+const kill = (id, ...more) => execFileSync('taskkill', ['/PID', String(id), '/F', ...more])
+
 createServer((req, res) => {
   const file = join(out, req.url.slice(1))
   if (!existsSync(file)) { res.writeHead(404).end(); return }
@@ -62,6 +85,10 @@ let why
 const connect = () => chromium.connectOverCDP('http://127.0.0.1:9222').catch(e => { why = e; return null })
 /** Start the app, as a double click on a file does it, and return its page. */
 async function start(exe, ...files) {
+  launch(exe, ...files)
+  return shown()
+}
+const launch = (exe, ...files) => {
   spawn(exe, files, {
     detached: true,
     stdio: 'ignore',
@@ -71,8 +98,13 @@ async function start(exe, ...files) {
       HEBREW_PDF_UPDATES: 'http://127.0.0.1:8123/latest.json',
     },
   }).unref()
-  const browser = await until('the web view', connect)
-  const page = await until('the page', () => browser.contexts()[0]?.pages()[0])
+}
+async function shown() {
+  // Of one that has ended, the port may answer a little longer
+  const page = await until('the page', async () => {
+    const page = (await connect())?.contexts()[0]?.pages()[0]
+    return await page?.locator('#root > *').first().isVisible().catch(() => false) && page
+  })
   page.setDefaultTimeout(30_000)
   page.on('console', m => { if (m.type() === 'error') console.log('console:', m.text()) })
   return page
@@ -125,6 +157,7 @@ try {
   await sleep(1500)
   screenshot('windows-1-editor')
   console.log('opened the file it was launched with')
+  console.log('shares files:', await page.evaluate(() => navigator.canShare?.({ files: [new File(['x'], 'a.pdf', { type: 'application/pdf' })] }) ?? false))
 
   // A second double click: the same window, another tab
   const second = join(mkdtempSync(join(tmpdir(), 'pdf-')), 'נספח.pdf')
@@ -207,6 +240,51 @@ try {
   expectOne(NAME, NAME)
   console.log('updated itself and reopened')
 
+  // Closing by the X, and the web view's end after it
+  const home = page => page.locator('.side').getByRole('button', { name: 'הגדרות', exact: true }).waitFor()
+  const closed = () => until('the app closing', () => !running().length, 10)
+  await home(await shown())
+  system('close', running()[0])
+  await closed()
+  console.log('its X closes it')
+
+  // The web view of the last run is stuck. Until 0.9.0 the next one waited for it, white or black, without end
+  await home(await start(app))
+  system('suspend', engines('browser')[0])
+  kill(running()[0])
+  await closed()
+  let from = Date.now()
+  await home(await start(app))
+  console.log(`came up in ${Date.now() - from} ms over a web view that was stuck`)
+
+  // It dies while the app is open
+  let [pid] = running()
+  kill(engines('browser')[0])
+  await until('another in its place', () => { const now = running(); return now.length === 1 && now[0] !== pid })
+  await home(await shown())
+  screenshot('windows-2b-again')
+  console.log('started again when its web view died')
+
+  // Only the page dies
+  ;[pid] = running()
+  kill(engines('renderer')[0])
+  await sleep(3000)
+  await home(await shown())
+  if (running()[0] !== pid) throw new Error('it did not have to start again')
+  console.log('drew the page again when it died')
+
+  // The page is stuck: the X asks, and closes
+  for (const id of engines('renderer')) system('suspend', id)
+  system('close', running()[0])
+  await until('the question', () => system('question') !== '0', 15)
+  await sleep(500)
+  screenshot('windows-2c-stuck')
+  if (!running().length) throw new Error('it closed without asking')
+  system('yes')
+  await closed()
+  await until('its web view being gone', () => !engines().length, 10)
+  console.log('closed, after asking, when the page was stuck')
+
   const fresh = readFileSync(app)
   await uninstall(NAME)
   console.log('uninstalled')
@@ -233,7 +311,7 @@ try {
   if (!readFileSync(join(folder(OLD_NAME), 'hebrew-pdf.exe')).equals(fresh)) throw new Error('the old program is still there')
   if (!execFileSync('reg', ['query', capabilities, '/v', 'ApplicationName']).toString().includes(NAME)) throw new Error('Windows offers it for PDF files by its old name')
   if (existsSync(folder(NAME))) throw new Error('a second folder was made')
-  for (const pid of running()) execFileSync('taskkill', ['/PID', pid, '/T', '/F'])
+  for (const pid of running()) kill(pid, '/T')
   await until('the app closing', () => !running().length)
   const now = await start(join(folder(OLD_NAME), 'hebrew-pdf.exe'))
   await now.getByText('ישן.pdf').filter({ visible: true }).first().waitFor()

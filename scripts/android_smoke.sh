@@ -107,8 +107,6 @@ echo "back closes a sheet and stays in the document"
 
 tap 'עוד'
 tap 'שתף'
-see 'שם הקובץ להורדה'
-tap 'הורד'
 see 'package="(com.android.intentresolver|android)"'
 shot 3-share
 adb shell input keyevent BACK

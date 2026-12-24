@@ -95,6 +95,12 @@ export const haptic = () => invoke<void>('haptic')
 /** While on, Android's back button is the page's own `systemback` event. */
 export const catchBack = (on: boolean) => invoke<void>('catch_back', { on })
 
+/** Windows: the window is hidden until this is said, and without it the app takes the web view for stuck and starts again. */
+export const interfaceReady = async () => { if (!isAndroid) await invoke<void>('interface_ready') }
+
+/** Windows: the window's X was heard. Without this the app itself asks whether to close. */
+export const closingHeard = () => invoke<void>('closing_heard')
+
 export const isDefaultApp = () => invoke<boolean>('is_default_app')
 /** Opens the system's screen for it; no app may simply take the role. */
 export const chooseDefaultApp = () => invoke<void>('choose_default_app')

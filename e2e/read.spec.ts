@@ -267,7 +267,7 @@ test.describe('contents, bookmarks and links', () => {
     await page.getByRole('button', { name: 'עוד', exact: true }).click()
     await page.getByRole('dialog', { name: 'עוד' }).getByRole('button', { name: 'תוכן וסימניות' }).click()
   }
-  const pageShown = (page: Page) => page.locator('.contents .add')
+  const pageShown = (page: Page) => page.locator('.toc .add')
 
   for (const own of [true, false]) test(own ? 'the contents of the file lead to their places' : 'a file without contents gets them from its headings', async ({ page, browser, isMobile }) => {
     const errors = trackErrors(page)

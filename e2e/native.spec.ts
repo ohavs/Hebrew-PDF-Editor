@@ -7,7 +7,7 @@ const open = async (page: Page, pages: number) => {
 }
 
 declare global {
-  interface Window { __tell: (event: string) => void; __update?: { version: string; notes: string }; __nativeCalls: string[]; __printed: unknown; __printers?: unknown[]; __isDefault?: boolean; __catchesBack?: boolean; __opened?: { id: string; name: string; shared?: number } | null }
+  interface Window { __tell: (event: string) => void; __update?: { version: string; notes: string }; __nativeCalls: string[]; __shared?: string; __printed: unknown; __printers?: unknown[]; __isDefault?: boolean; __catchesBack?: boolean; __opened?: { id: string; name: string; shared?: number } | null }
 }
 
 // Runs only with NATIVE=1: what the installed app adds to the website
@@ -131,6 +131,17 @@ test.describe('inside the app', () => {
     })
   })
 
+  test('Windows: the window is shown when there is something in it, and its X is heard', async ({ page }) => {
+    await page.goto('/')
+    const calls = () => page.evaluate(() => window.__nativeCalls)
+    await expect.poll(calls).toContain('interface_ready')
+    await expect(page.locator('#root > *').first()).toBeVisible()
+    await expect.poll(calls).toContain('plugin:event|listen')
+    await page.waitForTimeout(500)
+    await page.evaluate(() => window.__tell('tauri://close-requested'))
+    await expect.poll(async () => (await calls()).filter(c => c === 'closing_heard' || c === 'plugin:window|destroy')).toEqual(['closing_heard', 'plugin:window|destroy'])
+  })
+
   test('Windows: prints straight to the chosen printer', async ({ page }) => {
     await page.addInitScript(() => { window.__printers = [{ name: 'סלון', isDefault: false }, { name: 'משרד', isDefault: true }] })
     await page.goto('/')
@@ -166,6 +177,35 @@ test.describe('inside the app', () => {
       await page.evaluate(() => window.dispatchEvent(new Event('systemback')))
       await expect(page.getByRole('dialog')).toHaveCount(0)
       await expect.poll(() => page.evaluate(() => window.__catchesBack)).toBe(false)
+    })
+
+    test('the back button leaves an enlarged page for the sheet it was opened from', async ({ page, isMobile }) => {
+      test.skip(!isMobile, 'the phone layout')
+      const back = () => page.evaluate(() => window.dispatchEvent(new Event('systemback')))
+      await page.goto('/')
+      await open(page, 3)
+      expect(await page.evaluate(() => window.__nativeCalls)).not.toContain('interface_ready')
+      await page.getByRole('button', { name: 'עוד', exact: true }).click()
+      await page.getByRole('dialog', { name: 'עוד' }).getByRole('button', { name: 'דפים', exact: true }).click()
+      const sheet = page.getByRole('dialog', { name: 'דפים', exact: true }), large = page.getByRole('dialog', { name: 'עמוד 2 במסך מלא' })
+      await sheet.getByRole('button', { name: 'הצג עמוד 2 במסך מלא' }).tap()
+      await expect(large).toBeVisible()
+      await back()
+      await expect(large).toHaveCount(0)
+      await expect(sheet).toBeVisible()
+      await back()
+      await expect(sheet).toHaveCount(0)
+    })
+
+    test('sharing asks for no name, and gives the document its own', async ({ page, isMobile }) => {
+      test.skip(!isMobile, 'the phone layout')
+      await page.goto('/')
+      await open(page, 1)
+      await page.getByRole('button', { name: 'עוד', exact: true }).click()
+      await page.getByRole('dialog', { name: 'עוד' }).getByRole('button', { name: 'שתף', exact: true }).click()
+      await expect.poll(() => page.evaluate(() => window.__shared)).toBe('doc.pdf')
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+      expect(await page.evaluate(() => window.__nativeCalls)).not.toContain('save_to_downloads')
     })
 
     test('the back button closes what is on top, and asks about unsaved work', async ({ page, isMobile }) => {

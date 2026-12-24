@@ -2,6 +2,7 @@
 //! website's own code in the web view; this gives it files, sharing, printing
 //! and updates.
 
+mod alive;
 mod default_app;
 mod files;
 mod print;
@@ -49,7 +50,11 @@ fn android_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let builder = tauri::Builder::default();
+    let context = tauri::generate_context!();
+    #[cfg(windows)]
+    alive::before(&context.config().identifier);
+    // Already while the window is made, another file may be opened
+    let builder = tauri::Builder::default().manage(files::Files::new());
     // One window for all documents, so this has to be the first to know
     #[cfg(windows)]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, folder| files::open_another(app, args, folder)));
@@ -59,6 +64,12 @@ pub fn run() {
         tauri::webview::PermissionKind::FileSystemAccess => tauri::webview::PermissionResponse::Allow,
         _ => tauri::webview::PermissionResponse::Default,
     });
+    #[cfg(windows)]
+    let builder = builder.on_window_event(|_, event| {
+        if let tauri::WindowEvent::CloseRequested { .. } = event {
+            alive::closing();
+        }
+    });
     let builder = builder.plugin(tauri_plugin_opener::init());
     #[cfg(target_os = "android")]
     let builder = builder.plugin(android_plugin());
@@ -66,6 +77,8 @@ pub fn run() {
         .register_asynchronous_uri_scheme_protocol("opened", files::serve_opened)
         .setup(files::setup)
         .invoke_handler(tauri::generate_handler![
+            alive::interface_ready,
+            alive::closing_heard,
             files::stage_file,
             files::stage_chunk,
             files::save_to_downloads,
@@ -83,6 +96,6 @@ pub fn run() {
             updates::check_update,
             updates::install_update,
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("the app could not start");
 }

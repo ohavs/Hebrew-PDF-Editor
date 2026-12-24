@@ -78,7 +78,7 @@ test.describe('accessibility', () => {
     await page.evaluate(() => {
       ;(window as any).__shared = false
       ;(navigator as any).canShare = () => true
-      ;(navigator as any).share = async () => { (window as any).__shared = true }
+      ;(navigator as any).share = async (what: ShareData) => { (window as any).__shared = what.files![0].name }
     })
 
     // The download button must produce a file, not open the share sheet
@@ -92,10 +92,9 @@ test.describe('accessibility', () => {
     await page.waitForTimeout(500)
     await page.getByRole('button', { name: 'עוד', exact: true }).click()
     await page.getByRole('button', { name: 'שתף', exact: true }).click()
-    await page.waitForTimeout(500)
-    await page.getByRole('button', { name: 'הורד', exact: true }).last().click()
-    await page.waitForTimeout(3000)
-    expect(await page.evaluate(() => (window as any).__shared)).toBe(true)
+    // ...at once: it is not another download, and asks for no name
+    await expect.poll(() => page.evaluate(() => (window as any).__shared), { timeout: 10_000 }).toBe('test.pdf')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
   })
 
   test('dialogs announce themselves and close on Escape', async ({ page }) => {

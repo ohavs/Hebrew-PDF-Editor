@@ -242,6 +242,15 @@ export const MergePanel: React.FC = () => {
     return item.kind === 'current' ? fileName : item.file.name
   }
 
+  /** Where the pages of another file begin, and how many of them follow. */
+  const runs = new Map<number, number>()
+  mergePageOrder.forEach((key, i) => {
+    const { itemId } = splitKey(key), before = i ? splitKey(mergePageOrder[i - 1]).itemId : null
+    if (itemId !== before) runs.set(i, 0)
+    const at = [...runs.keys()].at(-1)!
+    runs.set(at, runs.get(at)! + 1)
+  })
+
   /** Build the merged document in the exact page order shown. */
   const buildMerged = async (): Promise<Uint8Array> => {
     const out = await PDFDocument.create()
@@ -328,6 +337,33 @@ export const MergePanel: React.FC = () => {
         </div>
       )}
       <FilePicker accept=".pdf" multiple label={items.length ? 'הוספת קבצים' : 'הוסף קבצי PDF'} again={items.length > 0} onPick={addFiles} />
+      <div className="stack">
+        {totalPages > 0 && (
+          <SegmentedControl
+            label="מיקום הקובץ הבא"
+            value={insertMode}
+            options={[
+              { value: 'start', label: 'בהתחלה' },
+              { value: 'before', label: 'לפני' },
+              { value: 'after', label: 'אחרי' },
+              { value: 'end', label: 'בסוף' },
+            ]}
+            onChange={v => setInsertMode(v as InsertMode)}
+          />
+        )}
+        {totalPages > 0 && (insertMode === 'before' || insertMode === 'after') && (
+          <label className="ln">
+            <span>{insertMode === 'before' ? 'לפני עמוד' : 'אחרי עמוד'}</span>
+            <input id="merge-insert-anchor" className="t" value={insertAnchor} inputMode="numeric" dir="ltr"
+              onChange={e => setInsertAnchor(e.target.value.replace(/\D/g, '').slice(0, 4))} style={{ width: 110, textAlign: 'center' }} />
+          </label>
+        )}
+        <label className="ln">
+          <span>עמודים מהקובץ</span>
+          <input id="merge-source-range" className="t" value={sourceRange} dir="ltr" placeholder="הכול, או 1-3, 8"
+            onChange={e => setSourceRange(e.target.value)} style={{ width: 170, textAlign: 'center' }} />
+        </label>
+      </div>
 
       {loadingSources && (
         <div style={{ fontSize: 12, color: 'var(--color-text-muted)', textAlign: 'center' }}>
@@ -366,13 +402,21 @@ export const MergePanel: React.FC = () => {
               const isDragging = reorder.dragIdx === i
               const shift = reorder.shiftFor(i)
               const isSelected = selected.has(key)
+              const run = items.length > 1 ? runs.get(i) : undefined
               // While a group is being dragged, its other members stay put but
               // read as "coming along"
               const ridingAlong = isSelected && reorder.dragIdx !== null && !isDragging
                 && selected.size > 1 && selected.has(mergePageOrder[reorder.dragIdx])
               return (
+                <React.Fragment key={key}>
+                {run && (
+                  <h3 className="of-file" style={{ opacity: reorder.dragIdx === null ? 1 : 0.35 }}>
+                    <Icon name="file" size={18} />
+                    <bdi className="el">{bare(sourceLabel(itemId))}</bdi>
+                    <small>{run === counts[itemId] ? pagesText(run) : `${run} מתוך ${pagesText(counts[itemId])}`}</small>
+                  </h3>
+                )}
                 <div
-                  key={key}
                   data-grid-cell
                   data-merge-page
                   data-selected={isSelected ? 'true' : undefined}
@@ -452,14 +496,12 @@ export const MergePanel: React.FC = () => {
                       {isSelected ? '✓' : ''}
                     </span>
                     <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--color-text)' }}>{i + 1}</span>
-                    <span style={{
-                      fontSize: 12, color: 'var(--color-text-muted)',
-                      overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-                    }}>
-                      {sourceLabel(itemId)} · {page + 1}
+                    <span className="row" style={{ gap: 4, minWidth: 0, fontSize: 12, color: 'var(--color-text-muted)' }}>
+                      <bdi className="el">{bare(sourceLabel(itemId))}</bdi> <span style={{ flex: 'none' }}>· {page + 1}</span>
                     </span>
                   </div>
                 </div>
+                </React.Fragment>
               )
             })}
           </div>
@@ -473,33 +515,6 @@ export const MergePanel: React.FC = () => {
             { value: 'name', label: 'לפי שם', desc: 'מא׳ עד ת׳' },
           ]} />
         )}
-        {totalPages > 0 && (
-          <div className="stack">
-            <SegmentedControl
-              label="מיקום הקובץ הבא"
-              value={insertMode}
-              options={[
-                { value: 'start', label: 'בהתחלה' },
-                { value: 'before', label: 'לפני' },
-                { value: 'after', label: 'אחרי' },
-                { value: 'end', label: 'בסוף' },
-              ]}
-              onChange={v => setInsertMode(v as InsertMode)}
-            />
-            {(insertMode === 'before' || insertMode === 'after') && (
-              <label className="ln">
-                <span>{insertMode === 'before' ? 'לפני עמוד' : 'אחרי עמוד'}</span>
-                <input id="merge-insert-anchor" className="t" value={insertAnchor} inputMode="numeric" dir="ltr"
-                  onChange={e => setInsertAnchor(e.target.value.replace(/\D/g, '').slice(0, 4))} style={{ width: 110, textAlign: 'center' }} />
-              </label>
-            )}
-          </div>
-        )}
-        <label className="ln">
-          <span>עמודים מהקובץ</span>
-          <input id="merge-source-range" className="t" value={sourceRange} dir="ltr" placeholder="הכול, או 1-3, 8"
-            onChange={e => setSourceRange(e.target.value)} style={{ width: 170, textAlign: 'center' }} />
-        </label>
         {totalPages > 0 && <div className="ln"><span className="m">{items.length === 1 ? 'קובץ אחד' : `${items.length} קבצים`}</span><b>{pagesText(totalPages)}</b></div>}
         <PrimaryButton onClick={mergeAndDownload} busy={busy} disabled={busy || !canMerge}>
           {busy ? 'ממזג…' : `מזג ${totalPages || ''} עמודים והורד`}
@@ -512,6 +527,7 @@ export const MergePanel: React.FC = () => {
   )
 }
 
+const bare = (name: string) => name.replace(/\.pdf$/i, '')
 const chipStyle = (danger = false): React.CSSProperties => ({ minHeight: 38, ...(danger ? { color: 'var(--red)' } : {}) })
 
 /** Lazily rendered page thumbnail for a merge source. */

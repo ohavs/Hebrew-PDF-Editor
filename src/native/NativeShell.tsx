@@ -6,7 +6,7 @@ import { usePDFStore, useUIStore } from '../store'
 import { useDocuments } from '../hooks/useDocuments'
 import { persistCurrentSession } from '../store/keep'
 import { useMayQuit } from '../hooks/useLeave'
-import { isAndroid, setSystemBars, takeOpenedFile } from './host'
+import { closingHeard, isAndroid, setSystemBars, takeOpenedFile } from './host'
 import { startedWith } from './start'
 import { Arrived } from './Arrived'
 import './fonts'
@@ -78,8 +78,10 @@ export default function NativeShell() {
   useEffect(() => {
     if (isAndroid) return
     const unlisten = getCurrentWindow().onCloseRequested(async e => {
+      closingHeard().catch(console.error)
       if (!await leave.current()) { e.preventDefault(); return }
-      await keepUnsavedWork()
+      // What cannot be written by then never will be, and the window has to close
+      await Promise.race([keepUnsavedWork(), new Promise(r => setTimeout(r, 20_000))])
     })
     return () => { unlisten.then(f => f()) }
   }, [])

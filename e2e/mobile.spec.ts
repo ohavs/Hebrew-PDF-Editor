@@ -134,6 +134,40 @@ test.describe('mobile interaction', () => {
     }
   })
 
+  test('a page of the pages sheet is enlarged over it, and closing it goes back to the same place', async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'on a PC the pages stand beside the document')
+    await page.goto('/#/editor', { waitUntil: 'networkidle' })
+    await page.waitForTimeout(500)
+    await upload(page, 'long.pdf', await makePdf(14), 'application/pdf')
+    await expect(page.locator('#page-0 canvas[data-drawn]')).toBeVisible({ timeout: 30_000 })
+    await page.getByRole('button', { name: 'עוד', exact: true }).click()
+    await page.getByRole('dialog', { name: 'עוד' }).getByRole('button', { name: 'דפים', exact: true }).click()
+    const sheet = page.getByRole('dialog', { name: 'דפים', exact: true }), cell = sheet.locator('[data-page-cell]')
+    await expect(cell).toHaveCount(14)
+    await page.waitForTimeout(600)
+    await cell.nth(9).scrollIntoViewIfNeeded()
+    const at = await sheet.evaluate(e => e.scrollTop)
+    expect(at).toBeGreaterThan(200)
+    const large = page.getByRole('dialog', { name: /במסך מלא/ })
+    for (const way of ['button', 'Escape']) {
+      await cell.nth(9).getByRole('button', { name: 'הצג עמוד 10 במסך מלא' }).tap()
+      await expect(large).toHaveAccessibleName('עמוד 10 במסך מלא')
+      // Nothing lies over it, and the page takes the whole width
+      const { width, height } = page.viewportSize()!
+      for (const [x, y] of [[width / 2, 20], [width / 2, height / 2], [width / 2, height - 20]])
+        expect(await large.evaluate((e, p) => e.contains(document.elementFromPoint(p[0], p[1])), [x, y])).toBe(true)
+      await expect.poll(async () => (await large.locator('canvas').boundingBox())!.width).toBeGreaterThan(width * 0.85)
+      await large.getByRole('button', { name: 'העמוד הבא' }).tap()
+      await expect(large).toHaveAccessibleName('עמוד 11 במסך מלא')
+      if (way === 'button') await large.getByRole('button', { name: 'חזרה לארגון הדפים' }).tap()
+      else await page.keyboard.press('Escape')
+      await expect(large).toHaveCount(0)
+      await expect(sheet).toBeVisible()
+      expect(await sheet.evaluate(e => e.scrollTop)).toBe(at)
+    }
+    expect(page.url()).toContain('#/editor')
+  })
+
   test('with a document open, no button of a tool is too narrow for its words', async ({ page, isMobile }) => {
     test.skip(!isMobile, 'a narrow screen')
     await page.setViewportSize({ width: 360, height: 740 })

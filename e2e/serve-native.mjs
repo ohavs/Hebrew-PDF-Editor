@@ -42,12 +42,16 @@ function nativeSide() {
       if (window.__busy) throw 'The process cannot access the file'
       ;(window.__over ??= []).push({ opened, bytes: new Blob(staged.get(id).parts) })
     },
+    share_file({ id }) { window.__shared = staged.get(id).name },
     print_file(args) { window.__printed = args },
     list_printers: () => window.__printers ?? [],
     print_images(args) { window.__printed = args },
     is_default_app: () => window.__isDefault ?? false,
     choose_default_app() { window.__isDefault = true },
     haptic() {},
+    interface_ready() {},
+    closing_heard() {},
+    'plugin:window|destroy'() {},
     catch_back({ on }) { window.__catchesBack = on },
     set_system_bars() {},
     take_opened_file: () => { const f = window.__opened; window.__opened = null; return f ?? null },

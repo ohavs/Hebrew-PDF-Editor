@@ -259,7 +259,7 @@ export async function triggerDownload(blob: Blob, filename: string) {
 }
 
 /** Share via the native share sheet when available; falls back to download. */
-export async function shareOrDownload(bytes: Uint8Array, filename: string): Promise<'shared' | 'downloaded'> {
+export async function shareOrDownload(bytes: Uint8Array, filename: string): Promise<'shared' | 'cancelled' | 'downloaded'> {
   const blob = new Blob([bytes.buffer as ArrayBuffer], { type: 'application/pdf' })
   if (isAndroid) {
     await shareFile(blob, filename)
@@ -271,7 +271,7 @@ export async function shareOrDownload(bytes: Uint8Array, filename: string): Prom
       await navigator.share({ files: [file], title: filename })
       return 'shared'
     } catch (e: any) {
-      if (e?.name === 'AbortError') return 'shared' // user cancelled the sheet
+      if (e?.name === 'AbortError') return 'cancelled'
     }
   }
   await triggerDownload(blob, filename)

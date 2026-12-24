@@ -5,6 +5,7 @@ import { PageThumb } from './PageThumb'
 import { usePageNames } from './PageName'
 import { renderThumbnail } from '../../render/pages'
 import { usePageOps } from '../../hooks/usePageOps'
+import { onSystemBack } from '../../native/back'
 
 const EASE = 'cubic-bezier(0.23,1,0.32,1)'
 
@@ -317,6 +318,17 @@ const PagePreviewModal: React.FC<{
     return () => { cancelled = true }
   }, [pdfDoc, pageIndex, rotation])
 
+  // Android's back button leaves the enlarged page, and not the sheet under it
+  const close = useRef(onClose)
+  close.current = onClose
+  const back = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null
+    back.current?.focus({ preventScroll: true })
+    const free = onSystemBack(() => close.current())
+    return () => { free?.(); before?.focus?.({ preventScroll: true }) }
+  }, [])
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose()
@@ -330,8 +342,10 @@ const PagePreviewModal: React.FC<{
 
   return (
     <div
+      role="dialog" aria-modal="true" aria-label={`עמוד ${pos + 1} במסך מלא`} data-over-sheets
       style={{
-        position: 'fixed', inset: 0, zIndex: 900,
+        // As high as a sheet, and later in the page: over the one it was opened from
+        position: 'fixed', inset: 0, zIndex: 1001,
         background: 'rgba(12,12,14,0.95)',
         display: 'flex', flexDirection: 'column',
         paddingTop: 'env(safe-area-inset-top, 0px)',
@@ -349,6 +363,7 @@ const PagePreviewModal: React.FC<{
         }}
       >
         <button
+          ref={back}
           onClick={onClose}
           aria-label="חזרה לארגון הדפים"
           style={{

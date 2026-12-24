@@ -161,7 +161,7 @@ const MoreSheet: React.FC<{ open: boolean; onClose: () => void; title: string; s
       </Sheet>
       <Sheet open={pages && !!pdfDoc} onClose={() => setPages(false)} label="דפים">
         <h2>{pageCount} דפים</h2>
-        <p className="m">גוררים מהידית כדי לשנות סדר. לחיצה על דף מציגה אותו.</p>
+        <p className="m">גוררים מהידית כדי לשנות סדר. לחיצה על דף מגדילה אותו.</p>
         <PageListPanel onNavigate={() => setPages(false)} />
       </Sheet>
       <input ref={images} type="file" accept="image/*" multiple hidden
