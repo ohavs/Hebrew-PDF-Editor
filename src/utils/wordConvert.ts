@@ -1,78 +1,11 @@
-// PDF ⇄ Word (docx) conversion, fully client-side.
-// Text-level fidelity: paragraphs and page breaks survive; complex layout,
-// images and tables do not — same trade-off as most free online converters.
-import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate'
+// Word (docx) → text boxes, on the device.
+// Paragraphs and page breaks survive; layout, pictures and tables do not.
+// The other way, a document → Word, is in src/layout.
+import { unzipSync, strFromU8 } from 'fflate'
 
 export interface DocParagraph {
   text: string
   rtl: boolean
-}
-
-const xmlEscape = (s: string) =>
-  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-
-// ─── PDF → DOCX ───────────────────────────────────────────────────────────────
-
-/** Extract text lines from every page of a pdf.js document. */
-export async function extractParagraphs(pdfDoc: any): Promise<DocParagraph[][]> {
-  const pages: DocParagraph[][] = []
-  for (let p = 1; p <= pdfDoc.numPages; p++) {
-    const page = await pdfDoc.getPage(p)
-    const content = await page.getTextContent()
-    // Group items into lines by their y position
-    const lines = new Map<number, { x: number; str: string }[]>()
-    for (const item of content.items as any[]) {
-      if (!item.str) continue
-      const y = Math.round(item.transform[5] / 4) * 4 // 4pt tolerance
-      if (!lines.has(y)) lines.set(y, [])
-      lines.get(y)!.push({ x: item.transform[4], str: item.str })
-    }
-    const sorted = [...lines.entries()]
-      .sort((a, b) => b[0] - a[0]) // top (high y) first
-      .map(([, items]) => items.sort((a, b) => a.x - b.x).map(i => i.str).join(' ').trim())
-      .filter(Boolean)
-    pages.push(sorted.map(text => ({ text, rtl: /[֐-׿]/.test(text) })))
-    page.cleanup?.()
-  }
-  return pages
-}
-
-/** Build a minimal valid .docx from per-page paragraph lists. */
-export function buildDocx(pages: DocParagraph[][]): Uint8Array {
-  const paragraphsXml = pages.map((paras, pi) => {
-    const body = paras.map(p => {
-      const dir = p.rtl ? '<w:bidi/>' : ''
-      const rtlRun = p.rtl ? '<w:rtl/>' : ''
-      return `<w:p><w:pPr>${dir}</w:pPr><w:r><w:rPr>${rtlRun}<w:rFonts w:ascii="Arial" w:cs="Arial" w:hAnsi="Arial"/></w:rPr><w:t xml:space="preserve">${xmlEscape(p.text)}</w:t></w:r></w:p>`
-    }).join('')
-    const pageBreak = pi < pages.length - 1
-      ? '<w:p><w:r><w:br w:type="page"/></w:r></w:p>'
-      : ''
-    return body + pageBreak
-  }).join('')
-
-  const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
-<w:body>${paragraphsXml}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/></w:sectPr></w:body>
-</w:document>`
-
-  const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
-<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
-<Default Extension="xml" ContentType="application/xml"/>
-<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
-</Types>`
-
-  const rels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
-</Relationships>`
-
-  return zipSync({
-    '[Content_Types].xml': strToU8(contentTypes),
-    '_rels/.rels': strToU8(rels),
-    'word/document.xml': strToU8(documentXml),
-  })
 }
 
 // ─── DOCX → paragraphs ────────────────────────────────────────────────────────

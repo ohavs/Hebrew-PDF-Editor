@@ -42,6 +42,8 @@ export async function loadEditedForRender(getEdited: GetEdited, keepText = false
     standardFontDataUrl: `${base}standard_fonts/`,
     disableFontFace: true,
     useSystemFonts: false,
+    // What a font says of itself: its name, and whether it is bold
+    fontExtraProperties: keepText,
   }).promise
 }
 

@@ -3,13 +3,12 @@ import { usePDFStore, useUIStore, usePick } from '../../../store'
 import { triggerDownload } from '../../../utils/pdfExport'
 import { useEditedBytes } from '../../../hooks/usePageOps'
 import { askFileName } from '../../ui/PromptDialog'
-import { extractParagraphs, buildDocx } from '../../../utils/wordConvert'
 import { EmptyHint, InfoBar, PrimaryButton, ToolSide, loadEditedForText } from '../toolsShared'
 
 export const ToWordPanel: React.FC = () => {
   const { pdfDoc, fileName } = usePick(usePDFStore, 'pdfDoc', 'fileName')
   const { addToast } = usePick(useUIStore, 'addToast')
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState(false), [at, setAt] = useState(0)
   const getEdited = useEditedBytes()
 
   if (!pdfDoc) return <EmptyHint />
@@ -21,14 +20,12 @@ export const ToWordPanel: React.FC = () => {
     try {
       // Extract from the edited doc so page order matches what the user sees
       const edited = await loadEditedForText(getEdited)
-      const pages = await extractParagraphs(edited)
-      edited.destroy()
-      const total = pages.reduce((n, p) => n + p.length, 0)
-      if (total === 0) {
+      setAt(0)
+      const docx = await (await import('../../../layout/word')).wordOf(edited, n => setAt(n + 1)).finally(() => edited.destroy())
+      if (!docx) {
         addToast('לא נמצא טקסט במסמך. אם הדפים הם תמונות, הכלי "זיהוי טקסט" קורא אותם קודם', 'warning')
         return
       }
-      const docx = buildDocx(pages)
       await triggerDownload(
         new Blob([docx.buffer as ArrayBuffer], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }),
         outName
@@ -39,9 +36,9 @@ export const ToWordPanel: React.FC = () => {
 
   return (
     <ToolSide>
-      <InfoBar text="הטקסט מחולץ לקובץ DOCX הניתן לעריכה בוורד. עיצוב מורכב, טבלאות ותמונות לא נשמרים. מסמך סרוק עובר קודם דרך הכלי &quot;זיהוי טקסט&quot;." />
+      <InfoBar text="יוצא קובץ Word לעריכה, קרוב ככל האפשר למקור: גופנים, כותרות, רשימות, טבלאות, טורים ותמונות. מסמך סרוק עובר קודם דרך הכלי &quot;זיהוי טקסט&quot;." />
       <PrimaryButton onClick={convert} busy={busy} disabled={busy}>
-        {busy ? 'ממיר…' : 'המר ל-Word והורד'}
+        {busy ? at && pdfDoc.numPages > 1 ? `ממיר עמוד ${at} מתוך ${pdfDoc.numPages}…` : 'ממיר…' : 'המר ל-Word והורד'}
       </PrimaryButton>
     </ToolSide>
   )

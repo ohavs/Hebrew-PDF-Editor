@@ -1,5 +1,5 @@
 import type { Rect, Point } from '../store/types'
-import { readLine, wayOfPage, type Way } from '../read/order'
+import { inHebrew, readLine, wayOfPage, type Way } from '../read/order'
 
 export interface EditableLine {
   /** Display coordinates at zoom 1, matching the annotation convention. */
@@ -31,6 +31,8 @@ export interface Run {
   /** Which of the page's pieces of text this is, and its font there */
   index?: number
   font?: string
+  /** How it looks, by any name: runs that look different are not joined */
+  look?: number
   str: string
 }
 
@@ -70,7 +72,7 @@ export async function pageRuns(pdfDoc: any, pageIndex: number, turn = 0): Promis
     runs.push({
       x: Math.min(...xs), y: Math.min(...ys),
       width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys),
-      baseline: Math.max(from.y, to.y), size, index, font: item.fontName, str: item.str,
+      baseline: Math.max(from.y, to.y), size, index, font: item.fontName, str: inHebrew(item.str, item.dir),
     })
   }
   return { runs, painted }
@@ -111,7 +113,7 @@ function measure(runs: Run[]): Rect {
   return { x: left, y: top, width: right - left, height: bottom - top }
 }
 
-export function groupIntoLines(runs: Run[]): Line[] {
+export function groupIntoLines(runs: Run[], apart = COLUMN_GAP): Line[] {
   // Runs sharing a baseline sit on the same line…
   const bands: Run[][] = []
   for (const run of [...runs].sort((a, b) => a.baseline - b.baseline)) {
@@ -129,7 +131,7 @@ export function groupIntoLines(runs: Run[]): Line[] {
     for (const run of ordered.slice(1)) {
       const prev = chunk[chunk.length - 1]
       const gap = run.x - (prev.x + prev.width)
-      if (gap > Math.max(prev.height, run.height) * COLUMN_GAP) {
+      if (gap > Math.max(prev.height, run.height) * apart) {
         lines.push({ runs: chunk, rect: measure(chunk) })
         chunk = [run]
       } else {

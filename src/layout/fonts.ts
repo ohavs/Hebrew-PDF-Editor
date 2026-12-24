@@ -1,0 +1,17 @@
+/** The names Word knows typefaces by, from the names files give them. */
+const KNOWN: Array<[RegExp, string]> = [
+  [/^arialmt|^arial(?!.*narrow)|liberationsans(?!narrow)|helvetica|arimo|nimbussan/i, 'Arial'], [/arialnarrow|liberationsansnarrow/i, 'Arial Narrow'], [/timesnewroman|^times|liberationserif|tinos|nimbusrom/i, 'Times New Roman'], [/couriernew|^courier|liberationmono|cousine/i, 'Courier New'],
+  [/calibrilight/i, 'Calibri Light'], [/calibri|carlito/i, 'Calibri'], [/cambriamath/i, 'Cambria Math'], [/cambria|caladea/i, 'Cambria'], [/segoeui/i, 'Segoe UI'], [/tahoma/i, 'Tahoma'], [/verdana/i, 'Verdana'], [/georgia/i, 'Georgia'], [/trebuchet/i, 'Trebuchet MS'], [/garamond/i, 'Garamond'], [/aptosdisplay/i, 'Aptos Display'], [/aptos/i, 'Aptos'],
+  [/davidlibre/i, 'David Libre'], [/davidclm/i, 'David CLM'], [/^david/i, 'David'], [/frankruhl(libre)/i, 'Frank Ruhl Libre'], [/frankruehl|frankruhl/i, 'FrankRuehl'], [/^miriamlibre/i, 'Miriam Libre'], [/miriamfixed/i, 'Miriam Fixed'], [/^miriam/i, 'Miriam'], [/narkisim/i, 'Narkisim'], [/gisha/i, 'Gisha'], [/levenim/i, 'Levenim MT'], [/^rod/i, 'Rod'], [/guttman/i, 'Guttman Yad'], [/aharoni/i, 'Aharoni'], [/notosanshebrew/i, 'Noto Sans Hebrew'], [/notoserifhebrew/i, 'Noto Serif Hebrew'], [/opensans/i, 'Open Sans'], [/secularone/i, 'Secular One'], [/varelaround/i, 'Varela Round'],
+]
+/** One of the typefaces that every computer has, for a font that does not say its name. */
+export const plainFont = (serif: boolean) => serif ? 'David' : 'Arial'
+
+export function familyOf(name: string, serif = false): string {
+  const bare = name.replace(/^[A-Z]{6}\+/, '').replace(/[\s_]/g, ''), known = KNOWN.find(([r]) => r.test(bare))
+  if (known) return known[1]
+  // Without the weight at its end, and with its words apart
+  const family = bare.replace(/[-,](?:.*)$/, '').replace(/(PS)?MT$|PS$/, '').replace(/(Regular|Bold|Italic|Oblique|Light|Medium|Semi[Bb]old|Black|Heavy|Book|Roman)+$/, '')
+  if (family.length < 3 || /^(g_d|cid|font|f\d|t\d|type3|glyphless)/i.test(family) || /\d{3,}/.test(family)) return plainFont(serif)
+  return family.replace(/([a-z])([A-Z])/g, '$1 $2').trim()
+}
