@@ -51,7 +51,7 @@ export const warmUp = () => hands.begin()
 export const coolDown = () => hands.leave()
 export const openEyes = () => eyes.begin()
 export const closeEyes = () => eyes.leave()
-export const lookFor = (picture: ImageBitmap) => eyes.ask<Place>({ type: 'look', picture }, [picture])
+export const lookFor = (picture: ImageBitmap, shape: number) => eyes.ask<Place>({ type: 'look', picture, shape }, [picture])
 export const findPage = (photo: Blob) => hands.ask<Place>({ type: 'find', photo })
 /** `of` tells one photograph from another: the same page in another look is made from what is still at hand. */
 export const makePage = async (of: number, photo: Blob, quad: Quad, turn: number, look: Look) => (await hands.ask<{ made: Made }>({ type: 'make', of, photo, quad, turn, look })).made

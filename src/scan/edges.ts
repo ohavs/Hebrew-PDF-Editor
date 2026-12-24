@@ -134,15 +134,16 @@ const centre = (p: Point[]) => ({ x: (p[0].x + p[1].x + p[2].x + p[3].x) / 4, y:
 /**
  * Slides each side of the page to where the photograph really changes, to parts of
  * a pixel. `quad` is right to about one part in a hundred of what was looked at, which
- * is `part` of the photograph; so is what is searched.
+ * is `part` of the photograph; so is what is searched. Less is searched when it is
+ * less `sure`: then there are other sheets, whose edges can be the stronger ones.
  */
-export function sharpen(pic: Picture, quad: Quad, part = 1, border?: Border): Quad {
-  const { width: w, height: h } = pic, big = Math.max(w, h)
+export function sharpen(pic: Picture, quad: Quad, part = 1, border?: Border, sure = 1): Quad {
+  const { width: w, height: h } = pic, big = Math.max(w, h), reach = big * part * (.3 + .7 * Math.min(1, Math.max(0, (sure - .5) / .3)))
   let p: Point[] = quad.map(q => ({ x: q.x * w, y: q.y * h }))
   for (const step of [1, .45]) {
-    const R = REACH * big * part * step, c = centre(p)
+    const R = REACH * reach * step, c = centre(p)
     const lines = p.map((a, side): [Point, Point] => {
-      const b = p[(side + 1) % 4], ends = (step < 1 && curved(strip(pic, a, b, c, (border ? WIDEST : WIDER) * big * part, border), big / 1000)) || straight(strip(pic, a, b, c, R, border), R), { out } = strip0(a, b, c)
+      const b = p[(side + 1) % 4], ends = (step < 1 && curved(strip(pic, a, b, c, (border ? WIDEST : WIDER) * reach, border), big / 1000)) || straight(strip(pic, a, b, c, R, border), R), { out } = strip0(a, b, c)
       return ends ? [{ x: a.x + out.x * ends[0], y: a.y + out.y * ends[0] }, { x: b.x + out.x * ends[1], y: b.y + out.y * ends[1] }] : [a, b]
     })
     p = p.map((old, i) => { const [a, b] = lines[(i + 3) % 4], [c1, d] = lines[i], z = crossing(a, b, c1, d); return z && Math.hypot(z.x - old.x, z.y - old.y) <= 4 * R ? z : old })

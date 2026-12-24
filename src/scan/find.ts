@@ -1,17 +1,19 @@
 import { sharpen, type Border, type Picture } from './edges'
-import { at, findQuad, type Quad } from './fit'
+import { at, findQuad, skew, type Quad } from './fit'
 import { shrink, type Part } from './flat'
 import { GRID, SIDE, type Net } from './net'
 
 export type Found = { quad: Quad; sure: number } | null
 
-/** Where the page is, in a picture that is as small as the network wants it. */
-export function lookAt(small: Uint8ClampedArray, net: Net): Found {
-  const [page, border, corner] = net(small)
-  return findQuad({ page, border, corner })
-}
-
 const ALL: Part = { x: 0, y: 0, w: 1, h: 1 }
+type Three = [Float32Array, Float32Array, Float32Array]
+/** Four corners out of what the network said of a part of a picture, whose sides are `w` and `h` */
+const found = ([page, border, corner]: Three, part: Part, w: number, h: number) =>
+  findQuad({ page, border, corner }, q => skew(q.map(p => ({ x: part.x + p.x / GRID * part.w, y: part.y + p.y / GRID * part.h })), w, h))
+
+/** Where the page is, in a picture that is as small as the network wants it. `shape` is its width by its height before that. */
+export const lookAt = (small: Uint8ClampedArray, net: Net, shape: number): Found => found(net(small), ALL, shape, 1)
+
 /** The part of the picture that holds the page and a margin around it */
 function around(q: Quad, by: number): Part {
   const xs = q.map(p => p.x), ys = q.map(p => p.y), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), mx = (x1 - x0) * by, my = (y1 - y0) * by
@@ -19,7 +21,6 @@ function around(q: Quad, by: number): Part {
   return { x, y, w: Math.min(1, x1 + mx) - x, h: Math.min(1, y1 + my) - y }
 }
 
-type Three = [Float32Array, Float32Array, Float32Array]
 /** The picture and its answer turned over: bit 1 left to right, bit 2 top to bottom, bit 4 rows to columns */
 const turned = (n: number, t: number) => (x: number, y: number) => {
   if (t & 1) x = n - 1 - x
@@ -37,7 +38,6 @@ function manyLooks(small: Uint8ClampedArray, net: Net): Three {
   }
   return sum
 }
-const found = ([page, border, corner]: Three) => findQuad({ page, border, corner })
 const MARGIN = .14
 /** What the network said of a part of the photograph, for any place in the photograph */
 const over = (map: Float32Array, part: Part): Border => (x, y) => at(map, (x - part.x) / part.w * GRID, (y - part.y) / part.h * GRID)
@@ -57,17 +57,18 @@ export function borderNear(pic: Picture, quad: Quad, net: Net): { part: number; 
  */
 export function exactly(pic: Picture, net: Net): Found {
   const look = (part: Part) => manyLooks(shrink(pic, SIDE, SIDE, part).data, net), far = look(ALL)
-  let part = ALL, best = found(far), border = over(far[1], ALL)
-  if (best || (best = found(look(part = { x: .15, y: .15, w: .7, h: .7 })))) {
+  const { width: w, height: h } = pic, middle: Part = { x: .15, y: .15, w: .7, h: .7 }
+  let part = ALL, best = found(far, ALL, w, h), border = over(far[1], ALL)
+  if (best || (best = found(look(part = middle), middle, w, h))) {
     const q = best.quad.map(p => ({ x: part.x + p.x * part.w, y: part.y + p.y * part.h })) as Quad, near = around(q, MARGIN), said = look(near)
     for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) for (let n = 0; n < 3; n++) {
       const k = y * GRID + x
       said[n][k] = (said[n][k] + at(far[n], (near.x + (x + .5) / GRID * near.w) * GRID, (near.y + (y + .5) / GRID * near.h) * GRID)) / 2
     }
-    const both = found(said)
+    const both = found(said, near, w, h)
     if (both) { best = both; part = near; border = over(said[1], near) }
   }
   if (!best) return null
   const quad = best.quad.map(p => ({ x: part.x + p.x * part.w, y: part.y + p.y * part.h })) as Quad
-  return { quad: sharpen(pic, quad, share(pic, part), border), sure: best.sure }
+  return { quad: sharpen(pic, quad, share(pic, part), border, best.sure), sure: best.sure }
 }

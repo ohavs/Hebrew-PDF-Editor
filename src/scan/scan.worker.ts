@@ -8,8 +8,8 @@ import { GRID, SIDE, readNet, type Net } from './net'
 /** All the work on photographs, away from the screen. One thing at a time, in the order asked. */
 export type Ask =
   | { type: 'begin'; kernel: string; page: string; light: string }
-  /** Where is the page? For the camera, which asks again and again. */
-  | { type: 'look'; id: number; picture: ImageBitmap }
+  /** Where is the page? For the camera, which asks again and again. The picture is small and square, `shape` is its width by its height before that. */
+  | { type: 'look'; id: number; picture: ImageBitmap; shape: number }
   /** Its edges, exactly, in a photograph that was taken */
   | { type: 'find'; id: number; photo: Blob }
   | { type: 'make'; id: number; of: number; photo: Blob; quad: Quad; turn: number; look: Look }
@@ -86,7 +86,7 @@ self.onmessage = ({ data: m }: MessageEvent<Ask>) => {
       if (m.type === 'look') {
         const size: [number, number] = [m.picture.width, m.picture.height], small = picture(m.picture, SIDE, SIDE)
         m.picture.close()
-        tell({ id: m.id, found: lookAt(small.data, await page), size })
+        tell({ id: m.id, found: lookAt(small.data, await page, m.shape), size })
       } else if (m.type === 'find') tell({ id: m.id, ...await find(m.photo) })
       else { const made = await make(m.of, m.photo, m.quad, m.turn, m.look); tell({ id: m.id, made }, made.ink ? [made.ink.buffer] : []) }
     } catch (e) { tell({ id: m.id, error: String(e) }) }

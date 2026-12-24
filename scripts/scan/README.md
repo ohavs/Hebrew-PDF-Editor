@@ -11,6 +11,7 @@ Everything is read from and written to one folder outside the repository, `SCAN_
 | Sheets | `data/pages.mjs <part> <of> <total>`: letters, forms, tables, plans, receipts and notes with made-up words, into `pages/` |
 | Photographs of them | `train/make.py <part> <of> <total> train\|val <folder> <seed> [hard]`: a sheet in space, on a surface, under a light, with things over it |
 | The network that finds the page | `train/train.py <name> <hours> [from.pt] [rate]`, then `train/export.py <name>.pt src/scan/page.net` |
+| The one that ships | The mean of two of them, weight by weight: one trained on `train` and `hard`, and the same one trained on with `near` as well. It does better than either |
 | The network that sees the light | `train/make_light.py <n>`, `train/train_light.py <name> <hours> [from.pt]`, then `export.py` to `src/scan/light.net` |
 
 Measuring runs the app's own code from `src/scan/`, not a copy of it:

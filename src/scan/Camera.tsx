@@ -26,7 +26,9 @@ async function takePhoto(video: HTMLVideoElement, track: MediaStreamTrack): Prom
   if (Capture) try {
     const camera = new Capture(track), can = await within(camera.getPhotoCapabilities(), 1500).catch(() => null) as any
     const w = can?.imageWidth?.max, h = can?.imageHeight?.max, k = Math.min(1, MOST / Math.max(w, h))
-    const photo: Blob = await within(camera.takePhoto(w && h ? { imageWidth: Math.round(w * k), imageHeight: Math.round(h * k) } : undefined), 6000)
+    const size = w && h ? { imageWidth: Math.round(w * k), imageHeight: Math.round(h * k) } : undefined
+    // Some cameras refuse to be told a size, and give a full photograph when they are not
+    const photo: Blob = await within(camera.takePhoto(size).catch((e: Error) => { if (!size) throw e; console.warn('takePhoto', e); return camera.takePhoto() }), 6000)
     if (photo.size) return photo
   } catch (e) { console.warn('takePhoto', e) }
   const c = new OffscreenCanvas(video.videoWidth, video.videoHeight)
@@ -113,7 +115,7 @@ export const Camera: React.FC<{ onClose: () => void }> = ({ onClose }) => {
         setSize(s => s[0] === v.videoWidth && s[1] === v.videoHeight ? s : [v.videoWidth, v.videoHeight])
         try {
           const small = await createImageBitmap(v, { resizeWidth: 256, resizeHeight: 256, resizeQuality: 'medium' })
-          const { found } = await lookFor(small)
+          const { found } = await lookFor(small, v.videoWidth / v.videoHeight)
           if (!live) return
           const now = watch.current.see(found, performance.now(), wants.current)
           setSay(now.say)

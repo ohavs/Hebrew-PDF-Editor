@@ -116,6 +116,7 @@ function finer({ data, width: W, height: H }: Picture, { w, h, rgb }: Light, edg
 /** The longer side of a page of ink: 300 dots to an inch of A4. With one bit for a dot, letters need them. */
 const FINE = 3508
 
+/** How much darker what is faint is drawn */
 const DEEPER = .25
 /** Under that light, what is really on the page. Uses up the picture it is given. A page of ink may come back larger. */
 export function clean(pic: Picture, light: Light, look: Exclude<Look, 'photo'>): Picture {

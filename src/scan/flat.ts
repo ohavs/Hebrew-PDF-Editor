@@ -1,4 +1,4 @@
-import type { Point, Quad } from './fit'
+import { directions, type Point, type Quad } from './fit'
 import type { Bend, Picture } from './edges'
 
 /** What carries a point of a rectangle, 0 to 1 both ways, to the page in the photograph. */
@@ -21,10 +21,7 @@ const length = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
  * the side. When it does not, a page that would be A4 under some usual lens is A4.
  */
 export function proportions(quad: Quad, w: number, h: number): number {
-  const [m1, m2, m4, m3] = quad.map(p => [p.x * w - w / 2, p.y * h - h / 2, 1])
-  const cross = (a: number[], b: number[]) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot = (a: number[], b: number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-  const k2 = dot(cross(m1, m4), m3) / dot(cross(m2, m4), m3), k3 = dot(cross(m1, m4), m2) / dot(cross(m3, m4), m2)
-  const n2 = m2.map((v, i) => k2 * v - m1[i]), n3 = m3.map((v, i) => k3 * v - m1[i]), big = Math.max(w, h)
+  const [n2, n3] = directions(quad, w, h), big = Math.max(w, h)
   const f2 = -(n2[0] * n3[0] + n2[1] * n3[1]) / (n2[2] * n3[2]), known = Math.min(Math.abs(n2[2]), Math.abs(n3[2])) > .04 && f2 > (.6 * big) ** 2 && f2 < (1.6 * big) ** 2
   const size = (n: number[], f: number) => Math.hypot(n[0] / f, n[1] / f, n[2]), under = (f: number) => size(n2, f) / size(n3, f)
   let r = under(known ? Math.sqrt(f2) : .8 * big)

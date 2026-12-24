@@ -30,6 +30,28 @@ export function at(m: Float32Array, x: number, y: number) {
   const u = Math.min(G - 1.001, Math.max(0, x - .5)), v = Math.min(G - 1.001, Math.max(0, y - .5)), i = u | 0, j = v | 0, a = u - i, b = v - j, k = j * G + i
   return (m[k] * (1 - a) + m[k + 1] * a) * (1 - b) + (m[k + G] * (1 - a) + m[k + G + 1] * a) * b
 }
+/**
+ * The two directions of the sides, as a camera at the middle of a photograph of `w` by
+ * `h` sees them, before it is known how strong the lens is (Zhang and He, 2007).
+ */
+export function directions(quad: Point[], w: number, h: number): [number[], number[]] {
+  const [m1, m2, m4, m3] = quad.map(p => [p.x * w - w / 2, p.y * h - h / 2, 1])
+  const cross = (a: number[], b: number[]) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot = (a: number[], b: number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+  const k2 = dot(cross(m1, m4), m3) / dot(cross(m2, m4), m3), k3 = dot(cross(m1, m4), m2) / dot(cross(m3, m4), m2)
+  return [m2.map((v, i) => k2 * v - m1[i]), m3.map((v, i) => k3 * v - m1[i])]
+}
+/**
+ * How far this is from anything that a rectangle can look like: 0 when it can be one,
+ * under some usual lens, and else how much its sides are off a right angle. The
+ * sides of two sheets that lie on each other make a shape that no sheet has.
+ */
+export function skew(quad: Point[], w: number, h: number): number {
+  const [a, b] = directions(quad, w, h), big = Math.max(w, h)
+  const [wide, long] = [.65 * big, 1.3 * big].map(f => (a[0] * b[0] + a[1] * b[1] + a[2] * b[2] * f * f) / (Math.hypot(a[0], a[1], a[2] * f) * Math.hypot(b[0], b[1], b[2] * f)))
+  return wide * long <= 0 ? 0 : Math.min(Math.abs(wide), Math.abs(long)) || 0
+}
+/** What a real sheet is off at the most, as it is never quite flat and a lens never quite even */
+const SQUARE = .015
 const STEPS = 24
 /** How much border there is under each side */
 const sides = (q: Point[], border: Float32Array) => q.map((a, i) => {
@@ -94,8 +116,8 @@ function simpler(ring: Point[], by: number): Point[] {
 }
 function* fours(n: number) { for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) for (let c = b + 1; c < n; c++) for (let d = c + 1; d < n; d++) yield [a, b, c, d] }
 
-/** Null when there is no page. `sure` is from 0 to 1. */
-export function findQuad({ page, border, corner }: Maps): { quad: Quad; sure: number } | null {
+/** Null when there is no page. `sure` is from 0 to 1. `off` tells how far four corners on the maps are from a rectangle. */
+export function findQuad({ page, border, corner }: Maps, off: (q: Point[]) => number = () => 0): { quad: Quad; sure: number } | null {
   const ring = outline(page)
   if (!ring || ring.length < 3) return null
   const whole = page.reduce((a, b) => a + b, 0), tried: Point[][] = []
@@ -129,7 +151,7 @@ export function findQuad({ page, border, corner }: Maps): { quad: Quad; sure: nu
 
   const score = (q: Point[]) => {
     const s = sides(q, border), c = q.reduce((sum, p) => sum + (p.x > 0 && p.y > 0 && p.x < G && p.y < G ? at(corner, p.x, p.y) : .3), 0) / 4
-    return (s[0] + s[1] + s[2] + s[3]) / 4 + .5 * Math.min(...s) + .35 * c + 1.5 * cover(q, page, whole)
+    return (s[0] + s[1] + s[2] + s[3]) / 4 + .5 * Math.min(...s) + .35 * c + 1.5 * cover(q, page, whole) - 2 * Math.min(.2, Math.max(0, off(q) - SQUARE))
   }
   let best: Point[] | null = null, top = -1
   for (const q of tried) if (isConvex(q)) { const s = score(q); if (s > top) { top = s; best = q } }

@@ -1,6 +1,6 @@
 # Status
 
-Updated 2026-12-23. Work happens on `claude/native-apps`. 0.6.0 was approved by the user on 2026-12-23: the new name, home and the reading mode below. **Later that day they gave a standing approval: every update of the app is published once the server's checks pass, without asking each time.** It is for the app on Windows and Android. The live website still needs their word each time. 0.5.0 went out earlier the same day. It holds all that was built since 0.3.1: what was described to them as 0.4.0, the tools of 0.5.0 and the lighter half of 0.6.0. What is left of the engine work is heavy and waits for the user: taking the text itself out of a page, which both real text editing and covering without a picture need. OCR waits for their answer too. **On 2026-12-23 they dropped signing with a certificate and the Android widget, and asked for scanning, done as well as it can be: that is what is being built now.**
+Updated 2026-12-24. Work happens on `claude/native-apps`. 0.6.0 was approved by the user on 2026-12-23: the new name, home and the reading mode below. **Later that day they gave a standing approval: every update of the app is published once the server's checks pass, without asking each time.** It is for the app on Windows and Android. The live website still needs their word each time. 0.5.0 went out earlier the same day. It holds all that was built since 0.3.1: what was described to them as 0.4.0, the tools of 0.5.0 and the lighter half of 0.6.0. What is left of the engine work is heavy and waits for the user: taking the text itself out of a page, which both real text editing and covering without a picture need. OCR waits for their answer too. **On 2026-12-23 they dropped signing with a certificate and the Android widget, and asked for scanning, done as well as it can be: that is what is being built now.**
 
 On 2026-12-23 the user chose the name **PDFresh** and its icon, a page with a mint leaf. See "Name and icon" in CLAUDE.md for what keeps the old name and why. What stays as it was on a computer that is updated: the folder's name, and the name under a taskbar pin until it is pinned again. The live website keeps the old name and icon until they ask. The Windows test updated the published 0.5.0 into it: one app, its documents kept.
 
@@ -45,6 +45,7 @@ How to release: see CLAUDE.md.
 
 ### Waiting for the user
 
+- Scanning real pages with their own phone (0.7.0): that the camera opens, takes the picture by itself, and that the photograph is a full one and not only what the screen shows.
 - 0.2.0 is published (2026-12-22), both signatures checked against the public files. Install it on the PC and the phone. **On the phone, v0.1.0 must be uninstalled first**: it was signed with a test key.
 - Paper output of printing, and how it feels on a real phone. Neither can be checked in CI.
 - Phase 0's speed numbers and the Acrobat check were never sent. They need v0.1.0's test bench (release v0.1.0, code at commit 21a6fd1), and are only worth asking for when the engine returns to the app.
@@ -144,6 +145,29 @@ Asked for by the user, who works with sets of drawings put together into one fil
 
 The user's rule for a phone: at the bottom, off the page. `floor()` looks for what is at the bottom of the screen (a bar, a low sheet, a button that stays in view) and the message sits on it, so it never lies on a button. Pushed sideways it goes at once, and pushing it never presses its button. On a PC the place stays as it was.
 
+### Scanning (`src/scan/`, from 0.7.0)
+
+Asked for by the user "in the best way there is", to see how exact it can be. All of it happens on the device; no picture leaves it, and it adds 1.2 MB.
+
+- **Finding the page.** A small network of our own (`page.net`, 567 thousand weights, run by `kernel.rs` as WebAssembly in a worker) marks the page, its border and its corners in a picture of 256 dots. `fit.ts` makes four corners of that. Four corners that no rectangle can look like, through any usual lens, count for less (`skew`): sides of two sheets that lie on each other make such a shape. For a photograph that was taken, `find.ts` looks at it in four turned and mirrored ways, then in four more from nearer, and takes the mean of what they say. `edges.ts` then slides every side to where the picture really changes, to parts of a dot, guided by the border that the network marked, so it does not jump to another sheet or to a line that is printed. The less sure the network is, the less far it looks.
+- **Straightening** (`flat.ts`). The proportions of the sheet are worked out of the perspective. When the photograph cannot tell how strong the lens is, a page that would be A4 under some usual lens is A4. A side that is bent (`bends`) takes what is near it along.
+- **Cleaning** (`clean.ts`). A second network of the same shape (`light.net`) says how a blank sheet would look lying there, so a shadow is told from something dark that is printed. The page is divided by it. Beside the edge of a shadow the light is read from the paper itself on fine cells (`finer`), as such an edge can be as sharp as print. Looks: colour, gray, ink (one bit for a dot), as photographed.
+- **The work** is done by two workers (`scanner.ts`): one looks through the camera, the other makes the pages, so that the camera never waits. Leaving the tool lets them finish first. The last page that was laid flat stays at hand, so another look of it is quick.
+- **The camera** (`Camera.tsx`, `watch.ts`) takes the picture by itself once the page is still and the network is sure, and not again until another page is there. A full photograph is asked for (`ImageCapture`), and what the camera shows is taken where that fails.
+- Pages wait in the browser's own storage (`keep.ts`) until a file was made of them, so closing the app loses nothing.
+- **How exact it is.** Measured with the app's own code on 750 photographs of the SmartDoc 2015 set, drawn anew for this and never trained on. A page counts as found when what was found and what is there share more than 95 parts of 100.
+
+  | | Ours | The common way (edges and outlines) |
+  |---|---|---|
+  | All five tables | 94.3% | 54.7% |
+  | Four ordinary tables | 99% | 68% |
+  | The fifth: a white page on other white pages, with a cable, pens and an orange over them | 74% | 0% |
+
+  One of the 750 was badly wrong. Where the network says it is at least 0.7 sure (71% of them) all were right. The proportions of the sheet are within 4% in 95 of 100. On 500 photographs with no page in them the camera would take a picture by itself at 2.2%. Other photographs of the same five tables were used while the rules were tuned, so new places may do a little worse.
+  Tesseract reads sixteen photographed pages with shadows: 41 wrong letters in a hundred as photographed, 0.8 after our cleaning in colour, 1.1 as ink, against 1.8 for a local threshold and 2.4 for the usual "magic colour".
+- `scripts/scan/README.md` says how the networks were made and how to measure. **Measure before and after any change to `fit.ts`, `edges.ts`, `find.ts`, `clean.ts` or the networks.**
+- Checked on an Android emulator by `android_smoke.sh`, whose camera shows a pattern and not a page. How it does with a real camera only the user can say.
+
 ### Compressing (`src/utils/shrink.ts`, from 0.5.0)
 
 - Pictures are saved again as JPEG, no finer than the page needs at the chosen dots to an inch, and only if they come out smaller; text and lines are not touched; whatever nothing refers to is left out. Left alone: CMYK, black and white, JPEG 2000, pictures with a colour key or inverted, and anything that only gives another its transparency. Turning pages into pictures is still there as a second way.
@@ -191,8 +215,9 @@ Each version is complete and keeps all 17 tools. Every "engine" item needs phase
 | **0.6.0** | The name PDFresh and its icon; home as a place to open and go on reading; a document on a PC opens to be read; favourites, folders and tags taken out |
 | **0.6.1** | Sheet numbers and names under the pictures of the pages, and page labels that go with their pages; messages at the bottom on a phone, pushed aside to close |
 | **0.6.2** | A merged file keeps the contents and sheet numbers of its files, each under the file's name |
+| **0.7.0** | Scanning: finding the page, straightening, cleaning, the camera |
 | Engine, no version yet | Out with 0.5.0: compress without turning pages into pictures; links; save over the original, with the version before it in the bin; covering that removes what is under it, by saving the page as a picture. Left: edit existing text in the file itself; removing covered text while the rest of the page stays text |
-| Camera | Scan with straightening and cropping; OCR in Hebrew and English on the device |
+| Camera | Scanning is out with 0.7.0. Left: OCR in Hebrew and English on the device, which the user has not decided on |
 | Later | Stylus with palm rejection. Ask before starting OCR |
 
 The order is mine, the list is the user's; they may reorder it. Check before promising: OCR and certificate signing need a library chosen.
