@@ -5,7 +5,8 @@ export interface Bar { x0: number; y0: number; x1: number; y1: number; thick: nu
 export interface Fill { rect: Rect; color: string }
 /** Where a stretch of text was printed, and in what colour. `y` is where the letters stand. */
 export interface Ink { x0: number; x1: number; y: number; color: string; /** Its spaces, and how much wider than the font's they are together, next to the size */ spaces: number; more: number; size: number }
-export interface Drawn { across: Bar[]; down: Bar[]; fills: Fill[]; inks: Ink[]; /** Text that a box was drawn over, and nobody sees */ hidden: Ink[]; /** Pictures and shapes, each by the room it takes */ art: Rect[]; /** How many spaces there are, and how many of them are narrower than the font's */ spaces: number; narrow: number }
+export interface Drawn { across: Bar[]; down: Bar[]; fills: Fill[]; inks: Ink[]; /** Text that a box was drawn over, and nobody sees */ hidden: Ink[]; /** Pictures and shapes, each by the room it takes */ art: Rect[]; /** How many spaces there are, and how many of them are narrower than the font's */ spaces: number; narrow: number; /** How wide the letters of each font are, in thousandths, and how many of each there are */ letters: Map<string, Letters> }
+export type Letters = Map<string, { wide: number; n: number }>
 /** What a font says of itself. */
 export interface Face { name: string; bold: boolean; italic: boolean; serif: boolean; /** Of a line in it, and how much of that is under the letters, next to its size */ natural: number; drop: number }
 
@@ -30,13 +31,13 @@ const softBox = (b: Box, on: number[][]) => {
 /** A colour that the white of the page is seen through. */
 const mixed = (color: string, seen: number) => seen > 0.98 || !/^#[0-9a-f]{6}$/.test(color) ? color : '#' + [1, 3, 5].map(i => Math.round(255 - (255 - parseInt(color.slice(i, i + 2), 16)) * seen).toString(16).padStart(2, '0')).join('')
 
-interface Now { m: Matrix; clip: Box; fill: string; stroke: string; wide: number; seen: number; size: number; way: number; letters: number; words: number; scale: number; lead: number; rise: number; unit: number; /** What is under it is seen through it */ mixed?: boolean }
+interface Now { m: Matrix; clip: Box; fill: string; stroke: string; wide: number; seen: number; size: number; way: number; letters: number; words: number; scale: number; lead: number; rise: number; unit: number; font: string; /** What is under it is seen through it */ mixed?: boolean }
 
 /** Every line, box, picture and colour of a page, where it is seen. `turn` is how the page is shown. */
 export async function drawnOn(page: any, OPS: Record<string, number>, turn = page.rotate): Promise<Drawn> {
   const view = page.getViewport({ scale: 1, rotation: turn }), { fnArray, argsArray } = await page.getOperatorList()
-  const out: Drawn = { across: [], down: [], fills: [], inks: [], hidden: [], art: [], spaces: 0, narrow: 0 }, whole: Box = [0, 0, view.width, view.height]
-  let now: Now = { m: view.transform, clip: whole, fill: '#000000', stroke: '#000000', wide: 1, seen: 1, size: 0, way: 1, letters: 0, words: 0, scale: 1, lead: 0, rise: 0, unit: 0.001 }
+  const out: Drawn = { across: [], down: [], fills: [], inks: [], hidden: [], art: [], spaces: 0, narrow: 0, letters: new Map() }, whole: Box = [0, 0, view.width, view.height]
+  let now: Now = { m: view.transform, clip: whole, fill: '#000000', stroke: '#000000', wide: 1, seen: 1, size: 0, way: 1, letters: 0, words: 0, scale: 1, lead: 0, rise: 0, unit: 0.001, font: '' }
   const before: Now[] = []
   let text: Matrix = [1, 0, 0, 1, 0, 0], x = 0, y = 0, lx = 0, ly = 0, cut = false
 
@@ -101,7 +102,9 @@ export async function drawnOn(page: any, OPS: Record<string, number>, turn = pag
   const show = (glyphs: any[]) => {
     const from = x
     let spaces = 0, wider = 0
+    const own = out.letters.get(now.font) ?? out.letters.set(now.font, new Map()).get(now.font)!
     glyphs.forEach((g, i) => {
+      if (g?.width && g.unicode?.length === 1) { const l = own.get(g.unicode); if (l) l.n++; else own.set(g.unicode, { wide: g.width * now.unit * 1000, n: 1 }) }
       if (g?.unicode === ' ' && g.width && now.size) {
         const next = glyphs[i + 1], more = (typeof next === 'number' ? -next : 0) + (g.isSpace ? now.words / now.size * 1000 : 0)
         const last = glyphs[i - 1]
@@ -138,12 +141,13 @@ export async function drawnOn(page: any, OPS: Record<string, number>, turn = pag
       if (d && a[0] !== OPS.endPath) drawn(a[0], d)
       if (cut && d) { const all = paths(d); if (all.length) now.clip = both(now.clip, around(all.flatMap(p => p.at))) }
       cut = false
-    } else if (images.has(f)) art(around([[0, 0], [1, 0], [0, 1], [1, 1]].map(p => put(now.m, p[0], p[1]))))
+    } else if (images.has(f) && !(a?.[1] * a?.[2] <= 16)) art(around([[0, 0], [1, 0], [0, 1], [1, 1]].map(p => put(now.m, p[0], p[1]))))
     else if (f === OPS.shadingFill) art(now.clip)
     else if (f === OPS.beginText) { text = [1, 0, 0, 1, 0, 0]; x = y = lx = ly = 0 }
     else if (f === OPS.setFont) {
       const font = page.commonObjs.has(a[0]) ? page.commonObjs.get(a[0]) : null
       now.size = Math.abs(a[1])
+      now.font = a[0]
       now.way = a[1] < 0 ? -1 : 1
       now.unit = font?.fontMatrix?.[0] ?? 0.001
     } else if (f === OPS.setCharSpacing) now.letters = a[0]
@@ -167,8 +171,8 @@ export function facesOn(page: any, styles: Record<string, any>): Record<string, 
     const tall = (style.ascent || 0.9) - (style.descent || -0.25)
     out[id] = {
       name,
-      bold: !!(f?.bold || f?.black) || /bold|black|heavy|[-,]b(d|i)?$|semibold|demi/i.test(name),
-      italic: !!f?.italic || /italic|oblique|[-,](it|bi|i)$/i.test(name),
+      bold: !!(f?.bold || f?.black) || /bold|black|heavy|[-,]b(d|i)?$|semibold|demi|-medi(ital|obli)?$|^(cm|sf|ec)bx/i.test(name),
+      italic: !!f?.italic || /ital|obli|[-,](it|bi|i)$|^(cm|sf|ec)(ti|bxti|sl|mi)\d/i.test(name),
       serif: !!f?.isSerifFont || style.fontFamily === 'serif' || /times|serif|david|frank|narkis(?!im)|garamond|georgia|cambria|minion|miriam libre/i.test(name) && !/sans/i.test(name),
       natural: tall > 1.02 && tall < 2 ? tall : 1.2, drop: Math.min(0.45, Math.max(0.15, -(style.descent || -0.22))),
     }

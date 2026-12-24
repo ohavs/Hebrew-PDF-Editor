@@ -27,9 +27,11 @@ const along = (sides: Side[], at: number, from: number, to: number): Edge | unde
 }
 /** White, or so near it that nobody sees */
 export const isWhite = (color: string) => /^#f[c-f]f[c-f]f[c-f]$/.test(color)
+/** How far inside something its sides are */
+export const off = (a: Rect, r: Rect) => [a.x - r.x, r.x + r.width - a.x - a.width, a.y - r.y, r.y + r.height - a.y - a.height]
 const fillOf = (fills: Fill[], r: Rect) => {
   let color: string | undefined
-  for (const f of fills) { const w = Math.min(r.x + r.width, f.rect.x + f.rect.width) - Math.max(r.x, f.rect.x), h = Math.min(r.y + r.height, f.rect.y + f.rect.height) - Math.max(r.y, f.rect.y); if (w > r.width * 0.8 && h > r.height * 0.7) color = f.color }
+  for (const f of fills) { const w = Math.min(r.x + r.width, f.rect.x + f.rect.width) - Math.max(r.x, f.rect.x), h = Math.min(r.y + r.height, f.rect.y + f.rect.height) - Math.max(r.y, f.rect.y); if (w > r.width * 0.8 && h > r.height * 0.7 && off(f.rect, r).filter(d => d > 3.5).length < 2) color = f.color }
   return color && !isWhite(color) ? color : undefined
 }
 

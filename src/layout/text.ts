@@ -1,10 +1,11 @@
 import type { Rect } from '../store/types'
 import type { ReadLine, Way } from '../read/order'
+import type { Note } from './notes'
 import { bandsOf } from './tables'
 
-export interface Look { font: string; serif: boolean; size: number; bold: boolean; italic: boolean; under: boolean; color: string; /** The colour it was marked with */ shade?: string; /** Of a line, and what of it is under the letters, next to its size */ natural: number; drop: number }
+export interface Look { font: string; serif: boolean; size: number; bold: boolean; italic: boolean; under: boolean; color: string; /** The colour it was marked with */ shade?: string; /** Of a line, and what of it is under the letters, next to its size */ natural: number; drop: number; /** Written small, over the line or under it */ rise?: 'up' | 'down'; /** Struck out */ strike?: boolean }
 /** Text in one look. A tab is a stretch of its own. */
-export interface Bit { text: string; look: Look }
+export interface Bit { text: string; look: Look; /** It is the mark of this note */ note?: Note }
 export type Align = 'start' | 'center' | 'end' | 'both'
 export interface Ruled { edge: { thick: number; color: string }; gap: number }
 export interface Para {
@@ -66,6 +67,13 @@ export interface Room { x0: number; x1: number; seen?: { x0: number; x1: number 
 export interface Dot { rect: Rect; used?: boolean }
 export interface Habits { /** From line to line, next to the size */ pitch: number; /** Whether whole lines reach both edges */ both: boolean; way: Way; /** Lines whose spaces were made wider, to reach the edge */ wider?: Array<{ y: number; x0: number; x1: number }> }
 
+/** What goes on in the next line. A word that was cut with a hyphen is one word, and may be cut there again. */
+export function glue(last: Bit, next: string) {
+  if (/\p{Script=Latin}*\p{Ll}{2}-$/u.test(last.text) && /^(?=\p{Script=Latin})\p{Ll}{2}/u.test(next)) last.text = last.text.slice(0, -1) + SOFT
+  else if (!/[^\s][-־]$/.test(last.text)) last.text += ' '
+}
+export const SOFT = '\u00ad'
+
 /** Bits of a row, with tabs where it is apart. */
 function bitsOf(row: Row, looks: Look[]): Bit[] {
   const out: Bit[] = [], add = (text: string, look: Look) => { if (!text) return; const last = out[out.length - 1]; if (last && last.look === look && text !== '\t' && last.text !== '\t') last.text += text; else out.push({ text, look }) }
@@ -104,7 +112,7 @@ export function parasOf(lines: ReadLine[], room: Room, habits: Habits, looks: Lo
   // A line in the other language that begins where the page begins goes the way of the page
   for (const r of rows) if (r.way !== habits.way) { const from = habits.way === 'rtl' ? room.x1 - r.x1 : r.x0 - room.x0, to = habits.way === 'rtl' ? r.x0 - room.x0 : room.x1 - r.x1; if (from < r.size * 0.5 && to > r.size * 2) r.way = habits.way }
   // Words spread over the whole line are apart, and are a line all the same
-  if (habits.both) for (const r of rows) if (r.parts.length > 1 && r.x0 - room.x0 < 1.8 && room.x1 - r.x1 < 1.8 && !r.parts.some(p => p.rect.width < r.size * 0.8)) r.spread = true
+  if (habits.both) for (const r of rows) if (r.parts.length > 1 && r.x0 - room.x0 < 1.8 && room.x1 - r.x1 < 1.8 && !r.parts.some(p => p.rect.width < r.size * 0.8) && r.parts.filter(p => /\S\s+\S|_{3}/.test(p.text)).length < Math.max(1, r.parts.length / 2 - 0.5)) r.spread = true
   const out: Array<{ rows: Row[]; mark?: Para['mark']; skip: number; textAt: number }> = []
   const roomOf = (r: Row) => room.cuts?.find(c => r.base > c.y0 && r.base < c.y1) ?? room
   const start = (r: Row, way: Way) => way === 'rtl' ? roomOf(r).x1 - r.x1 : r.x0 - roomOf(r).x0, end = (r: Row, way: Way) => way === 'rtl' ? r.x0 - roomOf(r).x0 : roomOf(r).x1 - r.x1
@@ -151,7 +159,7 @@ export function parasOf(lines: ReadLine[], room: Room, habits: Habits, looks: Lo
     else if (rows.length > 1) {
       const mids = s.map((v, i) => v - e[i]), hang = s.slice(1)
       if (range(mids) < 3 && Math.abs(mids[0]) < 4 && Math.max(...s) > size && range(s) > 1.5) align = 'center'
-      else if (range(e) < 1.6 && e[0] < 2 && range(s) > size * 1.5) align = 'end'
+      else if (range(e) < 1.6 && e[0] < 2 && range(s) > size * 1.5 && !(rows.length > 2 ? range(hang) < 1.6 : habits.both && s[1] < 1.6 && s[0] < size * 4)) align = 'end'
       else if (range(body) < 1.6 && body[0] < 1.6 && (rows.length > 2 || habits.both || habits.wider?.some(w => Math.abs(w.y - rows[0].base) < size * 0.3 && w.x0 < rows[0].x1 && w.x1 > rows[0].x0)) && (hang.length < 2 || range(hang) < 1.6)) align = 'both'
     } else if (!mark) {
       if (Math.abs(s[0] - e[0]) < Math.max(3, size * 0.35) && s[0] > size * 1.2) align = 'center'
@@ -161,7 +169,7 @@ export function parasOf(lines: ReadLine[], room: Room, habits: Habits, looks: Lo
     const bits: Bit[] = []
     rows.forEach((r, i) => {
       const own = bitsOf(r, looks), before = bits[bits.length - 1]
-      if (i && before && own[0]) { if (!/[^\s][-־]$/.test(before.text)) before.text += ' ' }
+      if (i && before && own[0]) glue(before, own[0].text)
       for (const b of own) { const l = bits[bits.length - 1]; if (l && l.look === b.look && l.text !== '\t' && b.text !== '\t') l.text += b.text; else bits.push(b) }
     })
     const rest = Math.min(...(s1.length ? rows.length > 1 && !mark ? s.slice(1) : s1 : [textAt])), indent = align === 'center' || align === 'end' ? 0 : mark ? (rows.length > 1 && Math.abs(s[1] - textAt) < size * 0.6 ? s[1] : textAt) : rows.length > 1 ? rest : s[0]

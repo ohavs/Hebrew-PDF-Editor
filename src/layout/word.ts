@@ -10,6 +10,6 @@ const hasText = (w: Written) => w.flows.some(f => f.items.some(({ block }) => bl
 export async function wordOf(pdfDoc: any, each?: (page: number) => void): Promise<Uint8Array | null> {
   const written = await writtenIn(pdfDoc, OPS as unknown as Record<string, number>, each)
   if (!hasText(written)) return null
-  const shots = await shotsOf(pdfDoc, written, (width, height) => Object.assign(document.createElement('canvas'), { width, height }), (canvas: HTMLCanvasElement, type) => new Promise((resolve, reject) => canvas.toBlob(b => b ? b.arrayBuffer().then(a => resolve(new Uint8Array(a)), reject) : reject(new Error('no picture')), `image/${type}`, 0.88)))
+  const shots = await shotsOf(pdfDoc, written, OPS, (width, height) => Object.assign(document.createElement('canvas'), { width, height }), (canvas: HTMLCanvasElement, type) => new Promise((resolve, reject) => canvas.toBlob(b => b ? b.arrayBuffer().then(a => resolve(new Uint8Array(a)), reject) : reject(new Error('no picture')), `image/${type}`, 0.88)))
   return docxOf(written, shots)
 }
