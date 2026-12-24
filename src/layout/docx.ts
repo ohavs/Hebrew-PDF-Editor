@@ -6,16 +6,20 @@ import { countNotes } from './notes'
 import type { Block, Picture, Table, TableCell } from './page'
 import { SOFT, type Bit, type Look, type Para, type Room } from './text'
 import type { Edge } from './tables'
+import type { Said } from './turned'
 import { widthsOf } from './widths'
 
 /** A picture as it goes into the file. */
 export interface Shot { bytes: Uint8Array; type: 'png' | 'jpeg' }
 
-const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"'
+const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"'
 const HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
 // eslint-disable-next-line no-control-regex
 const safe = (s: string) => s.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-const twips = (pt: number) => Math.round(pt * 20), emu = (pt: number) => Math.round(pt * 12700)
+/** The largest sheet that Word knows. Whatever is on a larger one is made smaller with it. */
+const SHEET = 1584
+let scale = 1
+const twips = (pt: number) => Math.round(pt * 20 * scale), emu = (pt: number) => Math.round(pt * 12700 * scale)
 const colorOf = (c: string) => /^#[0-9a-f]{6}$/i.test(c) ? c.slice(1).toUpperCase() : '000000'
 /** Nearly black is black: that is what was meant, and it changes with the theme of the reader. */
 const dark = (c: string) => { const n = parseInt(colorOf(c), 16); return (n >> 16) < 0x24 && ((n >> 8) & 255) < 0x24 && (n & 255) < 0x24 }
@@ -62,7 +66,7 @@ function fitOf(l: Look, kit: Kit, hebrew: boolean): Fit {
   return fit
 }
 function runProps(l: Look, kit: Kit, rtl: boolean, heading = false): string {
-  const { font, wide, more } = fitOf(l, kit, rtl), size = Math.round(l.size * 2), apart = Math.round(more * l.size * 20)
+  const { font, wide, more } = fitOf(l, kit, rtl), size = Math.max(2, Math.round(l.size * 2 * scale)), apart = Math.round(more * l.size * 20 * scale)
   return `<w:rPr>${font !== kit.font ? `<w:rFonts w:ascii="${safe(font)}" w:hAnsi="${safe(font)}" w:cs="${safe(font)}" w:eastAsia="${safe(font)}"/>` : ''}${l.bold ? '<w:b/><w:bCs/>' : heading ? '<w:b w:val="0"/><w:bCs w:val="0"/>' : ''}${l.italic ? '<w:i/><w:iCs/>' : ''}${l.strike ? '<w:strike/>' : ''}${dark(l.color) ? '' : `<w:color w:val="${colorOf(l.color)}"/>`}${apart ? `<w:spacing w:val="${apart}"/>` : ''}${wide !== 100 ? `<w:w w:val="${wide}"/>` : ''}${size !== Math.round(kit.doc.size * 2) || heading ? `<w:sz w:val="${size}"/><w:szCs w:val="${size}"/>` : ''}${l.under ? '<w:u w:val="single"/>' : ''}${l.shade ? `<w:shd w:val="clear" w:color="auto" w:fill="${colorOf(l.shade)}"/>` : ''}${l.rise ? `<w:vertAlign w:val="${l.rise === 'up' ? 'superscript' : 'subscript'}"/>` : ''}${rtl ? '<w:rtl/>' : ''}</w:rPr>`
 }
 function runsOf(bits: Bit[], way: 'rtl' | 'ltr', kit: Kit, heading = false): string {
@@ -115,8 +119,23 @@ function paraXml(p: Para, s: Shape, kit: Kit): string {
   return `<w:p><w:pPr>${props}</w:pPr>${s.start === 'column' ? '<w:r><w:br w:type="column"/></w:r>' : ''}${(s.hung ?? []).map(h => pictureRun(h.picture, kit, h.down)).join('')}${runsOf(p.bits, p.way, kit, !!p.heading)}</w:p>`
 }
 
+/** Text on its side, in a room of its own that is turned with it. */
+function saidXml({ blocks, room }: Said, kit: Kit): string {
+  const own = { x0: room.x, x1: room.x + room.width }
+  let at = room.y
+  return blocks.map(b => {
+    const l = lineOf(b, 1.2, true), before = b.first - (l.high - l.under) - at
+    at = b.last + l.under
+    return paraXml(b, { before, room: own, flow: own, usual: 1.2, cell: true }, kit)
+  }).join('') || '<w:p/>'
+}
+
 /** A picture in the line, or one that hangs so far under the beginning of its paragraph with the text around it, or stands at its place on the page. */
 function pictureRun(p: Picture, kit: Kit, down?: number | 'page'): string {
+  if (p.said) {
+    const id = kit.ids += 1, cx = emu(p.rect.width), cy = emu(p.rect.height)
+    return `<w:r><mc:AlternateContent><mc:Choice Requires="wps"><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="${1000 + id}" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>${emu(p.rect.x - (p.shift ?? 0))}</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>${emu(p.rect.y)}</wp:posOffset></wp:positionV><wp:extent cx="${cx}" cy="${cy}"/><wp:wrapNone/><wp:docPr id="${1000 + id}" name="Text ${id}"/><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:cNvSpPr txBox="1"/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></wps:spPr><wps:txbx><w:txbxContent>${saidXml(p.said, kit)}</w:txbxContent></wps:txbx><wps:bodyPr rot="0" vert="${{ up: 'vert270', down: 'vert', flat: 'horz' }[p.said.way]}" wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" anchor="t" anchorCtr="0"><a:noAutofit/></wps:bodyPr></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></mc:Choice></mc:AlternateContent></w:r>`
+  }
   const shot = kit.shots.get(p)
   if (!shot) return ''
   const n = kit.media.length + 1, name = `image${n}.${shot.type === 'png' ? 'png' : 'jpeg'}`, cx = emu(p.rect.width), cy = emu(p.rect.height)
@@ -126,7 +145,7 @@ function pictureRun(p: Picture, kit: Kit, down?: number | 'page'): string {
   return `<w:r><w:drawing>${open}<wp:docPr id="${n}" name="Picture ${n}"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${n}" name="${name}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rIdImage${n}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:${down === undefined ? 'inline' : 'anchor'}></w:drawing></w:r>`
 }
 
-const side = (name: string, e?: Edge) => e ? `<w:${name} w:val="single" w:sz="${Math.max(2, Math.min(48, Math.round(e.thick * 8)))}" w:space="0" w:color="${colorOf(e.color)}"/>` : `<w:${name} w:val="nil"/>`
+const side = (name: string, e?: Edge) => e ? `<w:${name} w:val="single" w:sz="${Math.max(2, Math.min(48, Math.round(e.thick * 8 * scale)))}" w:space="0" w:color="${colorOf(e.color)}"/>` : `<w:${name} w:val="nil"/>`
 
 function tableXml(t: Table, room: Room, flow: Room, kit: Kit, usual: number): string {
   const rtl = t.way === 'rtl', C = t.xs.length - 1, wide = (c: TableCell) => t.xs[c.col + c.cols] - t.xs[c.col], widths = Array.from({ length: C }, (_, i) => t.xs[i + 1] - t.xs[i])
@@ -142,8 +161,8 @@ function tableXml(t: Table, room: Room, flow: Room, kit: Kit, usual: number): st
       const col = rtl ? C - 1 - n : n, c = t.cells.find(x => x.row <= r && x.row + x.rows > r && x.col <= col && x.col + x.cols > col)
       if (!c) { cells.push(`<w:tc><w:tcPr><w:tcW w:w="${twips(widths[col])}" w:type="dxa"/></w:tcPr><w:p/></w:tc>`); n++; continue }
       const first = c.row === r, start = rtl ? c.right : c.left, end = rtl ? c.left : c.right
-      const props = `<w:tcPr><w:tcW w:w="${twips(wide(c))}" w:type="dxa"/>${c.cols > 1 ? `<w:gridSpan w:val="${c.cols}"/>` : ''}${c.rows > 1 ? `<w:vMerge${first ? ' w:val="restart"' : ''}/>` : ''}<w:tcBorders>${side('top', c.top)}${side('left', start)}${side('bottom', c.bottom)}${side('right', end)}</w:tcBorders>${c.fill ? `<w:shd w:val="clear" w:color="auto" w:fill="${colorOf(c.fill)}"/>` : ''}${c.stand !== 'top' ? `<w:vAlign w:val="${c.stand}"/>` : ''}</w:tcPr>`
-      let inner = '', at = c.rect.y
+      const props = `<w:tcPr><w:tcW w:w="${twips(wide(c))}" w:type="dxa"/>${c.cols > 1 ? `<w:gridSpan w:val="${c.cols}"/>` : ''}${c.rows > 1 ? `<w:vMerge${first ? ' w:val="restart"' : ''}/>` : ''}<w:tcBorders>${side('top', c.top)}${side('left', start)}${side('bottom', c.bottom)}${side('right', end)}</w:tcBorders>${c.fill ? `<w:shd w:val="clear" w:color="auto" w:fill="${colorOf(c.fill)}"/>` : ''}${c.turned ? `<w:textDirection w:val="${c.turned.way === 'up' ? 'btLr' : 'tbRl'}"/>` : ''}${c.stand !== 'top' && !c.turned ? `<w:vAlign w:val="${c.stand}"/>` : ''}</w:tcPr>`
+      let inner = first && c.turned ? saidXml(c.turned, kit) : '', at = c.rect.y
       const own = { x0: c.rect.x + cols[c.col].left, x1: c.rect.x + c.rect.width - cols[c.col + c.cols - 1].right }
       // Rows that are only as high as their lines: other computers have fonts that are a little higher
       const lines = c.blocks.reduce((n, b) => n + b.rows, 0), space = c.rect.height - (c.top?.thick ?? 0) / 2 - (c.bottom?.thick ?? 0) / 2 - 0.4, need = c.blocks.reduce((n, b) => n + b.rows * Math.max(b.pitch, Math.max(1.15, b.bits[0].look.natural) * b.size), 0), fit = lines && !c.pictures && need > space && space / lines > c.blocks[0].size * 0.8 ? space / lines : undefined
@@ -162,7 +181,7 @@ function tableXml(t: Table, room: Room, flow: Room, kit: Kit, usual: number): st
         // A row that is only as high as its line stays so: Word adds the lines around it
         if (c.blocks.length === 1 && b.rows === 1 && c.rows === 1) before = Math.min(before, c.rect.height - l.high * 1.035 - (c.top?.thick ?? 0) - (c.bottom?.thick ?? 0) / 2)
         // A line that only just fits does not have to keep away from the side it does not begin at
-        const left = own.x1 - own.x0 - b.rect.width, near = b.rows > 1 || left > 2 ? own : b.align === 'center' ? { x0: c.rect.x, x1: c.rect.x + c.rect.width } : leans(b) === 'right' ? { x0: c.rect.x, x1: own.x1 } : { x0: own.x0, x1: c.rect.x + c.rect.width }
+        const left = own.x1 - own.x0 - b.rect.width, kept = { x0: Math.min(own.x0, leans(b) === 'right' ? Math.max(c.rect.x, b.rect.x) : Infinity), x1: Math.max(own.x1, leans(b) === 'left' ? Math.min(c.rect.x + c.rect.width, b.rect.x + b.rect.width) : -Infinity) }, near = b.rows > 1 || left > 2 && b.align === 'center' ? kept : b.align === 'center' ? { x0: c.rect.x, x1: c.rect.x + c.rect.width } : leans(b) === 'right' ? { x0: c.rect.x, x1: own.x1 } : { x0: own.x0, x1: c.rect.x + c.rect.width }
         // In a cell the line is as high as the font: what is above it is room, and not a taller line
         inner += paraXml(b, { before: fit ? 0 : i || c.stand === 'top' ? before : 0, fit, room: near, flow: { x0: c.rect.x, x1: c.rect.x + c.rect.width }, usual, cell: true }, kit)
         at = b.last + l.under
@@ -180,7 +199,7 @@ function tableXml(t: Table, room: Room, flow: Room, kit: Kit, usual: number): st
 /** The lists: items that follow each other share one, and a new count begins a new one. */
 function lists(kit: Kit) {
   const paras: Para[] = []
-  for (const f of kit.doc.flows) for (const i of f.items) { if (i.block.kind === 'para') paras.push(i.block); else if (i.block.kind === 'table') for (const c of i.block.cells) paras.push(...c.blocks) }
+  for (const f of kit.doc.flows) for (const i of f.items) { if (i.block.kind === 'para') paras.push(i.block); else if (i.block.kind === 'table') for (const c of i.block.cells) paras.push(...c.blocks, ...c.turned?.blocks ?? []); else if (i.block.said) paras.push(...i.block.said.blocks) }
   // The last item of each list that may go on, the inner ones after those they are in
   let open: Para[] = []
   for (const p of paras) {
@@ -237,12 +256,13 @@ export function docxOf(doc: Written, shots: Map<Block, Shot>, has: Kit['has'] = 
   const starts = said.map(([r]) => r.starts).find(s => s !== undefined), sides = !!(doc.evenTop || doc.evenFoot), mine = said.filter(([, , type]) => !sides || (type === 'default') === ((starts ?? 1) % 2 === 1)), again = mine.filter(([r]) => r.on.has(0)).map(([r, kind, , id]) => [r, kind, id] as const), alone = doc.pages.length > 1 && again.length < mine.length || !!doc.firstFoot
   if (!alone) again.length = 0
   if (doc.firstFoot) { said.push([doc.firstFoot, 'footer', 'first', 'rIdFirstFoot']) }
-  const xml: string[] = [], one = doc.flows.filter(f => f.columns === 1)
+  const xml: string[] = []
   let margin = doc.margin
+  const fitting = (f?: Flow) => f ? Math.min(1, SHEET / Math.max(f.width, f.height)) : 1
   doc.flows.forEach((flow, n) => {
-    const outer = one.find(f => f.width === flow.width && f.height === flow.height), text: Room = flow.columns > 1 ? { x0: Math.min(flow.rooms[flow.rooms.length - 1].x0, flow.rooms[0].x0), x1: Math.max(flow.rooms[0].x1, flow.rooms[flow.rooms.length - 1].x1) } : flow.rooms[0]
+    scale = fitting(flow)
+    const text: Room = flow.columns > 1 ? { x0: Math.min(flow.rooms[flow.rooms.length - 1].x0, flow.rooms[0].x0), x1: Math.max(flow.rooms[0].x1, flow.rooms[flow.rooms.length - 1].x1) } : flow.rooms[0]
     const before = doc.flows[n - 1], sameSheet = (a?: Flow, b?: Flow) => !!a && !!b && Math.abs(a.width - b.width) < 2 && Math.abs(a.height - b.height) < 2, page = flow.items[0]?.page ?? 0, fresh = !before || before.items[before.items.length - 1]?.page !== page
-    void outer
     margin = flow.margin ?? margin
     const gaps = flow.rooms.slice(1).map((r, i) => flow.way === 'rtl' ? flow.rooms[i].x0 - r.x1 : r.x0 - flow.rooms[i].x1), cols = flow.columns > 1 ? `<w:cols w:num="${flow.columns}" w:equalWidth="0">${flow.rooms.map((r, i) => `<w:col w:w="${twips(r.x1 - r.x0)}"${i < gaps.length ? ` w:space="${twips(gaps[i])}"` : ''}/>`).join('')}</w:cols>` : '<w:cols w:space="720"/>'
     const refs = n ? '' : said.map(([, kind, type, id]) => `<w:${kind}Reference w:type="${type}" r:id="${id}"/>`).join('') + again.map(([, kind, id]) => `<w:${kind}Reference w:type="first" r:id="${id}"/>`).join('')
@@ -252,13 +272,13 @@ export function docxOf(doc: Written, shots: Map<Block, Shot>, has: Kit['has'] = 
     const loose = !flow.items.some((it, i) => it.end && it.end.page !== it.page || flow.items[i + 1] && flow.items[i + 1].page !== it.page && flow.items[i + 1].start !== 'page') && (doc.flows[n + 1]?.items[0]?.page ?? -1) !== flow.items[flow.items.length - 1]?.page
     // A little more room at the bottom than there was: a line that comes out higher elsewhere does not move to another page
     const count = kit.counted && (kit.counted.each || kit.counted.start !== 1) ? `<w:footnotePr>${kit.counted.each ? '' : `<w:numStart w:val="${kit.counted.start}"/>`}<w:numRestart w:val="${kit.counted.each ? 'eachPage' : 'continuous'}"/></w:footnotePr>` : ''
-    const section = `<w:sectPr>${refs}${count}<w:type w:val="${n && sameSheet(before, flow) && !fresh ? 'continuous' : 'nextPage'}"/><w:pgSz w:w="${twips(flow.width)}" w:h="${twips(flow.height)}"${flow.width > flow.height ? ' w:orient="landscape"' : ''}/><w:pgMar w:top="${twips(margin.top)}" w:right="${twips(flow.width - text.x1)}" w:bottom="${twips(Math.max(Math.min(18, Math.max(4, margin.bottom - 10)), margin.bottom - doc.size * (loose ? 3 : 0.6)))}" w:left="${twips(text.x0)}" w:header="${twips(headless ? 10 : Math.max(8, (doc.top ?? doc.evenTop)?.from ?? 35))}" w:footer="${twips(Math.max(8, (doc.foot ?? doc.evenFoot ?? doc.firstFoot)?.from ?? 35))}" w:gutter="0"/>${n || starts === undefined || starts === 1 ? '' : `<w:pgNumType w:start="${starts}"/>`}${cols}${n || !alone ? '' : '<w:titlePg/>'}${flow.way === 'rtl' ? '<w:bidi/>' : ''}</w:sectPr>`
+    const section = `<w:sectPr>${refs}${count}<w:type w:val="${n && sameSheet(before, flow) && !fresh ? 'continuous' : 'nextPage'}"/><w:pgSz w:w="${twips(flow.width)}" w:h="${twips(flow.height)}"${flow.width > flow.height ? ' w:orient="landscape"' : ''}/><w:pgMar w:top="${twips(margin.top)}" w:right="${twips(flow.width - text.x1)}" w:bottom="${twips(Math.max(Math.min(18, Math.max(4, margin.bottom - 10)), margin.bottom - doc.size * (loose ? 3 : doc.squeezed || !kit.has(familyOf(doc.font, doc.serif)) ? 1.7 : 0.6)))}" w:left="${twips(text.x0)}" w:header="${twips(headless ? 10 : Math.max(8, (doc.top ?? doc.evenTop)?.from ?? 35))}" w:footer="${twips(Math.max(8, (doc.foot ?? doc.evenFoot ?? doc.firstFoot)?.from ?? 35))}" w:gutter="0"/>${n || starts === undefined || starts === 1 ? '' : `<w:pgNumType w:start="${starts}"/>`}${cols}${n || !alone ? '' : '<w:titlePg/>'}${flow.way === 'rtl' ? '<w:bidi/>' : ''}</w:sectPr>`
     let at: number | null = null, last = { page: -1, column: -1 }, held: { p: Para; shape: Shape } | null = null
     const out: string[] = [], let_go = () => { if (held) out.push(paraXml(held.p, held.shape, kit)); held = null }
     let hung: Picture[] = [], begins: Flow['items'][number]['start']
     const thin = (line: number, inner = '', props = '') => `<w:p><w:pPr>${props}<w:spacing w:before="0" w:after="0" w:line="${twips(Math.max(1, line))}" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/></w:rPr></w:pPr>${inner}</w:p>`
     /** What has no paragraph after it to hang on gets one of its own */
-    const drop = () => { if (!hung.length) return; let_go(); out.push(thin(1, hung.map(p => pictureRun(p, kit, 'page')).join(''))); hung = [] }
+    const drop = (start?: Flow['items'][number]['start']) => { if (!hung.length) return false; let_go(); out.push(thin(1, (start === 'column' ? '<w:r><w:br w:type="column"/></w:r>' : '') + hung.map(p => pictureRun(p, kit, 'page')).join(''), start === 'page' ? '<w:pageBreakBefore/>' : '')); hung = []; return true }
     // What stands over a table, or beside it, at its place on the page hangs on something before it: after it may be another page
     const items = [...flow.items]
     for (let i = 1; i < items.length; i++) {
@@ -267,11 +287,12 @@ export function docxOf(doc: Written, shots: Map<Block, Shot>, has: Kit['has'] = 
       items.splice(i - 1, 2, { ...items[i], start: t.start }, { ...t, start: undefined })
       i = Math.max(0, i - 2)
     }
-    for (const [i, { block, page: pg, column, start: at_, end }] of items.entries()) {
-      const next = items[i + 1], start = at_ ?? begins
+    for (const [i, { block, page: pg, column, start: at_, end, room: less }] of items.entries()) {
+      if (last.page !== pg && drop(begins)) begins = undefined
+      const next = items[i + 1]
+      let start = at_ ?? begins
       begins = undefined
-      if (last.page !== pg) drop()
-      const own = doc.pages[pg], room = flow.columns > 1 ? flow.rooms[column] : own.room, base = flow.columns > 1 ? flow.rooms[column] : flow.rooms[0], usual = own.habits.pitch
+      const own = doc.pages[pg], room = less ?? (flow.columns > 1 ? flow.rooms[column] : own.room), base = flow.columns > 1 ? flow.rooms[column] : flow.rooms[0], usual = own.habits.pitch
       if (last.page !== pg || last.column !== column) at = start || last.page !== pg || !out.length && !held ? (last.page === pg && !(start === 'column' && fresh) || !out.length && !held && !fresh ? null : flow.columns > 1 && !start && (out.length || held) ? null : margin.top) : null
       if (at === null && !out.length && !held && before && !fresh) { const tail = before.items[before.items.length - 1].block; at = tail.kind === 'para' ? tail.last + lineOf(tail, usual).under : tail.rect.y + tail.rect.height }
       if (block.kind === 'para') {
@@ -279,7 +300,7 @@ export function docxOf(doc: Written, shots: Map<Block, Shot>, has: Kit['has'] = 
         let_go()
         let gap = at === null ? 0 : head - at
         const own_ = hung.map(picture => ({ picture, // A line that ends a little lower than the picture begins is over it, and not beside it
-          down: picture.beside === 'block' || picture.beside === 'back' ? 'page' as const : picture.rect.y - head + (at !== null && at > picture.rect.y && at - picture.rect.y < 7 ? at - picture.rect.y + 0.6 : 0) }))
+          down: picture.beside !== 'one' && picture.beside !== 'both' ? 'page' as const : picture.rect.y - head + (at !== null && at > picture.rect.y && at - picture.rect.y < 7 ? at - picture.rect.y + 0.6 : 0) }))
         hung = []
         // What hangs is measured from the text, whatever is over it
         if (own_.length && gap > 1 && !start) { out.push(thin(gap)); gap = 0 }
@@ -297,7 +318,7 @@ export function docxOf(doc: Written, shots: Map<Block, Shot>, has: Kit['has'] = 
           continue
         }
         if (block.kind === 'picture' && block.beside) { hung.push(block); begins = start; last = { page: pg, column }; continue }
-        drop()
+        if (drop(start)) start = undefined
         if (block.kind === 'table') {
           if (held && !start) { (held as { shape: Shape }).shape.after = gap; let_go() }
           else { let_go(); if (out.length && out[out.length - 1].startsWith('<w:tbl>') || start || gap > 2) out.push(`<w:p><w:pPr>${start === 'page' ? '<w:pageBreakBefore/>' : ''}<w:spacing w:before="0" w:after="0" w:line="${twips(Math.max(1, gap))}" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/></w:rPr></w:pPr>${start === 'column' ? '<w:r><w:br w:type="column"/></w:r>' : ''}</w:p>`) }
@@ -311,7 +332,7 @@ export function docxOf(doc: Written, shots: Map<Block, Shot>, has: Kit['has'] = 
       }
       last = { page: end?.page ?? pg, column: end?.column ?? column }
     }
-    drop()
+    drop(begins)
     // Columns are as long as each other only where something comes after them
     const last_ = n === doc.flows.length - 1, even = last_ && flow.columns > 1, end = last_ && !even
     if (!end && held) { (held as { shape: Shape }).shape.section = section; let_go() }
@@ -320,6 +341,7 @@ export function docxOf(doc: Written, shots: Map<Block, Shot>, has: Kit['has'] = 
     if (even) xml.push('<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/></w:pPr></w:p>', section.replace(refs, '').replace(/<w:type w:val="\w+"\/>/, '<w:type w:val="continuous"/>').replace(cols, '<w:cols w:space="720"/>'))
     if (end) xml.push(section)
   })
+  scale = fitting(doc.flows[0])
   const font = safe(kit.font), size = Math.round(doc.size * 2), rtl = doc.way === 'rtl', levels = [1, 2, 3, 4].map(n => `<w:style w:type="paragraph" w:styleId="Heading${n}"><w:name w:val="heading ${n}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="9"/><w:qFormat/><w:pPr><w:keepNext/><w:outlineLvl w:val="${n - 1}"/></w:pPr><w:rPr><w:b/><w:bCs/></w:rPr></w:style>`).join('')
   const flow = doc.flows[0] ?? { rooms: [{ x0: 0, x1: 0 }] } as Flow, files: Record<string, Uint8Array> = {}, extra: Array<[string, string, string]> = []
   const put = (name: string, s: string) => { files[name] = strToU8(s) }
@@ -334,5 +356,6 @@ export function docxOf(doc: Written, shots: Map<Block, Shot>, has: Kit['has'] = 
   if (kit.nums.length) put('word/numbering.xml', `${HEAD}<w:numbering ${W}>${kit.lists.join('')}${kit.nums.join('')}</w:numbering>`)
   put('word/_rels/document.xml.rels', `${HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdStyles" Type="${R}/styles" Target="styles.xml"/><Relationship Id="rIdSettings" Type="${R}/settings" Target="settings.xml"/>${kit.nums.length ? `<Relationship Id="rIdLists" Type="${R}/numbering" Target="numbering.xml"/>` : ''}${extra.map(([id, type, file]) => `<Relationship Id="${id}" Type="${R}/${type}" Target="${file}"/>`).join('')}${kit.media.map((m, i) => `<Relationship Id="rIdImage${i + 1}" Type="${R}/image" Target="media/${m.name}"/>`).join('')}</Relationships>`)
   for (const m of kit.media) files[`word/media/${m.name}`] = m.bytes
+  scale = 1
   return zipSync(files)
 }

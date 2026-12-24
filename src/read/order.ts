@@ -93,8 +93,10 @@ export function readLine({ runs, rect }: Line, page?: Way): ReadLine {
   parts.forEach((part, n) => {
     if (part.way !== way) part.pieces.reverse()
     part.pieces.forEach((p, i) => {
+      const last = i ? part.pieces[i - 1] : n ? parts[n - 1].pieces[parts[n - 1].pieces.length - 1] : p
       const gap = i ? between(part.pieces[i - 1], p) : n ? between(spread(parts[n - 1].pieces), spread(part.pieces)) : 0
-      if (gap > rect.height * SPACE && !/\s$/.test(text) && !/^\s/.test(p.str)) text += ' '
+      // The space after small letters is as wide as theirs
+      if (gap > Math.min(rect.height * SPACE, Math.min(last.size, p.size) * 0.2) && !/\s$/.test(text) && !/^\s/.test(p.str)) text += ' '
       p.at = text.length
       p.way = part.way
       text += p.str

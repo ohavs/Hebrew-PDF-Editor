@@ -79,7 +79,8 @@ function bitsOf(row: Row, looks: Look[]): Bit[] {
   const out: Bit[] = [], add = (text: string, look: Look) => { if (!text) return; const last = out[out.length - 1]; if (last && last.look === look && text !== '\t' && last.text !== '\t') last.text += text; else out.push({ text, look }) }
   row.parts.forEach((part, n) => {
     const own = part.pieces
-    if (n) add(row.spread ? ' ' : '\t', looks[own[0].look ?? 0])
+    // What is between them is not lined, though each of them may be
+    if (n) { const l = looks[own[0].look ?? 0]; add(row.spread ? ' ' : '\t', !row.spread && (l.under || l.strike || l.shade) ? { ...l, under: false, strike: undefined, shade: undefined } : l) }
     own.forEach((p, i) => add(part.text.slice(p.at, own[i + 1]?.at ?? part.text.length).replace(/\s+/g, ' '), looks[p.look ?? 0]))
   })
   if (out[0]) out[0].text = out[0].text.replace(/^ +/, '')
@@ -135,6 +136,8 @@ export function parasOf(lines: ReadLine[], room: Room, habits: Habits, looks: Lo
     const goesOn = () => {
       if (!p || !prev || mark || (r.parts.length > 1 && !r.spread) || (prev.parts.length > 1 && !prev.spread)) return false
       if (Math.abs(r.size - prev.size) > 0.7) return false
+      // A line that begins with a raised number is a note, and the one before it was another
+      if (looks[piece.look ?? 0].rise === 'up' && /^(\d{1,3}|[*†‡§]{1,3})$/.test(piece.str.trim())) return false
       const step = r.base - prev.base, usual = p.rows.length > 1 ? prev.base - p.rows[p.rows.length - 2].base : Math.max(habits.pitch, 1) * Math.max(r.size, prev.size)
       if (step <= r.size * 0.5 || step > usual * 1.13 + 0.8 && (p.rows.length > 1 || step > usual * 1.18 + 1)) return false
       if (p.rows.length === 1 && boldAll(prev) !== boldAll(r) && prev.text.length < 90) return false

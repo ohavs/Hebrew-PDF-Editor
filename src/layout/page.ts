@@ -2,17 +2,18 @@ import type { Rect } from '../store/types'
 import { readLine, wayOfPage, type ReadLine, type Way } from '../read/order'
 import { groupIntoLines, pageRuns, type Run } from '../utils/textEdit'
 import { drawnOn, facesOn, type Bar, type Drawn, type Ink, type Face, type Letters } from './drawn'
+import { lying, type Said } from './turned'
 import { widthsOf } from './widths'
 import { off, bandsOf, boxGrid, inside, isWhite, looseGrids, ruledGrids, spread, type Grid, type GridCell } from './tables'
 import { gaugeOf, habitsOf, parasOf, rowsIn, settleMarks, type Align, type Dot, type Gauge, type Habits, type Look, type Para, type Room } from './text'
 
-export interface TableCell extends GridCell { blocks: Para[]; pictures?: Picture[]; stand: 'top' | 'center' | 'bottom' }
+export interface TableCell extends GridCell { blocks: Para[]; pictures?: Picture[]; /** What is written in it on its side */ turned?: Said; stand: 'top' | 'center' | 'bottom' }
 export interface Table { kind: 'table'; way: Way; rect: Rect; /** Its first row is said again on every page; where it ends, on the last of them */ again?: boolean; tail?: number; /** Something stands beside it, and it stands at its place on the page */ beside?: boolean; shift?: number; xs: number[]; ys: number[]; cells: TableCell[] }
-export interface Picture { kind: 'picture'; rect: Rect; align: Align; /** Text stands beside it: at one side of it, or at both */ beside?: 'one' | 'both' | 'block' | 'back'; /** How far from it the text ends */ clear?: number; /** How far it was moved from where it is on the page */ shift?: number; /** The page it is on, where it is inside a table */ page?: number }
+export interface Picture { kind: 'picture'; rect: Rect; align: Align; /** Text stands beside it: at one side of it, or at both */ beside?: 'one' | 'both' | 'block' | 'back' | 'page'; /** How far from it the text ends */ clear?: number; /** How far it was moved from where it is on the page */ shift?: number; /** The page it is on, where it is inside a table */ page?: number; /** No picture, but text on its side */ said?: Said; /** Of all that is there, only what these operations of the page draw */ only?: number[] }
 export type Block = Para | Table | Picture
 /** What stands under one another: one column, or a few side by side. */
-export interface Section { columns: Array<{ room: Room; blocks: Block[] }> }
-export interface PageLayout { width: number; height: number; way: Way; room: Room; sections: Section[]; habits: Habits; /** Pictures that text is written on: they stand behind it, without it */ backs: Picture[]; /** From where to where the notes at its end were */ notes?: { top: number; low: number } }
+export interface Section { /** One picture of the whole page, and no text to tell where text stands */ bare?: boolean; columns: Array<{ room: Room; blocks: Block[]; /** Something stands beside it, and it has only this room */ beside?: boolean }> }
+export interface PageLayout { width: number; height: number; way: Way; room: Room; sections: Section[]; habits: Habits; /** How far it was turned to be read */ turn?: number; /** Pictures that text is written on: they stand behind it, without it */ backs: Picture[]; /** From where to where the notes at its end were */ notes?: { top: number; low: number } }
 
 const right = (r: Rect) => r.x + r.width, bottom = (r: Rect) => r.y + r.height
 const touch = (a: Rect, b: Rect, near = 0) => a.x < right(b) + near && b.x < right(a) + near && a.y < bottom(b) + near && b.y < bottom(a) + near
@@ -20,7 +21,7 @@ const unite = (a: Rect, b: Rect): Rect => { const x = Math.min(a.x, b.x), y = Ma
 const middle = (n: number[]) => [...n].sort((a, b) => a - b)[n.length >> 1]
 
 /** What is needed of a page to know how it is built. A scan is made of the same. */
-export interface Parts { width: number; height: number; runs: Run[]; looks: Look[]; drawn: Drawn; /** By the names of the fonts */ letters?: Map<string, Letters> }
+export interface Parts { width: number; height: number; runs: Run[]; looks: Look[]; drawn: Drawn; /** By the names of the fonts */ letters?: Map<string, Letters>; /** How far the page was turned to be read, and how far its text was moved */ turn?: number; moved?: number; /** Nothing on it can be read: it is what it looks like */ bare?: boolean; /** The page as those see it who read what is on its side */ sides?: { up?: Parts; down?: Parts } }
 
 export function addLetters(all: Map<string, Letters>, font: string, own: Letters) {
   const to = all.get(font) ?? all.set(font, new Map()).get(font)!
@@ -92,11 +93,15 @@ function raised(runs: Run[], looks: Look[], keys: Map<string, number>) {
 }
 
 /** The runs of a page, each with how it looks. */
-export async function partsOf(pdfDoc: any, n: number, OPS: Record<string, number>, turn = 0): Promise<Parts> {
+export async function partsOf(pdfDoc: any, n: number, OPS: Record<string, number>, turn = 0, side = false): Promise<Parts> {
   const page = await pdfDoc.getPage(n + 1), rotation = ((page.rotate || 0) + turn) % 360, { width, height } = page.getViewport({ scale: 1, rotation })
   const { styles } = await page.getTextContent(), drawn = await drawnOn(page, OPS, rotation), faces = facesOn(page, styles), all = (await pageRuns(pdfDoc, n, turn)).runs
-  const looks: Look[] = [], keys = new Map<string, number>(), typed = await filledIn(page, rotation)
+  const lies = side ? null : lying(drawn)
+  if (lies) { const by = lies === 'up' ? 90 : 270; return { ...await partsOf(pdfDoc, n, OPS, turn + by, true), turn: turn + by } }
+  const looks: Look[] = [], keys = new Map<string, number>(), typed = side ? new Map<Run, Face>() : await filledIn(page, rotation)
   all.push(...typed.keys())
+  // A soft hyphen that is printed is a hyphen
+  for (const r of all) if (r.str.includes('\u00ad')) r.str = r.str.replace(/\u00ad/g, '-')
   const under = new Set<Bar>()
   // What was covered is not written: a page is made again as it is seen
   const over = (list: Ink[], r: Run) => list.reduce((sum, k) => sum + (Math.abs(k.y - r.baseline) < 1.6 ? Math.max(0, Math.min(k.x1, r.x + r.width) - Math.max(k.x0, r.x)) : 0), 0)
@@ -141,10 +146,14 @@ export async function partsOf(pdfDoc: any, n: number, OPS: Record<string, number
   page.cleanup?.()
   const letters = new Map<string, Letters>()
   for (const [id, own] of drawn.letters) if (faces[id]?.name) addLetters(letters, faces[id].name, own)
-  return { width, height, runs, looks, drawn, letters }
+  const sides: Parts['sides'] = {}
+  if (!side) for (const [way, by] of [['up', 90], ['down', 270]] as const) if (drawn.aslant.some(a => a.way === way)) sides[way] = await partsOf(pdfDoc, n, OPS, turn + by, true)
+  // Some files do not say which letters they show. Pages that were scanned have none
+  const said = runs.map(r => r.str).join('').replace(/\s/g, ''), odd = said.replace(/[^\x00-\x1f\x7f-\x9f\ufffd\ue000-\uf8ff]/g, '').length, bare = said ? odd > said.length * 0.3 : drawn.art.some(a => a.width * a.height > width * height * 0.8)
+  return { width, height, runs: bare ? [] : runs, looks, drawn, letters, sides: bare ? {} : sides, turn, bare }
 }
 
-const linesOf = (runs: Run[], way: Way, apart?: number): ReadLine[] => runs.length ? groupIntoLines(runs, apart).map(l => readLine(l, way)).filter(l => l.text.trim()) : []
+export const linesOf = (runs: Run[], way: Way, apart?: number): ReadLine[] => runs.length ? groupIntoLines(runs, apart).map(l => readLine(l, way)).filter(l => l.text.trim()) : []
 
 /** The columns of cells begin or end together, and so tell how their text stands. */
 function filled(grid: Grid, runs: Run[], way: Way, habits: Habits, looks: Look[], gauge: Gauge): Table {
@@ -257,7 +266,7 @@ function boxes({ runs, drawn, h, way, grids, size }: Known) {
 }
 
 /** Which of them are near each other, one through the other. */
-function clusters(rects: Rect[], slack: number): number[][] {
+export function clusters(rects: Rect[], slack: number): number[][] {
   const order = rects.map((_, i) => i).sort((a, b) => rects[a].x - rects[b].x), up = rects.map((_, i) => i), root = (i: number): number => { while (up[i] !== i) i = up[i] = up[up[i]]; return i }
   let open: number[] = []
   for (const i of order) {
@@ -298,9 +307,25 @@ function charts(grids: Grid[], drawn: Drawn, runs: Run[], h: number): Rect[] {
   })
 }
 
+/** A drawing with numbers beside it one over the other, or under it one after the other, is a graph with its scale, and what is written around it belongs to it. */
+function graphs(drawn: Drawn, runs: Run[], h: number, size: number): Rect[] {
+  const marks = runs.filter(r => r.str.trim().length < 9 && /\d/.test(r.str) && !/\p{L}{3}/u.test(r.str)), box = (r: Run): Rect => ({ x: r.x, y: r.y, width: r.width, height: r.height })
+  return joined(drawn.art.filter(a => a.width * a.height < size * 0.4), 1).filter(a => a.width > h * 6 && a.height > h * 4).flatMap(a => {
+    const beside = marks.filter(r => r.y > a.y - h * 2.5 && bottom(r) < bottom(a) + h * 2.5 && (right(r) < a.x + h && right(r) > a.x - h * 3.5 || r.x > right(a) - h && r.x < right(a) + h * 3.5))
+    const below = marks.filter(r => r.x > a.x - h * 2.5 && right(r) < right(a) + h * 2.5 && r.y > bottom(a) - h && r.y < bottom(a) + h * 5)
+    const line = [...[(r: Run) => right(r), (r: Run) => r.x].map(f => beside.map(r => beside.filter(o => Math.abs(f(o) - f(r)) < 1.5))), below.map(r => below.filter(o => Math.abs(o.baseline - r.baseline) < 1))].flat().sort((x, z) => z.length - x.length)[0]
+    if (!line || line.length < 4 || new Set(line.map(r => Math.round(r.y / 3) + ',' + Math.round(r.x / 3))).size < 4) return []
+    let all = [a, ...line.map(box)].reduce(unite)
+    for (let i = 0; i < 2; i++) all = runs.filter(r => touch(all, r, h * 0.9) && r.width < all.width * 0.45 && r.str.trim().length < 24).reduce((u: Rect, r) => unite(u, box(r)), all)
+    return [all]
+  })
+}
+
 /** Boxes beside each other with arrows or lines between them are a drawing, and Word has no better way to say it. */
-function diagram(grids: Grid[], drawn: Drawn, h: number): Rect | null {
+function diagram(grids: Grid[], drawn: Drawn, h: number, runs: Run[]): Rect | null {
   const boxes = grids.filter(g => g.cells.length === 1).map(frame)
+  // Boxes that hold whole paragraphs are the parts of a page
+  if (boxes.some(b => runs.reduce((n, r) => inside(r, b, 1) ? n + r.str.trim().length : n, 0) > 500)) return null
   if (boxes.length < 3 || !boxes.some(a => boxes.some(b => Math.min(bottom(a), bottom(b)) - Math.max(a.y, b.y) > h * 0.8 && (right(a) < b.x || right(b) < a.x)))) return null
   const all = boxes.reduce(unite), of = (r: Rect) => touch(r, all) && !boxes.some(b => touch(r, b, -2)), bars = [...drawn.across, ...drawn.down].map(b => ({ x: b.x0, y: b.y0, width: b.x1 - b.x0, height: b.y1 - b.y0 }))
   const links = [...drawn.art, ...bars.filter(b => boxes.filter(o => touch(o, b, 3)).length > 0 && !boxes.some(o => inside(b, o, 3)))].filter(of)
@@ -374,7 +399,8 @@ function blanks({ runs, drawn, grids, h }: Known, looks: Look[], wide: number, t
 }
 
 /** How a page is built, from what is printed on it. */
-export function layoutOf({ width, height, runs: printed, looks, drawn: lines_ }: Parts, known?: { both?: boolean }): PageLayout {
+export function layoutOf({ width, height, runs: printed, looks, drawn: lines_, turn, bare }: Parts, known?: { both?: boolean }): PageLayout {
+  if (bare) return { width, height, way: 'ltr', room: { x0: 0, x1: width }, sections: [{ bare, columns: [{ room: { x0: width * 0.12, x1: width * 0.88 }, blocks: [{ kind: 'picture', rect: { x: 0, y: 0, width, height }, align: 'start', beside: 'page' }] }] }], habits: { pitch: 1.2, both: false, way: 'ltr' }, backs: [], turn }
   let runs = printed, drawn = lines_
   const gauge = gaugeOf(runs), way = wayOfPage(runs), h = runs.length ? middle(runs.map(r => r.height)) : 12, page = { x: 0, y: 0, width, height }
   // Small round things are dots of a list. A picture of the whole page is what the page was scanned as.
@@ -382,7 +408,7 @@ export function layoutOf({ width, height, runs: printed, looks, drawn: lines_ }:
   const grids = ruledGrids(drawn, page).filter(g => { const box = { x: g.xs[0], y: g.ys[0], width: g.xs[g.xs.length - 1] - g.xs[0], height: g.ys[g.ys.length - 1] - g.ys[0] }; return runs.some(r => inside(r, box, 0)) })
   boxes({ runs, drawn, h, way, grids, size: width * height })
   const boxOf = (g: Grid): Rect => ({ x: g.xs[0], y: g.ys[0], width: g.xs[g.xs.length - 1] - g.xs[0], height: g.ys[g.ys.length - 1] - g.ys[0] })
-  const whole = diagram(grids, drawn, h), drawing = joined([...whole ? [whole] : [], ...pieces(grids, drawn, runs, h, width), ...charts(grids, drawn, runs, h)], 0)
+  const whole = diagram(grids, drawn, h, runs), drawing = joined([...whole ? [whole] : [], ...pieces(grids, drawn, runs, h, width), ...charts(grids, drawn, runs, h), ...graphs(drawn, runs, h, width * height)], 0)
   for (let i = grids.length; i--;) if (drawing.some(d => inside(boxOf(grids[i]), d, 0))) grids.splice(i, 1)
   const lines0 = drawn.across.length ? blanks({ runs, drawn, h, way, grids, size: width * height }, looks, width, looseGrids(linesOf(runs, way, 0.55), drawn, new Set<Bar>()).map(frame)) : null
   if (lines0?.used.size) { runs = lines0.runs; drawn = { ...drawn, across: drawn.across.filter(b => !lines0.used.has(b)) } }
@@ -390,14 +416,24 @@ export function layoutOf({ width, height, runs: printed, looks, drawn: lines_ }:
   let art: Rect[] = [...drawing, ...drawn.art.filter(a => (a.width >= h * 0.7 || a.height >= h * 0.7) && a.width * a.height < width * height * 0.8), ...shapes({ runs, drawn, h, way, grids, size: width * height })]
   // Where whole lines are written on a picture, it is what is behind them
   const under = (a: Rect) => {
-    const own = free.filter(r => inside(r, a, 0) && /[\p{L}\p{N}]/u.test(r.str))
+    const own = runs.filter(r => inside(r, a, 0) && /[\p{L}\p{N}]/u.test(r.str) && !drawing.some(d => inside(r, d, 0)))
     if (!own.length || drawing.some(d => inside(a, d, 1))) return false
-    const lines = linesOf(own, way), words = lines.filter(l => l.text.trim().length > 24 || l.text.trim().split(/\s+/).length > 3), room = own.reduce((n, r) => n + r.width * r.height, 0) / (a.width * a.height)
+    const lines = linesOf(own, way), words = lines.filter(l => l.text.trim().length > 24 && /\p{L}{3}/u.test(l.text) || (l.text.match(/\p{L}{2,}/gu)?.length ?? 0) > 3), room = own.reduce((n, r) => n + r.width * r.height, 0) / (a.width * a.height)
     return words.length > 1 || own.length > 24 && room > 0.1 || a.height < h * 3 && lines.length === 1 && lines[0].rect.width > a.width * 0.5 && /\p{L}{3}/u.test(lines[0].text)
   }
   const large = art.filter(a => a.width > h * 12 && a.height > h * 6 && !drawing.includes(a) && under(a))
   art = art.filter(a => !large.includes(a))
+  // Letters that were drawn, and not written, are a word when they stand beside each other
+  const letters = drawn.art.filter(a => Math.max(a.width, a.height) < h * 3 && Math.max(a.width, a.height) > 1 && !drawing.some(d => touch(d, a))), words = clusters(letters.map(a => ({ ...a, x: a.x - h * 0.3, width: a.width + h * 0.6 })), 0.5).filter(c => c.length > 2).map(c => c.map(i => letters[i])).filter(c => { const all = c.reduce(unite); return all.width > all.height && !runs.some(r => touch(r, all, -1)) })
+  if (words.length) art = [...art.filter(a => !words.some(w => w.includes(a))), ...words.map(w => w.reduce(unite))]
   art = joined(art, 3).filter(a => a.width > 6 && a.height > 6)
+  // The empty side of a picture may reach under the text beside it
+  art = art.map(a => {
+    if (drawing.some(d => touch(d, a))) return a
+    const by = runs.filter(r => touch(r, a) && !inside(r, a, 0) && r.width > h * 3 && r.y > a.y - h && bottom(r) < bottom(a) + h), l = by.filter(r => right(r) < a.x + a.width * 0.25), z = by.filter(r => r.x > right(a) - a.width * 0.25)
+    const x0 = l.length > 2 ? Math.max(...l.map(right)) + 1 : a.x, x1 = z.length > 2 ? Math.min(...z.map(r => r.x)) - 1 : right(a)
+    return x0 === a.x && x1 === right(a) ? a : { ...a, x: x0, width: x1 - x0 }
+  })
   const sheet = drawn.art.some(a => a.width * a.height >= width * height * 0.8) && drawn.inks.length > runs.length * 0.3 ? [page] : [], backs = (sheet.length ? sheet : [...joined(large, 0), ...art.filter(a => !drawing.some(d => touch(d, a)) && under(a))]).map((rect): Picture => ({ kind: 'picture', rect, align: 'start', beside: 'back' }))
   if (sheet.length) art = art.filter(a => drawing.some(d => touch(d, a)))
   else art = art.filter(a => !backs.some(b => b.rect === a))
@@ -407,7 +443,7 @@ export function layoutOf({ width, height, runs: printed, looks, drawn: lines_ }:
   const wider = widerIn(drawn.inks)
   habits.wider = wider
   const text = free.filter(r => !art.some(a => inside(r, a, 0))), lines = linesOf(text, way, 1), taken = new Set<Bar>()
-  const items: Item[] = [...lines.map(line => ({ rect: line.rect, line })), ...grids.map(g => ({ rect: boxOf(g), block: filled(g, runs.filter(r => inside(r, boxOf(g), 0)), way, habits, looks, gauge) })), ...art.map(rect => ({ rect, block: { kind: 'picture' as const, rect, align: 'start' as Align } }))]
+  const items: Item[] = [...lines.map(line => ({ rect: line.rect, line })), ...grids.map(g => ({ rect: boxOf(g), block: filled(g, runs.filter(r => inside(r, boxOf(g), 0) && !drawing.some(d => inside(r, d, 0))), way, habits, looks, gauge) })), ...art.map(rect => ({ rect, block: { kind: 'picture' as const, rect, align: 'start' as Align } }))]
   const rules = drawn.across.filter(b => b.x1 - b.x0 > width * 0.15 && !grids.some(g => b.y0 > g.ys[0] - 3 && b.y1 < g.ys[g.ys.length - 1] + 3)).map(b => ({ rect: { x: b.x0, y: b.y0, width: b.x1 - b.x0, height: Math.max(0.1, b.y1 - b.y0) } }))
   // Long lines across keep what they cross from being columns, and are nothing by themselves
   const parts = sectionsOf([...items, ...rules], h, way).map(cols => cols.map(c => c.filter(i => i.line || i.block))).filter(cols => cols.some(c => c.length))
@@ -445,6 +481,7 @@ export function layoutOf({ width, height, runs: printed, looks, drawn: lines_ }:
         const by = lines.filter(l => { const m = l.rect.y + l.rect.height / 2; return m > b.rect.y + h * 0.3 && m < bottom(b.rect) - h * 0.3 && !loose.some(g => g.lines.some(o => inside(o.rect, l.rect, 0.5))) })
         if (by.length && by.every(o => right(o.rect) <= b.rect.x + 1 || o.rect.x >= right(b.rect) - 1)) b.beside = true
       }
+      for (const b of blocks) if (b.kind === 'picture' && !b.beside && b.rect.height < h * 2 && lines.some(l => inside(b.rect, l.rect, 0))) b.beside = 'block'
       for (const b of blocks) if (b.kind === 'picture' && !b.beside) {
         const by = lines.filter(l => { const m = l.rect.y + l.rect.height / 2; return m > b.rect.y && m < bottom(b.rect) }), l = by.filter(o => right(o.rect) <= b.rect.x + 1), r = by.filter(o => o.rect.x >= right(b.rect) - 1)
         if (l.length + r.length < by.length || !by.length) continue
@@ -500,5 +537,5 @@ export function layoutOf({ width, height, runs: printed, looks, drawn: lines_ }:
   seen(paras)
   for (const b of all) if (b.kind === 'table') for (const c of b.cells) if (!c.fill) seen(c.blocks)
   for (const b of all) if (b.kind === 'table') for (const c of b.cells) settleMarks(c.blocks)
-  return { width, height, way, room, sections, habits, backs }
+  return { width, height, way, room, sections, habits, backs, turn }
 }

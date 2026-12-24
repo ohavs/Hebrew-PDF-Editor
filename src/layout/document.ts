@@ -3,6 +3,7 @@ import { readLine, wayOfPage, type Way } from '../read/order'
 import { groupIntoLines } from '../utils/textEdit'
 import type { Letters } from './drawn'
 import { takeNotes, type Note } from './notes'
+import { placed, takeBars, takeTurned } from './turned'
 import { inside, ruledGrids } from './tables'
 import { addLetters, layoutOf, partsOf, type Block, type PageLayout, type Parts, type Section, type Table } from './page'
 import { glue, SOFT, parasOf, gaugeOf, plainText, type Para, type Room } from './text'
@@ -10,7 +11,7 @@ import { glue, SOFT, parasOf, gaugeOf, plainText, type Para, type Room } from '.
 /** What is said again at the top or at the bottom of the pages. `count`: a number in it is the number of the page. */
 export interface Repeated { paras: Para[]; room: Room; count: Array<'page' | 'pages'>; /** The number of the first page, where pages are counted */ starts?: number; /** The pages that have it */ on: Set<number>; /** How far its text is from the edge of the page */ from: number }
 /** Text that goes on from page to page in the same columns. */
-export interface Flow { width: number; height: number; way: Way; columns: number; rooms: Room[]; items: Array<{ block: Block; page: number; column: number; /** It begins where it does because the page or the column before it was ended on purpose */ start?: 'page' | 'column'; /** Where it ends, when that is not where it begins */ end?: { page: number; column: number } }>; /** From the edge of the page to the text, on its own pages */ margin?: { top: number; bottom: number } }
+export interface Flow { /** There is only a picture of a page in it so far */ bare?: boolean; width: number; height: number; way: Way; columns: number; rooms: Room[]; items: Array<{ block: Block; page: number; column: number; /** Where it has less than the rest of its page */ room?: Room; /** It begins where it does because the page or the column before it was ended on purpose */ start?: 'page' | 'column'; /** Where it ends, when that is not where it begins */ end?: { page: number; column: number } }>; /** From the edge of the page to the text, on its own pages */ margin?: { top: number; bottom: number } }
 export interface Written { notes: Note[]; /** Its pages have their margins turned, one yes and one no */ mirrored: boolean; letters: Map<string, Letters>; way: Way; flows: Flow[]; pages: PageLayout[]; top?: Repeated; foot?: Repeated; /** Where the pages on the left have others */ evenTop?: Repeated; evenFoot?: Repeated; /** What only the first page has under it */ firstFoot?: Repeated; /** The size and the font of most of it */ size: number; font: string; serif: boolean; /** From the edge of the page to the text */ margin: { top: number; bottom: number }; both: boolean; /** Its lines were made to hold another word by narrowing their spaces, as Word does since 2013 */ squeezed: boolean }
 
 const same = (s: string) => s.replace(/\d+/g, '#').replace(/\s+/g, ' ').trim()
@@ -109,7 +110,9 @@ function mirrored(pages: PageLayout[], starts: number): number[] | null {
 }
 /** All that is on a page, to a side. */
 function move(p: Parts, by: number) {
+  p.moved = by
   for (const r of p.runs) r.x += by
+  for (const a of p.drawn.aslant) a.rect.x += by
   for (const b of [...p.drawn.across, ...p.drawn.down, ...p.drawn.inks, ...p.drawn.hidden]) { b.x0 += by; b.x1 += by }
   p.drawn.fills = p.drawn.fills.map(f => ({ ...f, rect: { ...f.rect, x: f.rect.x + by } }))
   p.drawn.art = p.drawn.art.map(a => ({ ...a, x: a.x + by }))
@@ -143,6 +146,17 @@ export async function writtenIn(pdfDoc: any, OPS: Record<string, number>, each?:
   const full = pages.filter(p => p.habits.both).length
   // One page tells of the others whether their lines are all as long
   if (full && full < pages.length && full * 2 >= pages.length - 1) pages = parts.map(p => layoutOf(p, { both: true }))
+  pages.forEach((p, n) => { takeTurned(p, parts[n]); takeBars(p) })
+  // A line at the foot that is not that of the other pages keeps its place all the same
+  if (pages.length > 1) for (const p of pages) {
+    const s = p.sections[p.sections.length - 1], c = s?.columns.length === 1 && !s.bare ? s.columns[0] : null
+    if (!c || c.blocks.length + p.sections.length < 3) continue
+    const last = c.blocks[c.blocks.length - 1], before = c.blocks[c.blocks.length - 2] ?? p.sections[p.sections.length - 2]?.columns.flatMap(k => k.blocks.slice(-1)).sort((a, b) => b.rect.y + b.rect.height - a.rect.y - a.rect.height)[0]
+    if (last?.kind !== 'para' || !before || last.rows > 1 || last.rect.y < p.height * 0.9 || last.rect.y - before.rect.y - before.rect.height < last.size * 1.5) continue
+    c.blocks.pop()
+    if (!c.blocks.length) p.sections.pop()
+    p.backs.push(placed([last], c.room))
+  }
   // The notes of each page
   const sizes = new Map<number, number>()
   for (const p of parts) for (const r of p.runs) { const s = Math.round((p.looks[r.look ?? 0]?.size ?? 10) * 2) / 2; sizes.set(s, (sizes.get(s) ?? 0) + r.str.length) }
@@ -151,15 +165,16 @@ export async function writtenIn(pdfDoc: any, OPS: Record<string, number>, each?:
   if (shifts) pages.forEach((p, n) => p.sections.forEach(s => s.columns.forEach(c => c.blocks.forEach(b => { if (shifts[n] && b.kind !== 'para') b.shift = shifts[n] })))) 
   if (shifts) pages.forEach((p, n) => { for (const b of p.backs) if (shifts[n]) b.shift = shifts[n] })
   const way: Way = pages.filter(p => p.way === 'rtl').length * 2 >= pages.length ? 'rtl' : 'ltr', flows: Flow[] = [], filled = pages.filter(p => p.sections.length)
-  const ends = (s: Section[], f: (b: Block) => number) => s.flatMap(x => x.columns.flatMap(c => c.blocks.map(f))), head = (b: Block) => b.kind === 'para' ? b.first - b.bits[0].look.size * 0.95 : b.rect.y, tail = (b: Block) => b.kind === 'para' ? b.last + b.bits[0].look.size * b.bits[0].look.drop : b.rect.y + b.rect.height
+  const ends = (s: Section[], f: (b: Block) => number) => s.flatMap(x => x.bare ? [] : x.columns.flatMap(c => c.blocks.map(f))), head = (b: Block) => b.kind === 'para' ? b.first - b.bits[0].look.size * 0.95 : b.rect.y, tail = (b: Block) => b.kind === 'para' ? b.last + b.bits[0].look.size * b.bits[0].look.drop : b.rect.y + b.rect.height
   const margin = { top: Math.min(140, ...filled.map(p => Math.min(...ends(p.sections, head)))), bottom: Math.min(140, ...filled.map(p => p.height - Math.max(p.notes?.low ?? 0, ...ends(p.sections, tail)))) }
   pages.forEach((p, n) => {
     let backs = p.backs
     p.sections.forEach((s, k) => {
       let flow = flows[flows.length - 1]
       const fits = flow && flow.columns === s.columns.length && near(flow.width, p.width, 2) && near(flow.height, p.height, 2) && (s.columns.length === 1 || !k && s.columns.every((c, i) => near(c.room.x0, flow.rooms[i].x0, 12) && near(c.room.x1, flow.rooms[i].x1, 12)))
-      if (!fits) flows.push(flow = { width: p.width, height: p.height, way: p.way, columns: s.columns.length, rooms: s.columns.map(c => ({ ...c.room })), items: [] })
-      else flow.rooms.forEach((r, i) => { r.x0 = Math.min(r.x0, s.columns[i].room.x0); r.x1 = Math.max(r.x1, s.columns[i].room.x1); r.most = Math.min(r.most ?? Infinity, s.columns[i].room.most ?? Infinity) })
+      if (!fits) flows.push(flow = { width: p.width, height: p.height, way: p.way, columns: s.columns.length, rooms: s.columns.map(c => ({ ...c.room })), items: [], bare: s.bare })
+      else if (flow.bare) { flow.rooms = s.columns.map(c => ({ ...c.room })); flow.bare = s.bare }
+      else if (!s.bare) flow.rooms.forEach((r, i) => { r.x0 = Math.min(r.x0, s.columns[i].room.x0); r.x1 = Math.max(r.x1, s.columns[i].room.x1); r.most = Math.min(r.most ?? Infinity, s.columns[i].room.most ?? Infinity) })
       s.columns.forEach((c, i) => {
         const before = fits || i ? flow.items[flow.items.length - 1] : undefined
         c.blocks.forEach((block, j) => {
@@ -173,7 +188,8 @@ export async function writtenIn(pdfDoc: any, OPS: Record<string, number>, each?:
             return
           }
           let start: 'page' | 'column' | undefined
-          if (!j && before && (i || !k)) {
+          if (!j && before && (s.bare || before.block.kind === 'picture' && before.block.beside === 'page')) start = 'page'
+          else if (!j && before && (i || !k)) {
             // Where there was room for it on the page before, that one was ended on purpose
             const was = pages[before.end?.page ?? before.page], limit = i ? Math.max(...ends([s], tail)) : Math.min(was.height - margin.bottom, was.notes ? was.notes.top - 8 : Infinity), used = before.block.kind === 'table' ? before.block.tail ?? tail(before.block) : tail(before.block), need = block.kind === 'para' ? (block.pitch || block.size * 1.3) * Math.min(2, block.rows) + (block.heading ? block.size * 2 : 0) : block.kind === 'table' ? (block.ys[1] - block.ys[0]) : block.rect.height
             // Columns with something under them come out as long as each other, unless they are told where to end
@@ -182,7 +198,7 @@ export async function writtenIn(pdfDoc: any, OPS: Record<string, number>, each?:
           // What is behind the text of a page hangs on the first that begins on it
           for (const b of backs) { flow.items.push({ block: b, page: n, column: i, start }); start = undefined }
           backs = []
-          flow.items.push({ block, page: n, column: i, start })
+          flow.items.push({ block, page: n, column: i, start, ...c.beside ? { room: c.room } : {} })
         })
       })
     })
@@ -201,6 +217,9 @@ export async function writtenIn(pdfDoc: any, OPS: Record<string, number>, each?:
     kin.push(f)
     low = Math.min(140, low, ...on.map(n => lows[n]))
     f.margin = { top: own.length ? Math.min(140, ...own.map(n => tops[n])) : kin[kin.length - 2]?.margin?.top ?? margin.top, bottom: low }
+    // Nothing begins over the end of a head: Word would push it down
+    const head_ = [top, evenTop].flatMap(r => r && on.some(n => r.on.has(n)) ? r.paras.map(p => p.last + p.size * 0.35) : [])
+    if (head_.length && own.length) f.margin.top = Math.max(f.margin.top, Math.min(140, Math.max(...head_)))
     for (const k of kin) k.margin!.bottom = low
     seen = Math.max(seen, ...on)
   }

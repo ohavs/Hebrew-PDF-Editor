@@ -5,7 +5,7 @@ export interface Bar { x0: number; y0: number; x1: number; y1: number; thick: nu
 export interface Fill { rect: Rect; color: string }
 /** Where a stretch of text was printed, and in what colour. `y` is where the letters stand. */
 export interface Ink { x0: number; x1: number; y: number; color: string; /** Its spaces, and how much wider than the font's they are together, next to the size */ spaces: number; more: number; size: number }
-export interface Drawn { across: Bar[]; down: Bar[]; fills: Fill[]; inks: Ink[]; /** Text that a box was drawn over, and nobody sees */ hidden: Ink[]; /** Pictures and shapes, each by the room it takes */ art: Rect[]; /** How many spaces there are, and how many of them are narrower than the font's */ spaces: number; narrow: number; /** How wide the letters of each font are, in thousandths, and how many of each there are */ letters: Map<string, Letters> }
+export interface Drawn { across: Bar[]; down: Bar[]; fills: Fill[]; inks: Ink[]; /** Text that a box was drawn over, and nobody sees */ hidden: Ink[]; /** Pictures and shapes, each by the room it takes */ art: Rect[]; /** How many letters stand upright, and those that do not: the page's operation that writes them, and which way they are read when they are on their side */ flat: number; aslant: Array<{ rect: Rect; op: number; letters: number; way: 'up' | 'down' | null }>; /** How many spaces there are, and how many of them are narrower than the font's */ spaces: number; narrow: number; /** How wide the letters of each font are, in thousandths, and how many of each there are */ letters: Map<string, Letters> }
 export type Letters = Map<string, { wide: number; n: number }>
 /** What a font says of itself. */
 export interface Face { name: string; bold: boolean; italic: boolean; serif: boolean; /** Of a line in it, and how much of that is under the letters, next to its size */ natural: number; drop: number }
@@ -36,7 +36,7 @@ interface Now { m: Matrix; clip: Box; fill: string; stroke: string; wide: number
 /** Every line, box, picture and colour of a page, where it is seen. `turn` is how the page is shown. */
 export async function drawnOn(page: any, OPS: Record<string, number>, turn = page.rotate): Promise<Drawn> {
   const view = page.getViewport({ scale: 1, rotation: turn }), { fnArray, argsArray } = await page.getOperatorList()
-  const out: Drawn = { across: [], down: [], fills: [], inks: [], hidden: [], art: [], spaces: 0, narrow: 0, letters: new Map() }, whole: Box = [0, 0, view.width, view.height]
+  const out: Drawn = { across: [], down: [], fills: [], inks: [], hidden: [], art: [], flat: 0, aslant: [], spaces: 0, narrow: 0, letters: new Map() }, whole: Box = [0, 0, view.width, view.height]
   let now: Now = { m: view.transform, clip: whole, fill: '#000000', stroke: '#000000', wide: 1, seen: 1, size: 0, way: 1, letters: 0, words: 0, scale: 1, lead: 0, rise: 0, unit: 0.001, font: '' }
   const before: Now[] = []
   let text: Matrix = [1, 0, 0, 1, 0, 0], x = 0, y = 0, lx = 0, ly = 0, cut = false
@@ -99,7 +99,7 @@ export async function drawnOn(page: any, OPS: Record<string, number>, turn = pag
     }
   }
 
-  const show = (glyphs: any[]) => {
+  const show = (glyphs: any[], op: number) => {
     const from = x
     let spaces = 0, wider = 0
     const own = out.letters.get(now.font) ?? out.letters.set(now.font, new Map()).get(now.font)!
@@ -113,10 +113,18 @@ export async function drawnOn(page: any, OPS: Record<string, number>, turn = pag
         out.spaces++
         if (more < -0.05 * g.width) out.narrow++
       }
+      // Files that write no spaces leave room for them
+      if (typeof g === 'number' && g < -130 && g > -420 && glyphs[i - 1]?.unicode?.trim() && glyphs[i + 1]?.unicode?.trim()) { out.spaces++; if (g > -245) out.narrow++ }
       if (typeof g === 'number') x -= g * now.size * 0.001 * now.way
       else if (g) x += (g.width ?? 0) * now.size * now.unit * now.way + now.letters + (g.isSpace ? now.words : 0)
     })
     const m = times(now.m, text), a = put(m, from * now.scale, y + now.rise), b = put(m, x * now.scale, y + now.rise)
+    const letters = glyphs.reduce((n: number, g) => g?.unicode?.trim() ? n + 1 : n, 0), dx = Math.abs(m[0]), dy = Math.abs(m[1]), on = m[1] * now.way * Math.sign(now.scale)
+    if (dy <= dx * 0.2) out.flat += letters
+    else if (letters && now.seen > 0.04) {
+      const tall = now.size, rect = rectOf(around([-0.25, 1].flatMap(k => [from, x].map(at => put(m, at * now.scale, y + now.rise + tall * k)))))
+      if (both([rect.x, rect.y, rect.x + rect.width, rect.y + rect.height], now.clip).every((v, i, c) => i < 2 || v > c[i - 2])) out.aslant.push({ rect, op, letters, way: dx > dy * 0.2 ? null : on < 0 ? 'up' : 'down' })
+    }
     if (Math.abs(a[1] - b[1]) < Math.abs(a[0] - b[0])) out.inks.push({ x0: Math.min(a[0], b[0]), x1: Math.max(a[0], b[0]), y: Math.max(a[1], b[1]), color: now.fill, spaces, more: wider, size: now.size * Math.hypot(m[2], m[3]) })
   }
 
@@ -158,7 +166,7 @@ export async function drawnOn(page: any, OPS: Record<string, number>, turn = pag
     else if (f === OPS.setTextMatrix) { text = Array.from(a[0]?.length === 6 ? a[0] : a) as Matrix; x = y = lx = ly = 0 }
     else if (f === OPS.moveText || f === OPS.setLeadingMoveText) { if (f === OPS.setLeadingMoveText) now.lead = a[1]; x = lx += a[0]; y = ly += a[1] }
     else if (f === OPS.nextLine) { x = lx; y = ly += now.lead }
-    else if (f === OPS.showText || f === OPS.showSpacedText) show(a[0])
+    else if (f === OPS.showText || f === OPS.showSpacedText) show(a[0], i)
   }
   return out
 }
@@ -173,7 +181,7 @@ export function facesOn(page: any, styles: Record<string, any>): Record<string, 
       name,
       bold: !!(f?.bold || f?.black) || /bold|black|heavy|[-,]b(d|i)?$|semibold|demi|-medi(ital|obli)?$|^(cm|sf|ec)bx/i.test(name),
       italic: !!f?.italic || /ital|obli|[-,](it|bi|i)$|^(cm|sf|ec)(ti|bxti|sl|mi)\d/i.test(name),
-      serif: !!f?.isSerifFont || style.fontFamily === 'serif' || /times|serif|david|frank|narkis(?!im)|garamond|georgia|cambria|minion|miriam libre/i.test(name) && !/sans/i.test(name),
+      serif: !!f?.isSerifFont || style.fontFamily === 'serif' || /times|serif|david|frank|narkis(?!im)|garamond|georgia|cambria|minion|palat|pallad|p052|schlbk|schoolbook|bookman|roman|charter|utopia|baskerville|caslon|bodoni|didot|constantia|^(cm|sf|ec|lm)r\d?|miriam libre/i.test(name) && !/sans/i.test(name),
       natural: tall > 1.02 && tall < 2 ? tall : 1.2, drop: Math.min(0.45, Math.max(0.15, -(style.descent || -0.22))),
     }
   }
