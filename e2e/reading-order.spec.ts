@@ -25,6 +25,10 @@ test('a number with its signs stays whole', () => {
 test('Hebrew inside an English line', () => {
   expect(line(run('The word', 50, 40), run('עולם', 95, 25), run('שלום', 124, 25), run('is Hebrew', 155, 50)).text).toBe('The word שלום עולם is Hebrew')
 })
+test('a long address in a line of a Hebrew page does not turn it around', () => {
+  const runs = [run('057-', 100, 24), run('או בטלפון', 130, 60), run('billing@demo-firm.com', 194, 130)], rect = { x: 100, y: 100, width: 224, height: 15 }
+  expect(readLine({ runs, rect }, 'rtl').text).toBe('billing@demo-firm.com או בטלפון 057-')
+})
 test('letters printed one by one are words', () => {
   const letters = [...'שלום'].map((c, i) => run(c, 200 - i * 6, 6))
   const l = line(...letters)

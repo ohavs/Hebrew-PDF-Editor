@@ -1,5 +1,5 @@
 import type { Rect, Point } from '../store/types'
-import { readLine } from '../read/order'
+import { readLine, wayOfPage, type Way } from '../read/order'
 
 export interface EditableLine {
   /** Display coordinates at zoom 1, matching the annotation convention. */
@@ -141,8 +141,8 @@ export function groupIntoLines(runs: Run[]): Line[] {
   return lines
 }
 
-export function toEditable(line: Line): EditableLine {
-  const { text, way } = readLine(line), rtl = way === 'rtl'
+export function toEditable(line: Line, page?: Way): EditableLine {
+  const { text, way } = readLine(line, page), rtl = way === 'rtl'
   const tallest = line.runs.reduce((a, b) => (a.height > b.height ? a : b))
 
   const main = line.runs.reduce((a, b) => (a.width > b.width ? a : b))
@@ -170,11 +170,11 @@ export function toEditable(line: Line): EditableLine {
 export function lineAtPoint({ runs, painted }: PageRuns, point: Point): LineHit {
   if (!runs.length) return { kind: painted ? 'unreadable-text' : 'no-text-layer' }
 
-  const lines = groupIntoLines(runs)
+  const lines = groupIntoLines(runs), way = wayOfPage(runs)
   const inside = lines.find(l =>
     point.x >= l.rect.x - 2 && point.x <= l.rect.x + l.rect.width + 2 &&
     point.y >= l.rect.y - 2 && point.y <= l.rect.y + l.rect.height + 2)
-  if (inside) return { kind: 'line', line: toEditable(inside) }
+  if (inside) return { kind: 'line', line: toEditable(inside, way) }
 
   // Nothing directly under the pointer: take the nearest line that is close
   // enough to have been aimed at
@@ -189,7 +189,7 @@ export function lineAtPoint({ runs, painted }: PageRuns, point: Point): LineHit 
     const dy = Math.abs(point.y - (l.rect.y + l.rect.height / 2))
     if (dy < bestDistance) { bestDistance = dy; best = l }
   }
-  return best ? { kind: 'line', line: toEditable(best) } : { kind: 'miss' }
+  return best ? { kind: 'line', line: toEditable(best, way) } : { kind: 'miss' }
 }
 
 /**

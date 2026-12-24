@@ -146,6 +146,12 @@ const ART = {
       <path d="M20 29q4 0 4 4v19q0 4-4 4M28 29q-4 0-4 4M28 56q-4 0-4-4" fill="none" stroke={INK} strokeWidth="3" strokeLinecap="round" transform="rotate(-3 48 42)" />
     </Go>
   </>,
+  hide: <>
+    <Page x={18} y={9} w={58} h={76} r={-3}><Text x={50} y={14} w={[34, 0, 42, 0, 30, 0, 38, 26]} /></Page>
+    <Go to="translate(-5px, 0px)"><rect x="33" y="29" width="33" height="10" rx="3" fill={INK} transform="rotate(-3 50 34)" /></Go>
+    <Go to="translate(9px, 0px)" late><rect x="25" y="45" width="26" height="10" rx="3" fill={INK} transform="rotate(-3 38 50)" /></Go>
+    <Go to="translate(-3px, -3px)"><circle cx="70" cy="70" r="16" fill={GREEN} /><path d="M61 70q9-9 18 0q-9 9-18 0zM62 79l16-18" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /></Go>
+  </>,
   details: <>
     <Page x={13} y={12} w={50} h={68} r={-5}><Text x={42} y={14} w={[30, 22, 31, 0, 26, 30, 17]} /></Page>
     <Go to="rotate(-14deg)" at="59px 27px">

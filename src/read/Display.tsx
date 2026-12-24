@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import * as m from 'motion/react-m'
 import { usePDFStore } from '../store'
 import type { ViewMode } from '../store/types'
+import { linesNow } from './selection'
 import { readText } from '../edit/pageText'
 import { onSystemBack } from '../native/back'
 import { IconButton, Stepper, Toggle } from '../ui/controls'
@@ -77,7 +78,7 @@ export const TextOnly: React.FC = () => {
         const read = await readText(pdfDoc!, page)
         if (!live) return
         if (read.raw.painted > 0 && !read.raw.runs.length) setPainted(true)
-        batch.set(page, paragraphsOf(read.lines))
+        batch.set(page, paragraphsOf(linesNow(page, read.lines)))
         if (performance.now() - shown > 150) show()
       }
       show()

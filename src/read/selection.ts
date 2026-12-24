@@ -4,7 +4,7 @@ import type { HighlightAnnotation, Point, Rect } from '../store/types'
 import { union } from '../edit/geometry'
 import { follow, noted, pageUnder, toPage } from '../edit/gestures'
 import { known, readText } from '../edit/pageText'
-import { boxesOf, edgeAt, gapAt, letterAt, lineAt, lineNear, wordAt } from './letters'
+import { boxesOf, edgeAt, gapAt, letterAt, lettersOf, lineAt, lineNear, wordAt } from './letters'
 import type { ReadLine } from './order'
 import { search } from './find'
 
@@ -29,12 +29,35 @@ export const unselect = () => { if (marked()) useSelected.setState(NOTHING) }
 const doc = () => usePDFStore.getState().pdfDoc
 const linesOf = (page: number) => known(doc(), page)?.lines ?? []
 
-/** Words that were written anew, or covered over, are not there to be read any more. */
-export function hiddenOn(page: number): (l: ReadLine) => boolean {
+/** Words that were written anew, or covered over, are not there to be read any more: the parts of a line that are, from letter to letter. */
+export function seenOn(page: number): (l: ReadLine, from?: number, to?: number) => Array<[number, number]> {
   const over = useAnnotationsStore.getState().annotations.flatMap(a => a.pageIndex !== page ? []
     : a.type === 'textbox' && a.cover ? [a.cover.rect]
     : a.type === 'shape' && a.shape === 'rect' && a.strokeColor === 'transparent' && a.fillColor !== 'transparent' ? [a.rect] : [])
-  return ({ rect: l }) => over.some(r => Math.abs(l.x + l.width / 2 - r.x - r.width / 2) < r.width / 2 && Math.abs(l.y + l.height / 2 - r.y - r.height / 2) < r.height / 2)
+  return (l, from = 0, to = l.text.length) => {
+    const y = l.rect.y + l.rect.height / 2, on = over.filter(r => y > r.y && y < r.y + r.height && r.x < l.rect.x + l.rect.width && l.rect.x < r.x + r.width)
+    if (!on.length) return from < to ? [[from, to]] : []
+    const letters = lettersOf(l), out: Array<[number, number]> = []
+    for (let i = from; i < to; i++) {
+      const a = letters[i], x = (a.from + a.to) / 2, last = out[out.length - 1]
+      if (on.some(r => x > r.x && x < r.x + r.width)) continue
+      if (last?.[1] === i) last[1]++
+      else out.push([i, i + 1])
+    }
+    return out.filter(([a, b]) => l.text.slice(a, b).trim())
+  }
+}
+export const hiddenOn = (page: number) => { const seen = seenOn(page); return (l: ReadLine) => !seen(l).length }
+
+/** The lines as they are by now: without what is covered, and with what was written in its place. */
+export function linesNow(page: number, lines: ReadLine[]): ReadLine[] {
+  const seen = seenOn(page), anew = useAnnotationsStore.getState().annotations.flatMap(a => a.type === 'textbox' && a.pageIndex === page && a.cover ? [{ at: a.cover.rect, says: a.content }] : [])
+  return lines.flatMap(l => {
+    const parts = seen(l), x = l.rect.x + l.rect.width / 2, y = l.rect.y + l.rect.height / 2
+    if (parts.length === 1 && parts[0][0] === 0 && parts[0][1] === l.text.length) return [l]
+    const text = parts.length ? parts.map(p => l.text.slice(...p).trim()).join(' ') : anew.find(({ at: r }) => x > r.x && x < r.x + r.width && y > r.y && y < r.y + r.height)?.says ?? ''
+    return text.trim() ? [{ ...l, text }] : []
+  })
 }
 
 function before(a: Spot, b: Spot): boolean {
@@ -44,15 +67,16 @@ function before(a: Spot, b: Spot): boolean {
 
 /** The boxes and the words between two places of one page. */
 function between(page: number, a: Spot | null, b: Spot | null): { boxes: Rect[]; text: string } {
-  const lines = linesOf(page), hidden = hiddenOn(page), boxes: Rect[] = []
+  const lines = linesOf(page), seen = seenOn(page), boxes: Rect[] = []
   let text = '', last: Rect | null = null
   for (let i = a?.line ?? 0; i <= (b?.line ?? lines.length - 1); i++) {
     const l = lines[i], start = i === a?.line ? a.at : 0, end = i === b?.line ? b.at : l.text.length
-    if (start >= end || hidden(l)) continue
+    const parts = start < end ? seen(l, start, end) : []
+    if (!parts.length) continue
     // Side by side is a row of a table
     if (text) text += last && l.rect.y < last.y + last.height / 2 && last.y < l.rect.y + l.rect.height / 2 ? '\t' : '\n'
-    text += l.text.slice(start, end).replace(/\s+/g, ' ').trim()
-    boxes.push(...boxesOf(l, start, end))
+    text += parts.map(p => l.text.slice(...p).replace(/\s+/g, ' ').trim()).join(' ')
+    boxes.push(...parts.flatMap(p => boxesOf(l, ...p)))
     last = l.rect
   }
   return { boxes, text }

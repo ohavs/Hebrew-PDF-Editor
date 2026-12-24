@@ -69,6 +69,17 @@ button.card { text-align: start; cursor: pointer; }
 .opt[aria-checked=true] > i { border-color: var(--fg); }
 .opt[aria-checked=true] > i::after { scale: 1; }
 .opt[aria-checked=true] .m { color: var(--fg); }
+.ticks { display: flex; flex-direction: column; gap: 6px; }
+.ticks .row { min-height: 40px; }
+.ticks h3 { margin: 0; font-size: 15px; font-weight: 700; }
+.tick { display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 14px; min-height: 56px; border-radius: 16px; background: var(--card); text-align: start; line-height: 1.45; overflow-wrap: anywhere; cursor: pointer; content-visibility: auto; contain-intrinsic-height: auto 62px; }
+.tick span span { display: block; text-align: right; }
+.tick bdi { font-weight: 700; }
+.tick > i { width: 24px; height: 24px; border-radius: 8px; border: 2px solid var(--mute); display: grid; place-items: center; flex: none; color: var(--on); transition: background .2s, border-color .2s; }
+.tick > i svg { width: 16px; height: 16px; stroke-width: 3.4; scale: 0; transition: scale .4s var(--sp); }
+.tick[aria-checked=true] > i { background: var(--fg); border-color: var(--fg); }
+.tick[aria-checked=true] > i svg { scale: 1; }
+.tick[aria-checked=false] { color: var(--mute); }
 
 .cta { position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; gap: 9px; width: 100%; min-height: 56px; padding: 0 18px; border-radius: 18px; background: var(--fg); color: var(--on); font-weight: 700; font-size: 17px; isolation: isolate; cursor: pointer; }
 .cta s { position: absolute; inset: 0; background: var(--fill); transform-origin: right; transform: scaleX(0); z-index: -1; }
@@ -433,8 +444,10 @@ input[type=color].sw::-webkit-color-swatch { border: 0; border-radius: 50%; }
 .toolbox .foot { background: var(--card); }
 .toolbox .foot .ib { background: var(--soft) !important; }
 .toolbox .f, .toolbox .opt, .toolbox .drop { background: var(--soft); }
+.desk .toolbox .tick { background: var(--soft); }
 .phone .toolbox .scr { overflow: visible; flex: none; }
-.phone .toolbox .foot { position: sticky; bottom: 0; padding-bottom: max(16px, var(--bottom)); }
+/* Down to the very end of the sheet, whose own padding would leave a strip of the list under it */
+.phone .toolbox .foot { position: sticky; bottom: calc(-1 * max(24px, var(--bottom))); padding-bottom: max(16px, var(--bottom)); }
 .desk .toolpage .foot { padding: 0; }
 .phone .toolpage .foot { padding: 0; }
 .phone .toolpage .options { display: contents; }

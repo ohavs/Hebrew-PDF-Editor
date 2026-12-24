@@ -29,11 +29,11 @@ const between = (a: { x: number; width: number }, b: { x: number; width: number 
 const spread = (pieces: Piece[]) => { const x = Math.min(...pieces.map(p => p.x)); return { x, width: Math.max(...pieces.map(p => p.x + p.width)) - x } }
 
 /** The pieces of a line stand from left to right; a Hebrew line is read the other way, and the English and the numbers in it are not. */
-export function readLine({ runs, rect }: Line): ReadLine {
+export function readLine({ runs, rect }: Line, page?: Way): ReadLine {
   const seen = joined([...runs].sort((a, b) => a.x - b.x)), all = runs.map(r => r.str).join('')
   const hebrew = count(all, HEBREW), latin = count(all, LATIN)
-  // With much of both, by where it begins
-  const way = hebrew && (hebrew >= latin || (hebrew * 3 >= latin && [...seen].reverse().find(p => p.way)?.way === 'rtl')) ? 'rtl' : 'ltr'
+  // With much of both, by the rest of the page, or by where it begins
+  const way = hebrew && (hebrew >= latin || (hebrew * 3 >= latin && (page === 'rtl' || [...seen].reverse().find(p => p.way)?.way === 'rtl'))) ? 'rtl' : 'ltr'
   if (way === 'rtl') seen.reverse()
   // A sign between two English words belongs with them; any other goes with the line
   const ways = seen.map((p, i) => {
@@ -60,6 +60,9 @@ export function readLine({ runs, rect }: Line): ReadLine {
   })
   return { rect, way, pieces: parts.flatMap(p => p.pieces), text }
 }
+
+/** Which way most of a page is written. */
+export const wayOfPage = (runs: Run[]): Way => { const all = runs.map(r => r.str).join(''); return count(all, HEBREW) > count(all, LATIN) ? 'rtl' : 'ltr' }
 
 const middle = (n: number[]) => [...n].sort((a, b) => a - b)[n.length >> 1]
 

@@ -5,6 +5,7 @@ import { Icon, type IconName } from '../ui/Icon'
 import { askLink, linkText } from './link'
 import { IconButton, Seg } from '../ui/controls'
 import { Sheet } from '../ui/Sheet'
+import type { ToolId } from '../tools/catalog'
 import { ACTIONS, type Action } from './actions'
 import { ColorDot, FontPick, keepCaret, percent, Pictures, Press, SizePick, Slider, Swatches } from './fields'
 import { writeDate } from '../utils/hebrewDate'
@@ -84,8 +85,16 @@ const EraserKind: React.FC<{ t: Target }> = ({ t: { value: v, set } }) =>
 
 const Group: React.FC<{ title?: string; children: React.ReactNode }> = ({ title, children }) => <section>{title && <h3>{title}</h3>}{children}</section>
 
+/** Brings a tool up beside the document, also when another one is there. */
+function openTool(id: ToolId) {
+  const ui = useUIStore.getState()
+  ui.setToolboxOpen(false)
+  ui.setToolboxCategory(id)
+  requestAnimationFrame(() => ui.setToolboxOpen(true))
+}
+
 /** Everything that can be set, in the panel on a PC and in the sheet on a phone. */
-export const OptionsPanel: React.FC = () => {
+export const OptionsPanel: React.FC<{ onLeave?: () => void }> = ({ onLeave }) => {
   const t = useTarget(), { kind, value: v, set, objects } = t
   const erase = useUIStore(s => s.styles.redact.erase)
   const [mark, setMark] = useMarkKind(t)
@@ -154,6 +163,7 @@ export const OptionsPanel: React.FC = () => {
         <Swatches label="צבע הכיסוי" colors={[['#000000', 'שחור'], ['#ffffff', 'לבן']]} value={v.fillColor} onChange={fillColor => set({ fillColor })} />
         <Seg value={erase} onChange={erase => useUIStore.getState().setStyle('redact', { erase })} options={[{ value: true, label: 'מחיקה מהקובץ' }, { value: false, label: 'הסתרה בלבד' }]} />
         <p className="m">{erase ? 'מה שמתחת לכיסויים לא יהיה בקובץ שנשמר. בשביל זה דף עם כיסוי נשמר כתמונה, ולא יהיה אפשר לסמן בו טקסט.' : 'הכיסויים מסתירים למראה בלבד. מה שמתחתיהם נשאר בקובץ, ומי שמחפש ימצא אותו.'}</p>
+        <button type="button" className="pill" onClick={() => { onLeave?.(); openTool('hide') }}><Icon name="search" />מציאת פרטים אישיים</button>
       </Group>}
 
       {kind === 'stamp' && <StampOptions t={t}>{turn}{one && opacity(0.1, v.opacity ?? STAMP_OPACITY)}</StampOptions>}
@@ -244,7 +254,7 @@ export const OptionsSheet: React.FC<{ open: boolean; onClose: () => void }> = ({
   const { kind } = useTarget()
   // What was open belonged to something else
   useEffect(() => { if (!kind) onClose() }, [kind]) // eslint-disable-line react-hooks/exhaustive-deps
-  return <Sheet open={open && !!kind} onClose={onClose} label="הגדרות כלי"><OptionsPanel /></Sheet>
+  return <Sheet open={open && !!kind} onClose={onClose} label="הגדרות כלי"><OptionsPanel onLeave={onClose} /></Sheet>
 }
 
 /** On a PC the options lie over the canvas, in one place, until they are put away. */

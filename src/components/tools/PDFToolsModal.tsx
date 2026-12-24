@@ -30,6 +30,8 @@ import { BatchPanel } from './panels/BatchPanel'
 import { DetailsPanel } from './panels/DetailsPanel'
 import { ScanPanel } from './panels/ScanPanel'
 import { ReadTextPanel } from './panels/ReadTextPanel'
+import { HidePanel } from './panels/HidePanel'
+import { useWaiting } from '../../privacy/waiting'
 
 // In the editor, signing has a button of its own
 const INSIDE = TOOLS.filter(t => t.id !== 'sign')
@@ -92,10 +94,12 @@ export const DownloadFooter: React.FC<{ suffix?: string }> = ({ suffix }) => {
   const { download, share } = useDownloadDocument()
   const [busy, setBusy] = useState(false)
   if (!pdfDoc) return null
+  const waiting = useWaiting(s => s.waiting)
   const run = async (action: () => Promise<boolean>) => {
     setBusy(true)
     try { await action() } finally { setBusy(false) }
   }
+  if (waiting) return null
   return (
     <div className="foot row">
       <button type="button" className="ib" style={{ background: 'var(--card)', width: 56, height: 56, borderRadius: 18 }}
@@ -129,6 +133,7 @@ export const ToolPanel: React.FC<{ tool: ToolId }> = ({ tool }) => {
     case 'flipbook': return <FlipbookPanel />
     case 'unlock': return <UnlockPanel />
     case 'protect': return <ProtectPanel />
+    case 'hide': return <HidePanel />
     case 'details': return <DetailsPanel />
     case 'marks': return <MarksPanel />
     default: return null // signing happens on the page

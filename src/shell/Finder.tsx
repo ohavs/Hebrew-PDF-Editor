@@ -21,6 +21,7 @@ const close = () => useFinder.setState({ open: false })
 /** Other words people have for the tools. */
 const ALSO: Partial<Record<ToolId, string>> = {
   scan: 'לסרוק סורק סריקה מצלמה לצלם צילום מסמך סקנר scan scanner camera',
+  hide: 'להסתיר הסתרה השחרה להשחיר צנזורה פרטיות תעודת זהות תז טלפון חשבון בנק אשראי מייל redact privacy',
   'read-text': 'לזהות לקרוא קריאה סריקה סרוק תמונה לטקסט העתקה חיפוש ocr text recognition searchable',
   organize: 'סדר סיבוב לסובב מחיקת דף למחוק organize rotate', merge: 'איחוד לאחד חיבור לחבר צירוף merge combine', split: 'לפצל חיתוך הפרדה split',
   extract: 'הוצאה לחלץ extract', reverse: 'הפוך reverse', batch: 'הרבה קבצים אצווה הכל ביחד batch many files', crop: 'לחתוך חיתוך שוליים להגדיל להקטין דף A4 A5 A3 crop resize margins', 'page-numbers': 'מספרי עמוד מיספור numbers', 'to-image': 'jpg png תמונות', 'from-image': 'jpg png סריקה צילום',

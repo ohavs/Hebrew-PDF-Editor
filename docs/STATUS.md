@@ -206,6 +206,19 @@ Printed Hebrew and English in a page that is only a picture, read on the device.
 - If the picture cannot be made, nothing is saved.
 - Whatever takes the text out (Word, Excel, comparing) uses `loadEditedForText`: a covered page still has its text there, without any piece that a cover touches. Up to 0.3.1 covered text went to Word.
 
+### Personal details (`src/privacy/`, tool id `hide`, from 0.9.0)
+
+Finds identity numbers, telephones, e-mail addresses, bank accounts, credit cards and companies in the text, shows each with the words around it, and covers those that are left ticked, with the covers of the covering tool. Also whatever name or word is typed in.
+
+- **What counts** is in `details.ts`, without anything of the page: a name before the number (ת"ז, חשבון), the shape of it, or its last digit, which is worked out of the others. A detail may go on in the next line after a hyphen. Companies are known to all, so they come without a tick.
+- **Where the cover lies** (`snap.ts`). A file says where a line begins and ends; between them the letters are put by guess. So the page is drawn, and a cover goes from one gap between words to another. Whole words are always taken: a little too much, never a digit too little. Where print goes on after what was read, so does the cover, until the next gap.
+- **In a scan the reading may be a letter off**, and then the name before a number, or its shape, is not what it should be. So there are looser rules after the strict ones, a number that was told on one page is taken on all of them, and nine digits that nothing tells are listed without a tick.
+- Measured on made-up documents in twelve typefaces: in 36 with text of their own 47 of 47 found and covered whole. In 80 scanned and photographed pages 146 of 150 found (89% before the looser rules); the four were not read at all. On 32 of those pages 82 of 82 that were found are covered whole. **So a scan has to be looked over by eye, and the tool says so.**
+- While something is ticked and not covered there is no saving from the tool (`waiting.ts`), or a file would go out that only looks taken care of.
+- It looks in the text only, and says so: names, addresses, handwriting and the fields of a form are for the eye. Pages that are pictures can be read from there first.
+- From the same version what is under a cover is not found, marked, copied or shown in "text only" in the open document either (`seenOn` in `read/selection.ts`). Until then a cover hid a line only when it lay on the middle of it.
+- A line with a long English address in it, on a Hebrew page, is read from right to left (`wayOfPage`).
+
 ### The brief
 
 - One design line for both apps, in the existing colours (white, `#e5e7eb`, black, mint `#d1ffca`, yellow for marks). Heebo. Line icons, no emoji.
@@ -232,6 +245,7 @@ Each version is complete and keeps all 17 tools. Every "engine" item needs phase
 | **0.7.0** | Scanning: finding the page, straightening, cleaning, the camera |
 | **0.7.1** | Scanning a page that is partly out of the photograph: nothing cut off, text straight |
 | **0.8.0** | Reading scans: printed Hebrew and English in a picture can be searched, marked, copied and corrected |
+| **0.9.0** | Personal details found and covered, in scans too |
 | Engine, no version yet | Out with 0.5.0: compress without turning pages into pictures; links; save over the original, with the version before it in the bin; covering that removes what is under it, by saving the page as a picture. Left: edit existing text in the file itself; removing covered text while the rest of the page stays text |
 | Camera | Scanning is out with 0.7.0 |
 | Later | Stylus with palm rejection |

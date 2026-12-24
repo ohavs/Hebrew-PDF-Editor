@@ -3,7 +3,7 @@ import { useAnnotationsStore, usePDFStore } from '../store'
 import type { Rect } from '../store/types'
 import { bounds } from '../edit/geometry'
 import { readText, type Read } from '../edit/pageText'
-import { boxesOn, hiddenOn, type Spot } from './selection'
+import { boxesOn, seenOn, type Spot } from './selection'
 import { reveal } from './reveal'
 import type { Way } from './order'
 
@@ -34,7 +34,7 @@ const MOST = 3000
 
 const SAME: Record<string, string> = { '־': '-', '‐': '-', '‑': '-', '–': '-', '—': '-', '״': '"', '“': '"', '”': '"', '„': '"', '׳': "'", '‘': "'", '’': "'" }
 /** As it is looked for: without points and accents, and with one kind of quotation marks and hyphens. */
-function plain(s: string, each?: (i: number) => void): string {
+export function plain(s: string, each?: (i: number) => void): string {
   let out = ''
   for (let i = 0; i < s.length; i++) {
     let c = SAME[s[i]] ?? s[i].normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
@@ -48,7 +48,7 @@ function plain(s: string, each?: (i: number) => void): string {
 /** The whole page as one text, and where each letter of it is. */
 interface Flat { text: string; line: number[]; at: number[] }
 const flats = new WeakMap<Read, Flat>()
-function flat(read: Read): Flat {
+export function flat(read: Read): Flat {
   const done = flats.get(read)
   if (done) return done
   const out: Flat = { text: '', line: [], at: [] }
@@ -76,11 +76,12 @@ function says(before: string, word: string, after: string): Hit['says'] {
 }
 
 function onPage(page: number, read: Read, q: string, whole: boolean): Hit[] {
-  const { text, line, at } = flat(read), { lines } = read, hidden = hiddenOn(page), out: Hit[] = []
+  const { text, line, at } = flat(read), { lines } = read, seen = seenOn(page), out: Hit[] = []
   for (const i of places(text, q, whole)) {
     const end = i + q.length - 1, from = { page, line: line[i], at: at[i] }, to = { page, line: line[end], at: at[end] + 1 }
-    if (hidden(lines[from.line])) continue
-    const a = lines[from.line], b = lines[to.line]
+    const a = lines[from.line], b = lines[to.line], start = seen(a, from.at, a === b ? to.at : a.text.length)
+    // Not where any letter of it is covered
+    if (start.length !== 1 || start[0][0] !== from.at || a === b && start[0][1] !== to.at) continue
     const word = a === b ? a.text.slice(from.at, to.at) : `${a.text.slice(from.at)} ${b.text.slice(0, to.at)}`
     out.push({ page, at: { from, to }, way: a.way, says: says(a.text.slice(0, from.at), word, b.text.slice(to.at)) })
   }

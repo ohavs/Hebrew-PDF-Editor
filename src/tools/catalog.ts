@@ -11,7 +11,7 @@ export const GROUP_LABELS: Record<ToolGroup, string> = {
 
 const TOOLS_BY_ID = {
   scan: ['סריקת מסמך', 'צילום של דפים לקובץ PDF', 'camera', 'convert', 'הסריקה מוכנה'],
-  'read-text': ['זיהוי טקסט', 'חיפוש והעתקה בדף סרוק', 'text', 'convert', 'הטקסט זוהה'],
+  'read-text': ['זיהוי טקסט', 'חיפוש והעתקה בדף סרוק', 'text', 'convert', 'הקובץ מוכן'],
   organize: ['ארגון דפים', 'סידור, סיבוב ומחיקה', 'pages', 'pages', 'הסדר החדש נשמר'],
   merge: ['מיזוג PDF', 'כמה קבצים לקובץ אחד', 'merge', 'pages', 'הקבצים מוזגו'],
   split: ['פיצול', 'חלוקה לכמה קבצים', 'split', 'pages', 'הקובץ פוצל'],
@@ -30,6 +30,7 @@ const TOOLS_BY_ID = {
   protect: ['הוספת סיסמה', 'הקובץ ייפתח רק איתה', 'lock', 'document', 'הקובץ ננעל'],
   sign: ['חתימה', 'חתימה על מסמך ושליחה', 'sign', 'document', ''],
   compress: ['דחיסה', 'הקטנת הקובץ', 'squeeze', 'document', 'הקובץ נדחס'],
+  hide: ['כיסוי פרטים אישיים', 'ת"ז, טלפונים וחשבונות', 'redact', 'document', 'הקובץ מוכן'],
   watermark: ['סימן מים', 'טקסט על כל הדפים', 'drop', 'document', 'סימן המים נוסף'],
   compare: ['השוואת גרסאות', 'מה השתנה בין קבצים', 'cmp', 'document', 'ההשוואה מוכנה'],
   details: ['שם ופרטים', 'שם, כותרת ומחבר', 'info', 'document', 'הפרטים עודכנו'],
