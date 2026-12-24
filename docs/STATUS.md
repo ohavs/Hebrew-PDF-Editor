@@ -253,4 +253,4 @@ Each version is complete and keeps all 17 tools. Every "engine" item needs phase
 
 The order is mine, the list is the user's; they may reorder it. Check before promising: certificate signing needs a library chosen.
 
-**Declined for now, do not build:** signing with a certificate and an Android widget (2026-12-23), sync through Google Drive (2026-12-22), a list of every PDF on the device (same day), read aloud, auto-scroll, shapes, ready-made stamps, measuring, creating forms, Bates numbering, attachments inside a PDF, backgrounds and headers, PDF/A, AI summary.
+**Declined for now, do not build:** signing with a certificate and an Android widget (2026-12-23), sync through Google Drive (2026-12-22), a button that saves to a folder of Google Drive, by a window of our own or the system's (2026-12-24: sharing to Drive by hand is enough), a list of every PDF on the device (same day), read aloud, auto-scroll, shapes, ready-made stamps, measuring, creating forms, Bates numbering, attachments inside a PDF, backgrounds and headers, PDF/A, AI summary.
