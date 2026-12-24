@@ -5,7 +5,7 @@ export interface Bar { x0: number; y0: number; x1: number; y1: number; thick: nu
 export interface Fill { rect: Rect; color: string }
 /** Where a stretch of text was printed, and in what colour. `y` is where the letters stand. */
 export interface Ink { x0: number; x1: number; y: number; color: string; /** Its spaces, and how much wider than the font's they are together, next to the size */ spaces: number; more: number; size: number }
-export interface Drawn { across: Bar[]; down: Bar[]; fills: Fill[]; inks: Ink[]; /** Text that a box was drawn over, and nobody sees */ hidden: Ink[]; /** Pictures and shapes, each by the room it takes */ art: Rect[]; /** How many letters stand upright, and those that do not: the page's operation that writes them, and which way they are read when they are on their side */ flat: number; aslant: Array<{ rect: Rect; op: number; letters: number; way: 'up' | 'down' | null }>; /** How many spaces there are, and how many of them are narrower than the font's */ spaces: number; narrow: number; /** How wide the letters of each font are, in thousandths, and how many of each there are */ letters: Map<string, Letters> }
+export interface Drawn { across: Bar[]; down: Bar[]; fills: Fill[]; inks: Ink[]; /** Text that a box was drawn over, and nobody sees */ hidden: Ink[]; /** Text that is there to be found and not to be seen: what was read from a scan */ unseen: Ink[]; /** Pictures and shapes, each by the room it takes */ art: Rect[]; /** How many letters stand upright, and those that do not: the page's operation that writes them, and which way they are read when they are on their side */ flat: number; aslant: Array<{ rect: Rect; op: number; letters: number; way: 'up' | 'down' | null }>; /** How many spaces there are, and how many of them are narrower than the font's */ spaces: number; narrow: number; /** How wide the letters of each font are, in thousandths, and how many of each there are */ letters: Map<string, Letters> }
 export type Letters = Map<string, { wide: number; n: number }>
 /** What a font says of itself. */
 export interface Face { name: string; bold: boolean; italic: boolean; serif: boolean; /** Of a line in it, and how much of that is under the letters, next to its size */ natural: number; drop: number }
@@ -31,12 +31,12 @@ const softBox = (b: Box, on: number[][]) => {
 /** A colour that the white of the page is seen through. */
 const mixed = (color: string, seen: number) => seen > 0.98 || !/^#[0-9a-f]{6}$/.test(color) ? color : '#' + [1, 3, 5].map(i => Math.round(255 - (255 - parseInt(color.slice(i, i + 2), 16)) * seen).toString(16).padStart(2, '0')).join('')
 
-interface Now { m: Matrix; clip: Box; fill: string; stroke: string; wide: number; seen: number; size: number; way: number; letters: number; words: number; scale: number; lead: number; rise: number; unit: number; font: string; /** What is under it is seen through it */ mixed?: boolean }
+interface Now { m: Matrix; clip: Box; fill: string; stroke: string; wide: number; seen: number; size: number; way: number; letters: number; words: number; scale: number; lead: number; rise: number; unit: number; font: string; /** What is under it is seen through it */ mixed?: boolean; /** Its text is written and not drawn */ unseen?: boolean }
 
 /** Every line, box, picture and colour of a page, where it is seen. `turn` is how the page is shown. */
 export async function drawnOn(page: any, OPS: Record<string, number>, turn = page.rotate): Promise<Drawn> {
   const view = page.getViewport({ scale: 1, rotation: turn }), { fnArray, argsArray } = await page.getOperatorList()
-  const out: Drawn = { across: [], down: [], fills: [], inks: [], hidden: [], art: [], flat: 0, aslant: [], spaces: 0, narrow: 0, letters: new Map() }, whole: Box = [0, 0, view.width, view.height]
+  const out: Drawn = { across: [], down: [], fills: [], inks: [], hidden: [], unseen: [], art: [], flat: 0, aslant: [], spaces: 0, narrow: 0, letters: new Map() }, whole: Box = [0, 0, view.width, view.height]
   let now: Now = { m: view.transform, clip: whole, fill: '#000000', stroke: '#000000', wide: 1, seen: 1, size: 0, way: 1, letters: 0, words: 0, scale: 1, lead: 0, rise: 0, unit: 0.001, font: '' }
   const before: Now[] = []
   let text: Matrix = [1, 0, 0, 1, 0, 0], x = 0, y = 0, lx = 0, ly = 0, cut = false
@@ -101,6 +101,12 @@ export async function drawnOn(page: any, OPS: Record<string, number>, turn = pag
 
   const show = (glyphs: any[], op: number) => {
     const from = x
+    if (now.unseen) {
+      for (const g of glyphs) if (typeof g === 'number') x -= g * now.size * 0.001 * now.way; else if (g) x += (g.width ?? 0) * now.size * now.unit * now.way + now.letters + (g.isSpace ? now.words : 0)
+      const m = times(now.m, text), a = put(m, from * now.scale, y + now.rise), b = put(m, x * now.scale, y + now.rise)
+      if (glyphs.some(g => g?.unicode?.trim())) out.unseen.push({ x0: Math.min(a[0], b[0]), x1: Math.max(a[0], b[0]), y: Math.max(a[1], b[1]), color: now.fill, spaces: 0, more: 0, size: now.size * Math.hypot(m[2], m[3]) })
+      return
+    }
     let spaces = 0, wider = 0
     const own = out.letters.get(now.font) ?? out.letters.set(now.font, new Map()).get(now.font)!
     glyphs.forEach((g, i) => {
@@ -163,6 +169,7 @@ export async function drawnOn(page: any, OPS: Record<string, number>, turn = pag
     else if (f === OPS.setHScale) now.scale = a[0] / 100
     else if (f === OPS.setLeading) now.lead = -a[0]
     else if (f === OPS.setTextRise) now.rise = a[0]
+    else if (f === OPS.setTextRenderingMode) now.unseen = a[0] === 3
     else if (f === OPS.setTextMatrix) { text = Array.from(a[0]?.length === 6 ? a[0] : a) as Matrix; x = y = lx = ly = 0 }
     else if (f === OPS.moveText || f === OPS.setLeadingMoveText) { if (f === OPS.setLeadingMoveText) now.lead = a[1]; x = lx += a[0]; y = ly += a[1] }
     else if (f === OPS.nextLine) { x = lx; y = ly += now.lead }

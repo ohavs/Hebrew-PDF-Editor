@@ -98,6 +98,10 @@ export async function partsOf(pdfDoc: any, n: number, OPS: Record<string, number
   const { styles } = await page.getTextContent(), drawn = await drawnOn(page, OPS, rotation), faces = facesOn(page, styles), all = (await pageRuns(pdfDoc, n, turn)).runs
   const lies = side ? null : lying(drawn)
   if (lies) { const by = lies === 'up' ? 90 : 270; return { ...await partsOf(pdfDoc, n, OPS, turn + by, true), turn: turn + by } }
+  // Words that were read from a scan stand for the picture they are written on. On any other page the picture says them
+  const long = (list: Ink[]) => list.reduce((n, k) => n + k.x1 - k.x0, 0)
+  if (drawn.unseen.length && long(drawn.unseen) > long(drawn.inks)) drawn.art = drawn.art.filter(a => a.width * a.height < width * height * 0.3 && !drawn.unseen.some(k => touch({ x: k.x0, y: k.y - k.size * 0.7, width: k.x1 - k.x0, height: k.size * 0.7 }, a, -1)))
+  else drawn.hidden.push(...drawn.unseen)
   const looks: Look[] = [], keys = new Map<string, number>(), typed = side ? new Map<Run, Face>() : await filledIn(page, rotation)
   all.push(...typed.keys())
   // A soft hyphen that is printed is a hyphen
@@ -371,6 +375,8 @@ function blanks({ runs, drawn, grids, h }: Known, looks: Look[], wide: number, t
     if (grids.some(g => b.x0 < g.xs[g.xs.length - 1] - 2 && b.x1 > g.xs[0] + 2 && g.ys.some(v => Math.abs(v - y) < 2)) || drawn.down.some(d => (Math.abs(d.x0 - b.x0) < 2.5 || Math.abs(d.x0 - b.x1) < 2.5) && d.y0 < y + 2 && d.y1 > y - 2)) continue
     const over = (r: Run) => Math.min(b.x1, right(r)) - Math.max(b.x0, r.x), size = (r: Run) => r.size ?? 10
     const beside = runs.filter(r => y - r.baseline > -size(r) * 0.12 && y - r.baseline < size(r) * 0.4 && Math.max(r.x - b.x1, b.x0 - right(r)) < size(r) * 14)
+    // A box to write in, with its line a little lower, right after the word that asks for it
+    if (!beside.length && !drawn.across.some(o => o !== b && Math.abs((o.y0 + o.y1) / 2 - y) < h * 3 && o.x0 < b.x1 && o.x1 > b.x0) && !tables.some(t => touch(t, { x: b.x0, y, width: long, height: 0.1 }, h))) beside.push(...runs.filter(r => y - r.baseline >= size(r) * 0.4 && y - r.baseline < size(r) * 0.6 && over(r) <= 1 && Math.max(r.x - b.x1, b.x0 - right(r)) < size(r) && !runs.some(o => over(o) > 1 && Math.abs(o.baseline - r.baseline) < size(r))))
     if (beside.length) {
       const like = beside.reduce((a, r) => Math.max(r.x - b.x1, b.x0 - right(r)) < Math.max(a.x - b.x1, b.x0 - right(a)) ? r : a), on = beside.filter(r => over(r) > 1).sort((a, r) => a.x - r.x)
       // One line under some words that stand apart is of a table

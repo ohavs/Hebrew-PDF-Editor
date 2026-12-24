@@ -113,7 +113,7 @@ function move(p: Parts, by: number) {
   p.moved = by
   for (const r of p.runs) r.x += by
   for (const a of p.drawn.aslant) a.rect.x += by
-  for (const b of [...p.drawn.across, ...p.drawn.down, ...p.drawn.inks, ...p.drawn.hidden]) { b.x0 += by; b.x1 += by }
+  for (const b of [...p.drawn.across, ...p.drawn.down, ...p.drawn.inks, ...p.drawn.hidden, ...p.drawn.unseen]) { b.x0 += by; b.x1 += by }
   p.drawn.fills = p.drawn.fills.map(f => ({ ...f, rect: { ...f.rect, x: f.rect.x + by } }))
   p.drawn.art = p.drawn.art.map(a => ({ ...a, x: a.x + by }))
 }

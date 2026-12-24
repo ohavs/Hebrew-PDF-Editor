@@ -69,7 +69,10 @@ function runProps(l: Look, kit: Kit, rtl: boolean, heading = false): string {
   const { font, wide, more } = fitOf(l, kit, rtl), size = Math.max(2, Math.round(l.size * 2 * scale)), apart = Math.round(more * l.size * 20 * scale)
   return `<w:rPr>${font !== kit.font ? `<w:rFonts w:ascii="${safe(font)}" w:hAnsi="${safe(font)}" w:cs="${safe(font)}" w:eastAsia="${safe(font)}"/>` : ''}${l.bold ? '<w:b/><w:bCs/>' : heading ? '<w:b w:val="0"/><w:bCs w:val="0"/>' : ''}${l.italic ? '<w:i/><w:iCs/>' : ''}${l.strike ? '<w:strike/>' : ''}${dark(l.color) ? '' : `<w:color w:val="${colorOf(l.color)}"/>`}${apart ? `<w:spacing w:val="${apart}"/>` : ''}${wide !== 100 ? `<w:w w:val="${wide}"/>` : ''}${size !== Math.round(kit.doc.size * 2) || heading ? `<w:sz w:val="${size}"/><w:szCs w:val="${size}"/>` : ''}${l.under ? '<w:u w:val="single"/>' : ''}${l.shade ? `<w:shd w:val="clear" w:color="auto" w:fill="${colorOf(l.shade)}"/>` : ''}${l.rise ? `<w:vertAlign w:val="${l.rise === 'up' ? 'superscript' : 'subscript'}"/>` : ''}${rtl ? '<w:rtl/>' : ''}</w:rPr>`
 }
-function runsOf(bits: Bit[], way: 'rtl' | 'ltr', kit: Kit, heading = false): string {
+function runsOf(all: Bit[], way: 'rtl' | 'ltr', kit: Kit, heading = false): string {
+  // A line under a word, or a colour behind it, ends with the word and not with the space after it
+  const bits = all.map(b => ({ ...b })), lined = (l: Look) => `${l.under} ${l.strike ?? false} ${l.shade ?? ''}`
+  bits.forEach((b, i) => { const next = bits[i + 1]; if (next && !b.note && !next.note && /\S $/.test(b.text) && next.text !== '\t' && (b.look.under || b.look.strike || b.look.shade) && lined(b.look) !== lined(next.look)) { b.text = b.text.slice(0, -1); next.text = ' ' + next.text } })
   const whole = bits.map(b => b.text).join('')
   let at = 0
   // What a stretch is goes by the whole line, and how it looks by the bit

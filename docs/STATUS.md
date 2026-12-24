@@ -45,6 +45,7 @@ How to release: see CLAUDE.md.
 
 ### Waiting for the user
 
+- A PDF of their own made into Word (from 0.10.0) and opened in Word: it was checked in LibreOffice only.
 - Scanning real pages with their own phone (from 0.7.0): that the camera opens, takes the picture by itself, and that the photograph is a full one and not only what the screen shows.
 - 0.2.0 is published (2026-12-22), both signatures checked against the public files. Install it on the PC and the phone. **On the phone, v0.1.0 must be uninstalled first**: it was signed with a test key.
 - Paper output of printing, and how it feels on a real phone. Neither can be checked in CI.
@@ -189,6 +190,19 @@ Printed Hebrew and English in a page that is only a picture, read on the device.
 - **So a printed line of a scan can be corrected** with "ערוך טקסט", like any other line. It is the first step of the last item on the list.
 - Measured on made-up documents in twelve typefaces that the rules had not seen: 98.5 words of 100 right from a phone's photograph, 98.1 from an office scanner. `scripts/read/README.md` says how. **Measure before and after any change to `words.ts` or `rules.ts`.**
 
+### PDF to Word (`src/layout/`, from 0.10.0)
+
+The first half of the last item on the list: a page is made again as a document that a person could have written, and it looks as it did. It is built from what is printed on the page, on the device, with no service and no model.
+
+- **The way through.** `drawn.ts` walks the page's operations for lines, boxes, pictures, colours and the room of each stretch of text. `page.ts` makes the page of them: `partsOf` gives each run its look, `layoutOf` finds tables, columns, pictures and backgrounds. `tables.ts` finds tables with lines and without. `text.ts` makes paragraphs, tabs and lists of lines. `turned.ts` takes text on its side, text aslant, side bars and whatever keeps a place of its own. `notes.ts` takes footnotes. `document.ts` goes over all the pages: what is on every page becomes a head or a foot with a page number that counts, a table or a paragraph that goes on to the next page is one, sizes become headings. `docx.ts` writes the file, `shots.ts` draws the pictures, and `word.ts` is what the tool calls.
+- **What cannot be made again stays as a picture**, never as a mess: charts with their words, drawings, a watermark aslant (behind the text), a page whose letters say nothing or that was only scanned.
+- **Words that were read from a scan are not seen on the page** (`Drawn.unseen`). On a scan they stand for its picture, which is left out; on any other page they are left out, as the picture says them. Without this every scan came out written twice. Its pictures, lines and bold letters are not made again yet: that is the next step.
+- **Rules of Word to know.** With `compatibilityMode` 15 spaces in justified lines are narrowed, with 14 they are not, so the file is given the one that its original did. No sheet is longer than 1584 points, so larger ones are made smaller whole. Text boxes are `wps:wsp`. LibreOffice loses turned cells in tables from right to left, however they are written, and keeps them in tables from left to right: it is taken for its own fault, and was not seen in Word itself.
+- **A typeface that Word does not have** is written in one that it has, with the letters made as wide as they were (`fonts.ts`, `widths.ts`). One that is installed on this device stays.
+- **Measuring** needs LibreOffice and is done by hand: `scripts/convert/documents.cjs` makes documents, `round.sh` takes them to Word and back and says how far the words went, `structure.ts` says how many cells, headings, lists and spans came out right. **Measure before and after any change here**: a rule for lines to write on that reached a fifth of a letter lower broke six tables of 39, and no test in the browser saw it.
+- Measured on 2026-12-24, by LibreOffice: 119 made-up documents in many typefaces all have as many pages as they had, with 94 to 98 words of 100 within 6 points of their place. In the 91 of them that were checked for structure all 1,332 cells are right. Of 300 real files of others 285 were made, and nearly all the rest are locked or damaged. Their words are nearly all there (0.2 and 0.6 of 100 lost in two of the three parts; 14 in the third, nearly all of them of one file whose letters cannot be read). **Where they stand is worse than in the made-up ones**: of 31 sample files 23 have as many pages as they had, and long papers set in TeX drift by some lines.
+- **Nobody has opened these files in Word itself yet.** See "Waiting for the user".
+
 ### Compressing (`src/utils/shrink.ts`, from 0.5.0)
 
 - Pictures are saved again as JPEG, no finer than the page needs at the chosen dots to an inch, and only if they come out smaller; text and lines are not touched; whatever nothing refers to is left out. Left alone: CMYK, black and white, JPEG 2000, pictures with a colour key or inverted, and anything that only gives another its transparency. Turning pages into pictures is still there as a second way.
@@ -254,6 +268,7 @@ Each version is complete and keeps all 17 tools. Every "engine" item needs phase
 | **0.8.0** | Reading scans: printed Hebrew and English in a picture can be searched, marked, copied and corrected |
 | **0.9.0** | Personal details found and covered, in scans too |
 | **0.9.1** | The white or black window on Windows; five things the user met: contents that did not scroll, the pages sheet, sharing that asked to save, two in merging |
+| **0.10.0** | PDF to Word: the same document again, to be edited |
 | Engine, no version yet | Out with 0.5.0: compress without turning pages into pictures; links; save over the original, with the version before it in the bin; covering that removes what is under it, by saving the page as a picture. Left: edit existing text in the file itself; removing covered text while the rest of the page stays text |
 | Camera | Scanning is out with 0.7.0 |
 | Later | Stylus with palm rejection |

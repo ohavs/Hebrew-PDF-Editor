@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
 import { readFileSync } from 'fs'
 import { strFromU8, unzipSync } from 'fflate'
+import { writeWords } from '../src/ocr/layer'
 import { confirmDownload, trackErrors, upload } from './fixtures'
 
 /** A PDF becomes a Word file that looks as it did, and is made of what a person would have made it of. */
@@ -92,4 +93,74 @@ test('boxes, marked words and charts', async ({ page }) => {
   // The chart is one picture, with what is written on it
   expect(Object.keys(files).filter(f => f.startsWith('word/media/'))).toHaveLength(1)
   expect(textOf(xml)).not.toContain('רבעון')
+})
+
+test('a form keeps its lines to write on, and notes are Word\'s own', async ({ page }) => {
+  const line = (wide: number) => `<span style="display:inline-block;width:${wide}px;border-bottom:1px solid #000">&nbsp;</span>`
+  const { files, xml, para } = await toWord(page, await printed(page, `<h1>טופס בקשה</h1><p>שם מלא: ${line(220)} טלפון: ${line(140)}</p>
+    <p>${LONG}<sup style="font-size:8px">1</sup> השטח הוא 120 מ<sup style="font-size:8px">2</sup> וכן <s>מרפסת סגורה</s> חניה.</p>
+    <div style="display:flex;justify-content:space-between;margin-top:60px"><div style="width:180px;border-top:1px solid #000;text-align:center">חתימת המבקש</div><div style="width:180px;border-top:1px solid #000;text-align:center">חתימת המאשר</div></div>
+    <div style="position:absolute;top:900px;right:0;left:0;font-size:9px"><div style="width:180px;border-top:1px solid #000;margin-bottom:4px"></div><sup style="font-size:6px">1</sup> לפי ההודעה האחרונה שנמסרה בכתב.</div>`))
+  expect(textOf(para('שם מלא'))).toMatch(/^שם מלא: ?_{10,} ?\t?טלפון: ?_{8,}$/)
+  expect(textOf(xml).match(/_{10,}/g)!.length).toBeGreaterThan(2)
+  expect(para('השוכר מתחייב')).toContain('<w:footnoteReference w:id="1"/>')
+  expect(textOf(strFromU8(files['word/footnotes.xml']))).toContain('לפי ההודעה האחרונה שנמסרה בכתב.')
+  expect(textOf(xml)).not.toContain('לפי ההודעה')
+  expect(xml).toMatch(/<w:vertAlign w:val="superscript"\/>(?:(?!<\/w:r>).)*>2 ?</)
+  expect(textOf(xml)).toContain('120 מ2 וכן')
+  expect(xml).toMatch(/<w:strike\/>(?:(?!<\/w:r>).)*מרפסת סגורה/)
+})
+
+test('text on its side stays on its side, and a watermark stays behind the page', async ({ page }) => {
+  const up = (s: string) => `<th style="height:110px;width:34px;padding:2px"><span style="writing-mode:vertical-rl;transform:rotate(180deg);display:inline-block;white-space:nowrap">${s}</span></th>`
+  const { files, xml, para } = await toWord(page, await printed(page, `<div style="position:absolute;left:60px;top:420px;font:bold 80pt Arial;color:#ddd;transform:rotate(-40deg);z-index:-1">טיוטה</div>
+    <div style="position:absolute;left:6px;top:560px;writing-mode:vertical-rl;transform:rotate(180deg)">טופס לשימוש פנימי</div>
+    <p>${LONG}</p><table><tr><th>מחלקה</th>${up('מחשבים')}${up('מסכים')}</tr><tr><td>הנדסה</td><td>3</td><td>5</td></tr></table><p>${LONG} ${LONG}</p>`))
+  const cells = xml.match(/<w:tc>.*?<\/w:tc>/g)!
+  expect(cells.slice(0, 3).map(c => [textOf(c), /<w:textDirection w:val="(\w+)"/.exec(c)?.[1]])).toEqual([['מחלקה', undefined], ['מחשבים', 'btLr'], ['מסכים', 'btLr']])
+  expect(xml).toMatch(/<wps:txbx>.*טופס לשימוש פנימי.*vert="vert270"/)
+  // It is a picture behind the text, and not a word in the middle of a line
+  expect(xml).toContain('behindDoc="1"')
+  expect(Object.keys(files).filter(f => f.startsWith('word/media/'))).toHaveLength(1)
+  expect(textOf(xml)).not.toContain('טיוטה')
+  expect(textOf(para('השוכר מתחייב'))).toContain(LONG)
+})
+
+test('text on a picture stays text, what was filled in comes along, and pages of all kinds have their size', async ({ page }) => {
+  await page.setContent('<body style="margin:0;height:100vh;background:linear-gradient(135deg,#dfe8e0,#9cc4ab)">')
+  const doc = await PDFDocument.create(), font = await doc.embedFont(StandardFonts.Helvetica), png = await doc.embedPng(await page.screenshot({ clip: { x: 0, y: 0, width: 300, height: 424 } }))
+  const words = 'Every one of these lines is written on a picture and can still be changed'
+  const poster = doc.addPage([1684, 2384])
+  poster.drawImage(png, { x: 0, y: 0, width: 1684, height: 2384 })
+  for (let i = 0; i < 12; i++) poster.drawText(words, { x: 150, y: 2000 - i * 44, size: 32, font })
+  // A page that was scanned has nothing to read
+  doc.addPage([595, 842]).drawImage(png, { x: 0, y: 0, width: 595, height: 842 })
+  const form = doc.addPage([595, 842]), name = doc.getForm().createTextField('name'), box = doc.getForm().createCheckBox('agree')
+  form.drawText('Full name:', { x: 60, y: 700, size: 12, font })
+  form.drawText('I agree', { x: 60, y: 660, size: 12, font })
+  name.setText('Dana Example')
+  name.addToPage(form, { x: 130, y: 692, width: 200, height: 22, font })
+  box.addToPage(form, { x: 130, y: 656, width: 14, height: 14 })
+  box.check()
+  const { files, xml } = await toWord(page, Buffer.from(await doc.save()))
+  expect(textOf(xml)).toContain(words)
+  expect(xml).toContain('behindDoc="1"')
+  expect(textOf(xml)).toMatch(/Full name:.*Dana Example.*I agree.*☒/)
+  // Word knows no sheet longer than 22 inches
+  expect([...xml.matchAll(/<w:pgSz w:w="(\d+)" w:h="(\d+)"/g)].map(m => Math.max(+m[1], +m[2]))).toEqual([31680, 16840])
+  expect(Object.keys(files).filter(f => f.startsWith('word/media/'))).toHaveLength(2)
+  expect(xml.match(/<w:pageBreakBefore\/>/g)).toHaveLength(1)
+})
+
+test('a scan that was read is written once, and not over its picture', async ({ page }) => {
+  const says = ['החוזה', 'נחתם', 'ביום', '12/3/2025', 'בנוכחות', 'שני', 'הצדדים']
+  await page.setContent(`<body dir="rtl" style="margin:60px;font:22px Arial">${[0, 1, 2].map(() => `<p>${says.map(w => `<span>${w}</span>`).join(' ')}</p>`).join('')}`)
+  const { width, height } = page.viewportSize()!
+  const lines = await page.evaluate((W = innerWidth, H = innerHeight) => [...document.querySelectorAll('p')].map(p => ({ rtl: true, words: [...p.querySelectorAll('span')].map(s => { const r = s.getBoundingClientRect(); return { text: s.textContent!, sure: 95, x0: r.left / W, x1: r.right / W, y0: (r.top + 6) / H, y1: (r.bottom - 6) / H } }) })))
+  const doc = await PDFDocument.create(), sheet = doc.addPage([width * 0.75, height * 0.75])
+  sheet.drawImage(await doc.embedPng(await page.screenshot()), { x: 0, y: 0, width: width * 0.75, height: height * 0.75 })
+  writeWords(doc, sheet, lines)
+  const { files, xml } = await toWord(page, Buffer.from(await doc.save()))
+  expect(textOf(xml).match(/החוזה נחתם ביום 12\/3\/2025 בנוכחות שני הצדדים/g)).toHaveLength(3)
+  expect(Object.keys(files).filter(f => f.startsWith('word/media/'))).toEqual([])
 })
