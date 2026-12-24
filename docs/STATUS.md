@@ -40,7 +40,7 @@ How to release: see CLAUDE.md.
 ### What CI proves on every build
 
 - The website's whole browser suite passes on the app's bundle, under the app's security policy.
-- Windows: installs, opens a PDF it was launched with, saves to Downloads, then updates itself from a locally served signed copy and reopens.
+- Windows: installs, opens a PDF it was launched with, saves to Downloads, then updates itself from a locally served signed copy and reopens. Its X closes it; it comes up over a web view that the last run left stuck, starts again when the web view dies, draws the page again when only that dies, and asks and closes when the page is stuck.
 - Android emulator: creates a document, saves, shares, prints, opens a PDF from outside, gets one shared from outside, then installs a signed update over itself.
 
 ### Waiting for the user
@@ -101,7 +101,7 @@ The user approved the design on 2026-12-22: https://claude.ai/artifact/RS8phpGVo
 - `places.ts`: contents of the file, or headings by their size when it has none; the reader's bookmarks (on the device, by the document's name, not in the file); links.
 - `view.ts`: how the document is shown (paper colour, continuous / page by page / two pages, a cover by itself, zoom to the width of the words), kept on the device. It never touches the file, and printing and saving ignore it. In the page-by-page view the other pages are in the DOM with `display: none`, so they measure 0: anything that goes through all pages by their place on the screen has to allow for that.
 - `paragraphs.ts` joins lines into paragraphs for the text-only view (`Display.tsx`).
-- Class names in `ui.css` are global and short ones are taken (`.tl`, `.ln`, `.grip`, `.left`). Look before adding one. Two files whose names differ only in case break the Windows build.
+- Class names in `ui.css` are global and short ones are taken (`.tl`, `.ln`, `.grip`, `.left`). Look before adding one. **A word that is a Tailwind class is worse**: the list of contents was `.contents`, which Tailwind makes `display: contents`, so it had no box and did not scroll beside the document until 0.9.1. Two files whose names differ only in case break the Windows build.
 
 ### Open documents (`src/store/tabs.ts`)
 
@@ -111,6 +111,13 @@ The user approved the design on 2026-12-22: https://claude.ai/artifact/RS8phpGVo
 - A screen on its way out is still mounted for 0.4 s, and hears every change of the stores and of the address. It must not act on them: `App` and `Shell` get a `location` that stays as it was, `PrintPage` asks `useIsPresent`. Printing a new document went to the home page because of this; the Android smoke test found it.
 - Windows: `tauri-plugin-single-instance`. A second double click hands its file to the running window (`files::open_another`, event `file-waiting`), and the smoke test checks it.
 - `src/shell/Finder.tsx`: Ctrl+K, and the magnifying glass on the phone. Other words for tools are in `ALSO`.
+
+### The web view on Windows (`app/src-tauri/src/alive.rs`, from 0.9.1)
+
+- The user met a window that stayed black or white, after updates, and whose X did nothing. It came about on the server with 0.9.0 when the web view of the last run was stuck: Tauri makes the window first and then waits for WebView2 without a limit, and the new app is given the old one's browser process, since both keep their data in one folder. What had stuck it on the user's own computer is not known.
+- The X does nothing as soon as the interface asked to be told about closing and then died or hung, because closing is then its own to do. All four cases were seen on 0.9.0.
+- So: `before` ends what is left of another run (4 seconds to go by itself, since it may be writing); the window is hidden (`tauri.windows.conf.json`) until `interface_ready`, or 1.5 seconds after there is a web view; without `interface_ready` within 20 seconds the app starts again, three times at most, the last without the graphics card, and then says so; `mind` hears when WebView2's processes die; `closing` asks by a window of Windows' own when the interface does not say `closing_heard`.
+- `tauri.windows.conf.json` replaces the whole list of windows, so a change of size in `tauri.conf.json` has to be made there too.
 
 ### Taken out by the user
 
@@ -246,6 +253,7 @@ Each version is complete and keeps all 17 tools. Every "engine" item needs phase
 | **0.7.1** | Scanning a page that is partly out of the photograph: nothing cut off, text straight |
 | **0.8.0** | Reading scans: printed Hebrew and English in a picture can be searched, marked, copied and corrected |
 | **0.9.0** | Personal details found and covered, in scans too |
+| **0.9.1** | The white or black window on Windows; five things the user met: contents that did not scroll, the pages sheet, sharing that asked to save, two in merging |
 | Engine, no version yet | Out with 0.5.0: compress without turning pages into pictures; links; save over the original, with the version before it in the bin; covering that removes what is under it, by saving the page as a picture. Left: edit existing text in the file itself; removing covered text while the rest of the page stays text |
 | Camera | Scanning is out with 0.7.0 |
 | Later | Stylus with palm rejection |
