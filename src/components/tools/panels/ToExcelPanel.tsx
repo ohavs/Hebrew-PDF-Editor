@@ -25,7 +25,7 @@ export const ToExcelPanel: React.FC = () => {
       edited.destroy()
       const cells = sheets.reduce((n, s) => n + s.rows.reduce((m, r) => m + r.filter(Boolean).length, 0), 0)
       if (!cells) {
-        addToast('לא נמצא טקסט במסמך (ייתכן שהוא סרוק כתמונה)', 'warning')
+        addToast('לא נמצא טקסט במסמך. אם הדפים הם תמונות, הכלי "זיהוי טקסט" קורא אותם קודם', 'warning')
         return
       }
       const xlsx = buildXlsx(sheets)

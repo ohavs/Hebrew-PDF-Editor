@@ -139,6 +139,13 @@ const ART = {
     <circle cx="42" cy="55" r="15" fill={INK} /><path d="M42 49a4.4 4.4 0 012.6 8l1.6 6h-8.4l1.6-6a4.4 4.4 0 012.6-8z" fill="#fff" />
     <Go to="translate(-9px, 0px)"><path d="M61 55h20M61 55v7M67 55v5" fill="none" stroke={YELLOW} strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" /><circle cx="83" cy="55" r="7.5" fill="none" stroke={YELLOW} strokeWidth="5" /></Go>
   </>,
+  'read-text': <>
+    <Page x={18} y={9} w={58} h={76} r={-3}><Text x={50} y={13} w={[34, 42, 27, 0, 0, 0, 0, 40, 31, 37]} /></Page>
+    <Go to="translate(3px, 9px)">
+      <rect x="22" y="33" width="52" height="19" rx="5" fill={YELLOW} transform="rotate(-3 48 42)" /><path d="M68 40h-15M48 41H29" stroke={INK} strokeWidth="4" strokeLinecap="round" transform="rotate(-3 48 42)" />
+      <path d="M20 29q4 0 4 4v19q0 4-4 4M28 29q-4 0-4 4M28 56q-4 0-4-4" fill="none" stroke={INK} strokeWidth="3" strokeLinecap="round" transform="rotate(-3 48 42)" />
+    </Go>
+  </>,
   details: <>
     <Page x={13} y={12} w={50} h={68} r={-5}><Text x={42} y={14} w={[30, 22, 31, 0, 26, 30, 17]} /></Page>
     <Go to="rotate(-14deg)" at="59px 27px">

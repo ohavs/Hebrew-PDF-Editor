@@ -352,6 +352,8 @@ interface PDFState {
   authored: boolean
   recentFiles: Array<{ name: string; size: number; lastOpened: number; dataUrl?: string }>
 
+  /** Grows when words were added to the open file, see edit/pageText.ts */
+  texts: number
   setPdfDoc: (doc: any, bytes: Uint8Array, name: string, pageCount: number) => void
   clearPdf: () => void
   setCurrentPage: (page: number) => void
@@ -372,6 +374,7 @@ interface PDFState {
 }
 
 export const usePDFStore = create<PDFState>()((set, get) => ({
+  texts: 0,
   pdfDoc: null,
   pdfBytes: null,
   fileName: '',

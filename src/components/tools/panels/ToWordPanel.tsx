@@ -25,7 +25,7 @@ export const ToWordPanel: React.FC = () => {
       edited.destroy()
       const total = pages.reduce((n, p) => n + p.length, 0)
       if (total === 0) {
-        addToast('לא נמצא טקסט במסמך (ייתכן שהוא סרוק כתמונה)', 'warning')
+        addToast('לא נמצא טקסט במסמך. אם הדפים הם תמונות, הכלי "זיהוי טקסט" קורא אותם קודם', 'warning')
         return
       }
       const docx = buildDocx(pages)
@@ -39,7 +39,7 @@ export const ToWordPanel: React.FC = () => {
 
   return (
     <ToolSide>
-      <InfoBar text="הטקסט מחולץ לקובץ DOCX הניתן לעריכה בוורד. עיצוב מורכב, טבלאות ותמונות לא נשמרים. מסמכים סרוקים (תמונה) — ללא טקסט לחילוץ." />
+      <InfoBar text="הטקסט מחולץ לקובץ DOCX הניתן לעריכה בוורד. עיצוב מורכב, טבלאות ותמונות לא נשמרים. מסמך סרוק עובר קודם דרך הכלי &quot;זיהוי טקסט&quot;." />
       <PrimaryButton onClick={convert} busy={busy} disabled={busy}>
         {busy ? 'ממיר…' : 'המר ל-Word והורד'}
       </PrimaryButton>

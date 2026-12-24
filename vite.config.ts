@@ -95,10 +95,10 @@ export default defineConfig(({ mode }) => ({
             }
           },
           {
-            // What finds the page on a photograph, kept once scanning was used
-            urlPattern: /\/assets\/[^/]+\.(net|wasm)$/,
+            // What finds the page on a photograph and reads it, kept once it was used
+            urlPattern: /\/assets\/[^/]+\.(net|wasm|model)$/,
             handler: 'CacheFirst',
-            options: { cacheName: 'scan', expiration: { maxEntries: 8 } }
+            options: { cacheName: 'scan', expiration: { maxEntries: 14 } }
           },
           {
             urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,

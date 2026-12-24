@@ -170,6 +170,18 @@ Asked for by the user "in the best way there is", to see how exact it can be. Al
 - `scripts/scan/README.md` says how the networks were made and how to measure. **Measure before and after any change to `fit.ts`, `edges.ts`, `find.ts`, `clean.ts` or the networks.**
 - Checked on an Android emulator by `android_smoke.sh`, whose camera shows a pattern and not a page. How it does with a real camera only the user can say.
 
+### Reading scans (`src/ocr/`, from 0.8.0)
+
+Printed Hebrew and English in a page that is only a picture, read on the device. It adds 1.6 MB to the app. Handwriting is not read.
+
+- **Two readings made one** (`words.ts`). Tesseract, as WebAssembly, reads each page twice, in two workers at once: with the Hebrew model and with the English one. The Hebrew model is good at Hebrew and drops digits and English; both in one reading, the usual way, get 94 words of 100. So each word is taken from the model that is the surer of it. An address or a number that the Hebrew model made something odd of is cut out and read again from near.
+- **Before that, the drawn lines are taken out** (`rules.ts`): a thin line of a table was taken for a part of the words beside it, and the whole row was misread. **After it, a last ם that was read as ס** is mended by the Hebrew model's own dictionary (`dictionary.ts`).
+- **The words are written into the file, unseen, where they are on the picture** (`layer.ts`), as every scanner's program does: any reader can search, mark and copy them. Each Hebrew word is written from left to right, as it stands on paper, which is what readers expect. The letter in the font has a size but no surface, as Chrome leaves out what has no size.
+- **What is scanned in the app has its words from the start.** They are read while the pages are looked at (`scan/words.ts`), not while the camera is on. Whoever does not want to wait at the end saves without the rest.
+- **A document that came from outside** is read by the tool "זיהוי טקסט", or by the button that a search shows when there is no text to search (`document.ts`). It goes on while the document is read or edited, and what is done meanwhile stays: the open document is not loaded again, it only takes its words from the newer file (`hasMoreText` in `edit/pageText.ts`). A page counts as a picture when it has no letters, or hardly any and one picture that takes most of it. A page that lies on its side is tried the other ways round.
+- **So a printed line of a scan can be corrected** with "ערוך טקסט", like any other line. It is the first step of the last item on the list.
+- Measured on made-up documents in twelve typefaces that the rules had not seen: 98.5 words of 100 right from a phone's photograph, 98.1 from an office scanner. `scripts/read/README.md` says how. **Measure before and after any change to `words.ts` or `rules.ts`.**
+
 ### Compressing (`src/utils/shrink.ts`, from 0.5.0)
 
 - Pictures are saved again as JPEG, no finer than the page needs at the chosen dots to an inch, and only if they come out smaller; text and lines are not touched; whatever nothing refers to is left out. Left alone: CMYK, black and white, JPEG 2000, pictures with a colour key or inverted, and anything that only gives another its transparency. Turning pages into pictures is still there as a second way.
@@ -219,12 +231,12 @@ Each version is complete and keeps all 17 tools. Every "engine" item needs phase
 | **0.6.2** | A merged file keeps the contents and sheet numbers of its files, each under the file's name |
 | **0.7.0** | Scanning: finding the page, straightening, cleaning, the camera |
 | **0.7.1** | Scanning a page that is partly out of the photograph: nothing cut off, text straight |
+| **0.8.0** | Reading scans: printed Hebrew and English in a picture can be searched, marked, copied and corrected |
 | Engine, no version yet | Out with 0.5.0: compress without turning pages into pictures; links; save over the original, with the version before it in the bin; covering that removes what is under it, by saving the page as a picture. Left: edit existing text in the file itself; removing covered text while the rest of the page stays text |
 | Camera | Scanning is out with 0.7.0 |
-| **Next**: reading scans | Text recognition in Hebrew and English on the device: a scan that can be searched, marked and copied. On 2026-12-24 the user was told it was the natural next step and answered to go on |
 | Later | Stylus with palm rejection |
 | **Last** | A scanned page made again as a document that can be edited, as close to the paper as can be, print and handwriting. The user's wish of 2026-12-24, to be kept for the end. What it needs, and where a service outside the device cannot be avoided, is in PLAN.md. **Ask before anything is sent off the device** |
 
-The order is mine, the list is the user's; they may reorder it. Check before promising: OCR and certificate signing need a library chosen.
+The order is mine, the list is the user's; they may reorder it. Check before promising: certificate signing needs a library chosen.
 
 **Declined for now, do not build:** signing with a certificate and an Android widget (2026-12-23), sync through Google Drive (2026-12-22), a list of every PDF on the device (same day), read aloud, auto-scroll, shapes, ready-made stamps, measuring, creating forms, Bates numbering, attachments inside a PDF, backgrounds and headers, PDF/A, AI summary.

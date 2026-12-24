@@ -43,6 +43,15 @@ function show(bitmap: ImageBitmap, canvas: HTMLCanvasElement) {
   bitmap.close()
 }
 
+/** The page as a picture `scale` times its size in points, or null if it was called off. */
+export async function bitmapOf(pdfDoc: any, pageIndex: number, scale: number, rotation: number, signal: AbortSignal): Promise<ImageBitmap | null> {
+  const got = await drawPage(pdfDoc, pageIndex, scale, rotation, 9, signal)
+  if (got === 'cancelled') return null
+  if (got !== 'cannot') return got
+  const canvas = document.createElement('canvas')
+  try { return await drawHere(pdfDoc, pageIndex, canvas, scale, rotation, signal) ? await createImageBitmap(canvas) : null } finally { canvas.width = 0 }
+}
+
 /**
  * Draws a page to fill `cssWidth` sharply. Resolves true once it is on the
  * canvas, false if it was called off; `onPart` is told when a long page shows

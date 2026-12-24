@@ -39,7 +39,7 @@ test.describe('searching a document with no text', () => {
   test('says the file has no text layer instead of showing a bare zero', async ({ page }) => {
     await openAndSearch(page, await makeTextlessPdf(2), 'anything')
     await expect(page.locator('[data-search-explains]'))
-      .toContainText(/אין שכבת טקסט כלל/, { timeout: 10_000 })
+      .toContainText(/ואין בהם טקסט/, { timeout: 10_000 })
   })
 
   test('a real miss in a real document says nothing extra', async ({ page }) => {

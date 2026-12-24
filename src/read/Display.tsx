@@ -6,6 +6,7 @@ import { readText } from '../edit/pageText'
 import { onSystemBack } from '../native/back'
 import { IconButton, Stepper, Toggle } from '../ui/controls'
 import { glide } from '../ui/motion'
+import { ReadPages } from '../ocr/ReadPages'
 import { explainEmptySearch } from '../utils/pageInspect'
 import { fitToText, setDisplay, setView, useDisplay, type Paper } from './view'
 import { paragraphsOf, type Paragraph } from './paragraphs'
@@ -47,7 +48,7 @@ interface Sheet { page: number; paragraphs: Paragraph[] | null }
 /** The words of the document without its pages: they fill the screen at any size. */
 export const TextOnly: React.FC = () => {
   const { pdfDoc, pageOrder, fileName } = usePDFStore.getState()
-  const letters = useDisplay(s => s.letters), paper = useDisplay(s => s.paper)
+  const letters = useDisplay(s => s.letters), paper = useDisplay(s => s.paper), texts = usePDFStore(s => s.texts)
   const [sheets, setSheets] = useState<Sheet[]>(() => pageOrder.map(page => ({ page, paragraphs: null })))
   const [painted, setPainted] = useState(false)
   const box = useRef<HTMLDivElement>(null)
@@ -82,7 +83,7 @@ export const TextOnly: React.FC = () => {
       show()
     })()
     return () => { live = false }
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [texts]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Opens where the reader is, and stays there while what is above fills up
   const settled = useRef(false)
@@ -107,7 +108,7 @@ export const TextOnly: React.FC = () => {
       </header>
       <div className="scr" ref={box} onScroll={onScroll}>
         <div className="readable" style={{ fontSize: letters }}>
-          {empty ? <p>{explainEmptySearch(painted ? 'unreadable' : 'no-text')}</p> : sheets.map((s, n) => (
+          {empty ? <div className="stack" style={{ gap: 14, justifyItems: 'start' }}><p>{explainEmptySearch(painted ? 'unreadable' : 'no-text')}</p><ReadPages /></div> : sheets.map((s, n) => (
             <section key={s.page} data-sheet={s.page} aria-label={`דף ${n + 1}`}>
               <small>{n + 1}</small>
               {s.paragraphs?.map((p, i) => p.kind === 'heading' ? <h3 key={i} dir={p.way} style={{ fontSize: `${Math.min(1.7, p.scale)}em` }}>{p.text}</h3>

@@ -1,4 +1,5 @@
 import { usePDFStore } from '../store'
+import { newest } from '../edit/pageText'
 import type { Blank } from './blank'
 import type { Font, FromWorker, Size, ToWorker } from './render.worker'
 
@@ -134,7 +135,7 @@ export const held = new WeakSet<object>()
 export function letGo(pdfDoc: any) {
   held.delete(pdfDoc)
   // Whoever still reads from it gets a moment to finish
-  setTimeout(() => { if (!held.has(pdfDoc) && usePDFStore.getState().pdfDoc !== pdfDoc) pdfDoc.loadingTask?.destroy().catch(() => {}) }, 4000)
+  setTimeout(() => { if (!held.has(pdfDoc) && usePDFStore.getState().pdfDoc !== pdfDoc) for (const d of new Set([pdfDoc, newest(pdfDoc)])) d.loadingTask?.destroy().catch(() => {}) }, 4000)
 }
 
 // A document that was put away, or replaced by a newer version of itself, holds

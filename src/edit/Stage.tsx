@@ -22,10 +22,10 @@ const isMark = (a: Annotation): a is HighlightAnnotation => MARKING.includes(a.t
 export const Stage = memo<Props>(({ pageIndex, width, height, zoom }) => {
   const objects = useAnnotationsStore(useShallow(s => s.annotations.filter(a => a.pageIndex === pageIndex)))
   const draft = useEdit(s => s.draft?.pageIndex === pageIndex ? s.draft : null)
-  const pdfDoc = usePDFStore(s => s.pdfDoc)
+  const pdfDoc = usePDFStore(s => s.pdfDoc), texts = usePDFStore(s => s.texts)
   const reading = useUIStore(s => s.activeTool === 'edit-text' || MARKING.includes(s.activeTool))
   // The words are needed the moment the pointer goes down
-  useEffect(() => { if (reading && pdfDoc) readText(pdfDoc, pageIndex) }, [reading, pdfDoc, pageIndex])
+  useEffect(() => { if (reading && pdfDoc) readText(pdfDoc, pageIndex) }, [reading, pdfDoc, texts, pageIndex])
 
   const lay = { width, height, transform: `scale(${zoom})` }
   const marks = objects.filter(isMark)
@@ -91,11 +91,11 @@ const Above: React.FC<Props & { objects: Annotation[] }> = ({ objects, pageIndex
 
 /** Which of the page's own lines can be edited: all of them faintly, and the one under the mouse. */
 const Editable: React.FC<{ pageIndex: number; zoom: number }> = ({ pageIndex, zoom }) => {
-  const pdfDoc = usePDFStore(s => s.pdfDoc)
+  const pdfDoc = usePDFStore(s => s.pdfDoc), texts = usePDFStore(s => s.texts)
   const at = useEdit(s => s.over?.page === pageIndex ? s.over.at : null)
   const taken = useAnnotationsStore(useShallow(s => s.annotations.flatMap(a => a.type === 'textbox' && a.cover && a.pageIndex === pageIndex ? [a.cover.rect.y + a.cover.rect.height / 2] : [])))
   const [, read] = useState(0)
-  useEffect(() => { let live = true; readText(pdfDoc, pageIndex).then(() => { if (live) read(n => n + 1) }); return () => { live = false } }, [pdfDoc, pageIndex])
+  useEffect(() => { let live = true; readText(pdfDoc, pageIndex).then(() => { if (live) read(n => n + 1) }); return () => { live = false } }, [pdfDoc, texts, pageIndex])
   const text = known(pdfDoc, pageIndex), lines = text?.lines ?? []
   // The very line that a press here would open
   const hit = at && text ? lineAtPoint(text.raw, at) : null, aim = hit?.kind === 'line' ? hit.line.rect : null

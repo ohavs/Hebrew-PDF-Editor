@@ -4,6 +4,7 @@ import { usePDFStore, useUIStore } from '../store'
 import { Icon } from '../ui/Icon'
 import { IconButton, Toggle } from '../ui/controls'
 import { glide } from '../ui/motion'
+import { ReadPages } from '../ocr/ReadPages'
 import { explainEmptySearch } from '../utils/pageInspect'
 import { boxesFor, choose, endSearch, search, searchWhole, step, useSearch } from './find'
 
@@ -43,7 +44,7 @@ const Hits: React.FC<{ onPick?: () => void }> = ({ onPick }) => {
   useEffect(() => setMost(200), [query])
   useEffect(() => { if (active >= most) setMost(active + 100) }, [active, most])
   useEffect(() => { list.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' }) }, [active, hits.length > 0])
-  if (mute) return <p className="m" data-search-explains style={{ padding: '4px 14px 12px' }}>{explainEmptySearch(mute)}</p>
+  if (mute) return <div className="m stack" data-search-explains style={{ padding: '4px 14px 12px', gap: 10, justifyItems: 'start' }}><p>{explainEmptySearch(mute)}</p><ReadPages /></div>
   if (!hits.length) return null
   return (
     <div className="hits" ref={list}>

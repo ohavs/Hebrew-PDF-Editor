@@ -141,7 +141,7 @@ export function explainPage(r: PageReport): string[] {
     lines.push('יש בדף טקסט, אך הגופן לא מספק מיפוי לאותיות, ולכן אי אפשר לקרוא או לערוך אותו.')
   }
   if (r.textRuns === 0 && r.images > 0) {
-    lines.push('הדף כולו תמונה — אין בו טקסט כלל. כדי לערוך צריך OCR, שעדיין לא קיים כאן.')
+    lines.push('הדף כולו תמונה ואין בו טקסט. הכלי "זיהוי טקסט" קורא אותו מהתמונה.')
   }
   if (r.annotations > 0) {
     lines.push(`הדף נושא ${r.annotations} סימנים שאינם חלק מתוכן העמוד. אפשר להסיר אותם כאן.`)
@@ -163,10 +163,10 @@ export type TextStatus =
 /** Why a search over this document can find nothing, in plain Hebrew. */
 export function explainEmptySearch(status: TextStatus): string | null {
   if (status === 'no-text') {
-    return 'בקובץ הזה אין שכבת טקסט כלל — העמודים הם תמונות (סריקה, או המרה מפליפבוק). חיפוש ועריכת טקסט דורשים OCR, שעדיין לא קיים כאן.'
+    return 'הדפים בקובץ הזה הם תמונות, ואין בהם טקסט. אפשר לזהות אותו מתוך התמונות, כאן במכשיר.'
   }
   if (status === 'unreadable') {
-    return 'יש בקובץ טקסט, אך הגופנים שבהם הוא נכתב לא כוללים מיפוי לאותיות, ולכן אי אפשר לחפש בו.'
+    return 'יש בקובץ טקסט, אבל הגופנים שלו לא אומרים אילו אותיות אלה. אפשר לזהות אותן מתוך מראה הדף, כאן במכשיר.'
   }
   return null
 }

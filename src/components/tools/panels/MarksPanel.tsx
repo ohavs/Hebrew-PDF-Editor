@@ -6,6 +6,7 @@ import { askFileName } from '../../ui/PromptDialog'
 import { closedAgain } from '../../../hooks/usePageOps'
 import { unlock } from '../../../utils/lock'
 import { readMarks, removeMarks, markLabel, type DocumentMark } from '../../../utils/documentMarks'
+import { newest } from '../../../edit/pageText'
 import { describePage, explainPage } from '../../../utils/pageInspect'
 import { InfoBar, PrimaryButton, ToolSide, GhostButton, Spinner } from '../toolsShared'
 
@@ -177,7 +178,7 @@ const PageDiagnosis: React.FC = () => {
   useEffect(() => {
     let live = true
     if (!pdfDoc) return
-    describePage(pdfDoc, currentPage)
+    describePage(newest(pdfDoc), currentPage)
       .then(r => { if (live) setLines(explainPage(r)) })
       .catch(() => { if (live) setLines([]) })
     return () => { live = false }

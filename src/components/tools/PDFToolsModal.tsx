@@ -29,6 +29,7 @@ import { CropPanel } from './panels/CropPanel'
 import { BatchPanel } from './panels/BatchPanel'
 import { DetailsPanel } from './panels/DetailsPanel'
 import { ScanPanel } from './panels/ScanPanel'
+import { ReadTextPanel } from './panels/ReadTextPanel'
 
 // In the editor, signing has a button of its own
 const INSIDE = TOOLS.filter(t => t.id !== 'sign')
@@ -108,6 +109,7 @@ export const DownloadFooter: React.FC<{ suffix?: string }> = ({ suffix }) => {
 export const ToolPanel: React.FC<{ tool: ToolId }> = ({ tool }) => {
   switch (tool) {
     case 'scan': return <ScanPanel />
+    case 'read-text': return <ReadTextPanel />
     case 'organize': return <OrganizePanel />
     case 'merge': return <MergePanel />
     case 'split': return <SplitPanel />

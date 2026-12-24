@@ -6,6 +6,16 @@ import { groupIntoLines, pageRuns, type PageRuns } from '../utils/textEdit'
 export interface Read { raw: PageRuns; lines: ReadLine[] }
 const pages = new WeakMap<object, Map<number, Read | Promise<Read>>>()
 const kept = (pdfDoc: object) => pages.get(pdfDoc) ?? pages.set(pdfDoc, new Map()).get(pdfDoc)!
+/** An open document whose file has more words by now than when it was opened: they are read from here */
+const newer = new WeakMap<object, object>()
+export const newest = (pdfDoc: any): any => newer.get(pdfDoc) ?? pdfDoc
+export function hasMoreText(pdfDoc: object, now: any) {
+  const old = newer.get(pdfDoc) as any
+  newer.set(pdfDoc, now)
+  pages.delete(pdfDoc)
+  old?.loadingTask.destroy()
+  usePDFStore.setState(s => ({ texts: s.texts + 1 }))
+}
 /** A page that was turned here has its words elsewhere. */
 const turnOf = (page: number) => ((usePDFStore.getState().pageInfos[page]?.rotation ?? 0) % 360 + 360) % 360
 const keyOf = (page: number) => page * 360 + turnOf(page)
@@ -19,7 +29,7 @@ export const known = (pdfDoc: object | null, page: number): Read | null => {
 export function readText(pdfDoc: object, page: number): Promise<Read> {
   const all = kept(pdfDoc), key = keyOf(page), got = all.get(key)
   if (got) return Promise.resolve(got)
-  const reading = pageRuns(pdfDoc, page, turnOf(page)).catch(() => ({ runs: [], painted: 0 }))
+  const reading = pageRuns(newest(pdfDoc), page, turnOf(page)).catch(() => ({ runs: [], painted: 0 }))
     .then(raw => {
       const got = { raw, lines: raw.runs.length ? inOrder(groupIntoLines(raw.runs).map(readLine)) : [] }
       all.set(key, got)

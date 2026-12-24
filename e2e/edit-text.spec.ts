@@ -89,7 +89,7 @@ test.describe('pointing at existing text', () => {
     const box = (await layer.boundingBox())!
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 3)
 
-    await expect(page.getByText(/אין בדף הזה טקסט שאפשר לערוך/)).toBeVisible({ timeout: 5000 })
+    await expect(page.getByText(/הדף הזה הוא תמונה/)).toBeVisible({ timeout: 5000 })
   })
 
   test('a point far from any text reports a miss, not a scan', async ({ page, isMobile }) => {

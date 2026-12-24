@@ -11,6 +11,7 @@ export const GROUP_LABELS: Record<ToolGroup, string> = {
 
 const TOOLS_BY_ID = {
   scan: ['סריקת מסמך', 'צילום של דפים לקובץ PDF', 'camera', 'convert', 'הסריקה מוכנה'],
+  'read-text': ['זיהוי טקסט', 'חיפוש והעתקה בדף סרוק', 'text', 'convert', 'הטקסט זוהה'],
   organize: ['ארגון דפים', 'סידור, סיבוב ומחיקה', 'pages', 'pages', 'הסדר החדש נשמר'],
   merge: ['מיזוג PDF', 'כמה קבצים לקובץ אחד', 'merge', 'pages', 'הקבצים מוזגו'],
   split: ['פיצול', 'חלוקה לכמה קבצים', 'split', 'pages', 'הקובץ פוצל'],

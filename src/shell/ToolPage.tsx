@@ -15,7 +15,7 @@ import { DocRow, Thumb, pagesText } from './Docs'
 import { Frame, Loading, pickFile } from './Shell'
 
 /** These change the open document, which is then saved from here. */
-const IN_PLACE: ToolId[] = ['organize', 'crop', 'reverse', 'watermark', 'page-numbers', 'marks', 'details']
+const IN_PLACE: ToolId[] = ['organize', 'crop', 'reverse', 'watermark', 'page-numbers', 'marks', 'details', 'read-text']
 
 export const ToolPage: React.FC<{ tool: Tool; path: string }> = ({ tool, path }) => {
   const navigate = useNavigate()

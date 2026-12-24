@@ -151,5 +151,5 @@ export function endSearch() { run++; clearTimeout(soon); useSearch.setState(NOTH
 // The pages, or what is written on them, are not what they were
 let again = 0
 const changed = () => { if (!useSearch.getState().query.trim()) return; clearTimeout(again); again = window.setTimeout(look, 400, false) }
-usePDFStore.subscribe((s, was) => { if (s.pdfDoc !== was.pdfDoc) endSearch(); else if (s.pageOrder !== was.pageOrder || s.pageInfos !== was.pageInfos) changed() })
+usePDFStore.subscribe((s, was) => { if (s.pdfDoc !== was.pdfDoc) endSearch(); else if (s.texts !== was.texts) { if (useSearch.getState().query.trim()) look(true) } else if (s.pageOrder !== was.pageOrder || s.pageInfos !== was.pageInfos) changed() })
 useAnnotationsStore.subscribe((s, was) => { if (s.annotations !== was.annotations) changed() })

@@ -11,7 +11,7 @@ import { copySelected, gripsOn, markSelected, searchSelected, unselect, useSelec
 
 /** The words of a page that are marked, and what can be done with them. */
 export const SelectionLayer = memo<{ pageIndex: number; width: number; height: number; zoom: number }>(({ pageIndex, width, height, zoom }) => {
-  const pdfDoc = usePDFStore(s => s.pdfDoc)
+  const pdfDoc = usePDFStore(s => s.pdfDoc), texts = usePDFStore(s => s.texts)
   const turn = usePDFStore(s => s.pageInfos[pageIndex]?.rotation ?? 0)
   const reading = useUIStore(s => s.activeTool === 'select')
   // The drawing of the page comes first, and then its words
@@ -19,7 +19,7 @@ export const SelectionLayer = memo<{ pageIndex: number; width: number; height: n
     if (!reading || !pdfDoc) return
     const wait = setTimeout(() => readText(pdfDoc, pageIndex), 150)
     return () => clearTimeout(wait)
-  }, [pdfDoc, pageIndex, turn, reading])
+  }, [pdfDoc, texts, pageIndex, turn, reading])
 
   const boxes = useSelected(s => s.spans.find(p => p.page === pageIndex)?.boxes)
   const ends = useSelected(useShallow(s => boxes ? { from: s.from, to: s.to, grips: s.grips, last: s.spans[s.spans.length - 1].page === pageIndex } : null))
