@@ -222,10 +222,11 @@ input.t:focus { border-color: var(--fg); }
 .cam .acts button:hover { background: #fff2; }
 .cam .empty { color: #ffffffbd; } .cam .empty b { color: #fff; }
 .cam-room { flex: 1; min-height: 0; display: grid; place-items: center; container-type: size; padding: 0 8px; }
-.cam-view { position: relative; aspect-ratio: var(--wide) / var(--high); width: min(100cqw - 16px, 100cqh * var(--wide) / var(--high)); }
+.cam-view { position: relative; aspect-ratio: var(--wide) / var(--high); width: calc(min(100cqw - 16px, 100cqh * var(--wide) / var(--high)) * var(--room, 1)); }
 .cam-view > :is(video, img) { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 14px; }
 .cam.one .cam-view > img { border-radius: 0; }
 .cam-view > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.cam-view > video ~ svg { clip-path: inset(-3px); }
 .cam-view polygon, .glass polygon { fill: #8fdc8438; stroke: #8fdc84; stroke-width: 3; stroke-linejoin: round; vector-effect: non-scaling-stroke; transition: opacity .18s; }
 .cam.one polygon { fill: none; }
 .cam-view polygon.bent { stroke: #ff8f8f; }

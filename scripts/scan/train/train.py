@@ -2,7 +2,7 @@ import os; LAB=os.environ.get('SCAN_LAB','scan-lab').rstrip('/')+'/'
 import torch, numpy as np, time, sys, glob, os; from net import *
 torch.manual_seed(1); torch.set_num_threads(4); D=LAB+'data/'; run=sys.argv[1]; hours=float(sys.argv[2]); start=sys.argv[3] if len(sys.argv)>3 else None; top=float(sys.argv[4]) if len(sys.argv)>4 else 3e-3
 load=lambda s,k:[np.load(f,mmap_mode='r') for f in sorted(glob.glob(D+s+'/'+k+'*.npy'))]
-X,Y,VX,VY=load('train','x')+load('hard','x')+load('near','x'),load('train','y')+load('hard','y')+load('near','y'),load('val','x'),load('val','y'); print([len(x) for x in X])
+X,Y,VX,VY=load('train','x')+load('hard','x')+load('near','x')+load('cut','x'),load('train','y')+load('hard','y')+load('near','y')+load('cut','y'),load('val','x'),load('val','y'); print([len(x) for x in X])
 m=Net().to(memory_format=torch.channels_last); 
 if start: m.load_state_dict(torch.load(start))
 ema={k:v.clone() for k,v in m.state_dict().items()}

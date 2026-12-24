@@ -1,3 +1,4 @@
+import { unseen } from './beyond'
 import { crossing, inOrder, type Point, type Quad } from './fit'
 
 /** A picture as numbers: red, green, blue and one unused, row after row. */
@@ -140,11 +141,13 @@ const centre = (p: Point[]) => ({ x: (p[0].x + p[1].x + p[2].x + p[3].x) / 4, y:
 export function sharpen(pic: Picture, quad: Quad, part = 1, border?: Border, sure = 1): Quad {
   const { width: w, height: h } = pic, big = Math.max(w, h), reach = big * part * (.3 + .7 * Math.min(1, Math.max(0, (sure - .5) / .3)))
   let p: Point[] = quad.map(q => ({ x: q.x * w, y: q.y * h }))
+  // Where the page goes on out of the photograph, its side is the photograph's own edge, and the print beside it is not to draw it in
+  const stays = unseen(p, w, h)
   for (const step of [1, .45]) {
     const R = REACH * reach * step, c = centre(p)
     const lines = p.map((a, side): [Point, Point] => {
-      const b = p[(side + 1) % 4], ends = (step < 1 && curved(strip(pic, a, b, c, (border ? WIDEST : WIDER) * reach, border), big / 1000)) || straight(strip(pic, a, b, c, R, border), R), { out } = strip0(a, b, c)
-      return ends ? [{ x: a.x + out.x * ends[0], y: a.y + out.y * ends[0] }, { x: b.x + out.x * ends[1], y: b.y + out.y * ends[1] }] : [a, b]
+      const b = p[(side + 1) % 4], moved = stays[side] ? null : (step < 1 && curved(strip(pic, a, b, c, (border ? WIDEST : WIDER) * reach, border), big / 1000)) || straight(strip(pic, a, b, c, R, border), R), { out } = strip0(a, b, c)
+      return moved ? [{ x: a.x + out.x * moved[0], y: a.y + out.y * moved[0] }, { x: b.x + out.x * moved[1], y: b.y + out.y * moved[1] }] : [a, b]
     })
     p = p.map((old, i) => { const [a, b] = lines[(i + 3) % 4], [c1, d] = lines[i], z = crossing(a, b, c1, d); return z && Math.hypot(z.x - old.x, z.y - old.y) <= 4 * R ? z : old })
   }

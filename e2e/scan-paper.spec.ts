@@ -9,17 +9,18 @@ import { makePdf, trackErrors, upload } from './fixtures'
 interface Photo { file: Buffer; corners: Array<{ x: number; y: number }> }
 const WORDS = 'the meeting of the committee began at ten and the minutes of the last one were read and approved by all of those present '
 
-async function photograph(browser: Browser, { turn = 4, lean = 28, table = '#5b4636', mark = '#c0392b', shadow = .45 } = {}): Promise<Photo> {
+async function photograph(browser: Browser, { turn = 4, lean = 28, table = '#5b4636', mark = '#c0392b', shadow = .45, down = 0 } = {}): Promise<Photo> {
   const page = await browser.newPage({ viewport: { width: 900, height: 1200 }, deviceScaleFactor: 1.6, isMobile: false })
   await page.setContent(`<style>
     body { margin: 0; height: 1200px; overflow: hidden; background: repeating-linear-gradient(94deg, #0000 0 34px, #0002 34px 37px), ${table}; display: grid; place-items: center; perspective: 960px }
-    #sheet { position: relative; width: 620px; height: 877px; background: #f4f1ea; transform: rotateX(${lean}deg) rotateZ(${turn}deg); font: 15px/1.6 serif; box-shadow: 0 3px 14px #0009 }
+    #sheet { position: relative; width: 620px; height: 877px; background: #f4f1ea; transform: translateY(${down}px) rotateX(${lean}deg) rotateZ(${turn}deg); font: 15px/1.6 serif; box-shadow: 0 3px 14px #0009 }
     #sheet p { position: absolute; inset: 150px 60px 60px; margin: 0; overflow: hidden; color: #222 }
     #sheet i { position: absolute; width: 0; height: 0 } #sheet b { position: absolute; top: 50px; left: 60px; width: 120px; height: 60px; background: ${mark} }
     #shadow { position: absolute; inset: 0; background: linear-gradient(115deg, #0000 45%, rgba(0,0,20,${shadow}) 52%) }
   </style><div id="sheet"><b></b><p>${WORDS.repeat(22)}</p>${['left:0;top:0', 'right:0;top:0', 'right:0;bottom:0', 'left:0;bottom:0'].map(s => `<i style="${s}"></i>`).join('')}</div><div id="shadow"></div>`)
   const corners = await page.locator('#sheet i').evaluateAll(all => all.map(e => { const r = e.getBoundingClientRect(); return { x: r.x / 900, y: r.y / 1200 } }))
-  const file = await page.screenshot({ type: 'jpeg', quality: 92 })
+  // The browser itself now and then says it cannot, right after the page was made
+  const take = () => page.screenshot({ type: 'jpeg', quality: 92 }), file = await take().catch(() => page.waitForTimeout(500).then(take))
   await page.close()
   return { file, corners }
 }
@@ -72,6 +73,33 @@ test('the page is found on the photograph, straightened, and freed of the shadow
   const at = await corners(page)
   photo.corners.forEach((c, i) => expect(Math.hypot(at[i].x - c.x, (at[i].y - c.y) * 4 / 3), `corner ${i}`).toBeLessThan(.006))
   expect(errors).toEqual([])
+})
+
+test('a page that goes on out of the photograph is not cut short, and its lines are straight', async ({ page, browser }) => {
+  const photo = await photograph(browser, { turn: 9, lean: 14, down: 330, shadow: .2 })
+  await scan(page, [photo])
+  await pages(page).getByRole('button').first().click()
+  // Beyond the photograph all is white, with no line where it ends
+  const edge = await page.locator('.cam-page').evaluate(async (img: HTMLImageElement) => {
+    await img.decode()
+    const c = document.createElement('canvas'), w = c.width = img.naturalWidth, h = c.height = img.naturalHeight, g = c.getContext('2d')!
+    g.drawImage(img, 0, 0)
+    const { data } = g.getImageData(Math.round(w * .955), Math.round(h * .5), 8, Math.floor(h * .5))
+    return Math.min(...data.filter((_, i) => i % 4 !== 3))
+  })
+  expect(edge).toBeGreaterThan(215)
+  const at = await corners(page), [tl, tr, br, bl] = photo.corners.map(c => ({ x: c.x, y: c.y * 4 / 3 })), [a, b, c, d] = at.map(p => ({ x: p.x, y: p.y * 4 / 3 }))
+  type P = typeof a
+  const off = (p: P, u: P, v: P) => Math.abs((v.x - u.x) * (p.y - u.y) - (v.y - u.y) * (p.x - u.x)) / Math.hypot(v.x - u.x, v.y - u.y), leans = (u: P, v: P) => Math.atan2(v.y - u.y, v.x - u.x) * 180 / Math.PI
+  expect(Math.hypot(a.x - tl.x, a.y - tl.y)).toBeLessThan(.01)
+  expect(Math.hypot(b.x - tr.x, b.y - tr.y)).toBeLessThan(.01)
+  // The lower side is where the photograph no longer is, on the page's own long sides and nearly as the page lies
+  expect(Math.min(at[2].y, at[3].y)).toBeGreaterThan(.99)
+  expect(off(c, tr, br)).toBeLessThan(.015)
+  expect(off(d, tl, bl)).toBeLessThan(.015)
+  expect(Math.abs(leans(d, c) - leans(bl, br))).toBeLessThan(4)
+  // Every corner can be taken hold of
+  for (const hold of await page.locator('.corner-hold').all()) await expect(hold).toBeInViewport()
 })
 
 test('scanned pages become a PDF, or join the open one', async ({ page, browser }) => {

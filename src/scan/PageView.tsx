@@ -63,7 +63,6 @@ export const PageView: React.FC<{ id: number; onGo: (id: number | null) => void 
 
 const NAMES = ['הפינה הראשונה', 'הפינה השנייה', 'הפינה השלישית', 'הפינה הרביעית']
 const ALL: Quad = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }]
-const fit = (v: number) => Math.min(1, Math.max(0, v))
 /** How many times larger the part under the finger is drawn */
 const GLASS = 2.6
 
@@ -71,6 +70,8 @@ const Corners: React.FC<{ shot: Shot; onClose: () => void }> = ({ shot, onClose 
   const [quad, setQuad] = useState<Quad>(shot.quad), [held, setHeld] = useState<number | null>(null)
   const phone = useIsMobile(), box = useRef<HTMLDivElement>(null)
   const [w, h] = shot.size, bent = !isConvex(quad)
+  /** How far out of the photograph a corner of the page is. There is room around it for that much. */
+  const [out] = useState(() => Math.max(0, ...shot.quad.flatMap(p => [-p.x, p.x - 1, -p.y, p.y - 1]))), fit = (v: number) => Math.min(1 + out, Math.max(-out, v))
 
   /** A corner by itself, or a side with both of its corners */
   const drag = (which: number[]) => (e: React.PointerEvent) => {
@@ -98,7 +99,7 @@ const Corners: React.FC<{ shot: Shot; onClose: () => void }> = ({ shot, onClose 
       <button type="button" className="pill" onClick={() => setQuad(ALL)}>כל התמונה</button>
     </header>
     <div className="cam-room">
-      <div ref={box} className="cam-view" style={{ '--wide': w, '--high': h } as React.CSSProperties}>
+      <div ref={box} className="cam-view" style={{ '--wide': w, '--high': h, '--room': 1 / (1 + 2 * out) } as React.CSSProperties}>
         <img src={shot.url} alt="" draggable={false} />
         <svg viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">
           <path className="out" fillRule="evenodd" d={`M0 0H1000V1000H0Z M${points.replaceAll(' ', 'L')}Z`} /><polygon points={points} className={bent ? 'bent' : ''} />

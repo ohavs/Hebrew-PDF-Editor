@@ -8,7 +8,8 @@ def load():
     bg=sorted(glob.glob(L+'oi/bg/*.jpg')); obj=sorted(glob.glob(L+'oi/obj/*.png'))
     return pages,bg,obj
 class Synth:
-    def __init__(s, seed, split='train', hard=False, near=False):
+    def __init__(s, seed, split='train', hard=False, near=False, cut=False):
+        s.cut=cut # larger than the picture, or partly out of it
         s.hard=hard; s.near=near # near: as the second look sees it, cut out around the page
         s.r=np.random.default_rng(seed); s.pages,s.bg,s.obj=load()
         cut=lambda a,k:[x for i,x in enumerate(a) if (i%10==0)==(split!='train')]
@@ -46,16 +47,21 @@ class Synth:
             Z=np.array([[np.cos(roll),-np.sin(roll),0],[np.sin(roll),np.cos(roll),0],[0,0,1]]); R=R@Z
             size=np.array([ratio,1.0])/np.hypot(ratio,1)
             fill=s.u(.78,1.18) if near<.6 else s.u(.38,.85)
+            if s.cut: fill=s.u(.95,2.3)
             # as far as makes it that part of the picture
             flat=np.abs((R@np.array([[a*size[0]/2,b*size[1]/2,0] for a in (-1,1) for b in (-1,1)]).T)[:2]).max(1)*2
             dist=f*max(flat[0]/w,flat[1]/h)/fill
-            off=np.array([r.normal(0,.05)*w,r.normal(0,.05)*h])+(np.array([s.u(-.2,.2)*w,s.u(-.2,.2)*h]) if near>=.6 else 0)
+            off=np.array([r.normal(0,.05)*w,r.normal(0,.05)*h])+(np.array([s.u(-.2,.2)*w,s.u(-.2,.2)*h]) if near>=.6 or s.cut else 0)
             def at(U,Vv,H=0.0,R=R,f=f,dist=dist,off=off,size=size):
                 P=np.stack([(U-.5)*size[0],(Vv-.5)*size[1],np.zeros_like(U)+H]); q=R.reshape(3,3)@P.reshape(3,-1); z=q[2]+dist
                 return (f*q[0]/z+w/2+off[0]).reshape(np.shape(U)),(f*q[1]/z+h/2+off[1]).reshape(np.shape(U))
-            if dist<.75: continue
+            if dist<(.3 if s.cut else .75): continue
             x,y=at(np.array([0,1,1,0.]),np.array([0,0,1,1.])); q=np.stack([x,y],1)
             out=np.maximum(0,np.maximum(-q,q-[w,h])).max(1)/max(w,h)
+            if s.cut:
+                seen=cv2.intersectConvexConvex(q.astype(np.float32),np.float32([[0,0],[w,0],[w,h],[0,h]]))[0]
+                if out.max()>.04 and seen>.3*w*h: return q,at
+                continue
             if out.max()<.09 and (out>0).sum()<=2 and cv2.contourArea(q.astype(np.float32))>.06*w*h: return q,at
         return None,None
     def lay(s,scene,tex,q,at,w,h,curl,round_=0):
@@ -88,9 +94,12 @@ class Synth:
         r=s.r; i=r.integers(len(s.mip)); q,at=s.pose(s.ratio[i],w,h)
         if q is None: return None
         long=max(np.linalg.norm(q[0]-q[1]),np.linalg.norm(q[1]-q[2])); t=s.mip[i][0 if long<170 else 1 if long<260 else 2]
+        if long>380: p=cv2.imread(s.pages[i]); k=min(1,long/max(p.shape[:2])); t=cv2.resize(p,None,fx=k,fy=k,interpolation=cv2.INTER_AREA)
         rnd=0
         if r.random()<.1: t=cv2.resize(t[:int(t.shape[1]*.63)],(t.shape[1],int(t.shape[1]*.63))) if t.shape[0]>t.shape[1]*.63 else t; q,at=s.pose(t.shape[1]/t.shape[0],w,h); rnd=t.shape[1]*s.u(.02,.05)
         if q is None: return None
+        if s.cut and r.random()<.35: # coloured paper
+            t=np.clip(t.astype(np.float32)*np.float32([[120,225,250],[190,190,250],[235,215,170],[150,190,215],[195,235,200]][r.integers(5)])/255*s.u(.9,1.1),0,255).astype(np.uint8)
         curl=(abs(r.normal(0,.035)),int(r.integers(2)),s.u(0,6.28),s.u(.3,1.1)) if r.random()<.45 else None
         return t,q,at,curl,rnd
     def __call__(s):

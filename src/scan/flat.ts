@@ -49,7 +49,9 @@ export function sizeIn(quad: Quad, w: number, h: number, ratio: number, most: nu
 }
 
 /**
- * The page by itself, seen from straight above. What was out of the photograph is white.
+ * The page by itself, seen from straight above. What was out of the photograph is seen
+ * through (no alpha), and coloured like the paper next to it, so that the light there
+ * is not taken to change.
  * `bends` are the sides that are not straight: what is between them follows, the nearer the more.
  */
 export function flatten(pic: Picture, quad: Quad, W: number, H: number, bends: Array<Bend | null> = []): Picture {
@@ -70,9 +72,9 @@ export function flatten(pic: Picture, quad: Quad, W: number, H: number, bends: A
     for (let x = 0; x < W; x++) {
       const u = (x + .5) / W, p = to(u, v)
       const px = p.x * w - .5 + up[x * 2] * (1 - v) + down[x * 2] * v + left[y * 2] * (1 - u) + right[y * 2] * u, py = p.y * h - .5 + up[x * 2 + 1] * (1 - v) + down[x * 2 + 1] * v + left[y * 2 + 1] * (1 - u) + right[y * 2 + 1] * u
-      if (px < -1 || py < -1 || px > w || py > h) continue
       const cx = Math.min(w - 1.001, Math.max(0, px)), cy = Math.min(h - 1.001, Math.max(0, py)), i = cx | 0, j = cy | 0, fx = cx - i, fy = cy - j
       const at = (j * w + i) * 4, dn = at + w * 4, w0 = (1 - fx) * (1 - fy), w1 = fx * (1 - fy), w2 = (1 - fx) * fy, w3 = fx * fy, k = (y * W + x) * 4
+      if (px < -1 || py < -1 || px > w || py > h) out[k + 3] = 0
       for (let n = 0; n < 3; n++) out[k + n] = data[at + n] * w0 + data[at + 4 + n] * w1 + data[dn + n] * w2 + data[dn + 4 + n] * w3
     }
   }

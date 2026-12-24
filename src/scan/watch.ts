@@ -1,6 +1,13 @@
 import type { Quad } from './fit'
 import type { Found } from './find'
 
+/**
+ * Whether a photograph is to be cut by this. More is asked for where the page goes on
+ * out of the photograph: a line that is printed on it is then easily taken for its
+ * side, and what lies beyond would be lost without a word.
+ */
+export const trusted = (f: Found): f is NonNullable<Found> => !!f && f.sure > (f.quad.some(p => Math.min(p.x, p.y, 1 - p.x, 1 - p.y) < .01) ? .45 : .35)
+
 /** What to tell whoever holds the camera. */
 export type Say = 'none' | 'cut' | 'far' | 'move' | 'hold' | 'next' | 'ready'
 

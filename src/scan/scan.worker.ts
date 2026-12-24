@@ -57,6 +57,16 @@ async function make(of: number, photo: Blob, quad: Quad, turn: number, look: Loo
   }
   const { width: fw, height: fh } = flat, side = turn % 2 === 1, W = side ? fh : fw, H = side ? fw : fh, from = surface(fw, fh), c = surface(W, H)
   from.putImageData(new ImageData(flat.data as Uint8ClampedArray<ArrayBuffer>, fw, fh), 0, 0)
+  if (quad.some(p => Math.min(p.x, p.y, 1 - p.x, 1 - p.y) < 0)) {
+    // White where the photograph was not
+    const seen = surface(it.flat.width, it.flat.height)
+    seen.putImageData(new ImageData(it.flat.data as Uint8ClampedArray<ArrayBuffer>, it.flat.width, it.flat.height), 0, 0)
+    from.globalCompositeOperation = 'destination-in'
+    from.drawImage(seen.canvas, 0, 0, fw, fh)
+    from.globalCompositeOperation = 'destination-over'
+    from.fillStyle = '#fff'
+    from.fillRect(0, 0, fw, fh)
+  }
   c.translate(W / 2, H / 2)
   c.rotate(turn * Math.PI / 2)
   c.drawImage(from.canvas, -fw / 2, -fh / 2)

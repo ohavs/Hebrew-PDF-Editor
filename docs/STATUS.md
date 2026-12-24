@@ -45,7 +45,7 @@ How to release: see CLAUDE.md.
 
 ### Waiting for the user
 
-- Scanning real pages with their own phone (0.7.0): that the camera opens, takes the picture by itself, and that the photograph is a full one and not only what the screen shows.
+- Scanning real pages with their own phone (from 0.7.0): that the camera opens, takes the picture by itself, and that the photograph is a full one and not only what the screen shows.
 - 0.2.0 is published (2026-12-22), both signatures checked against the public files. Install it on the PC and the phone. **On the phone, v0.1.0 must be uninstalled first**: it was signed with a test key.
 - Paper output of printing, and how it feels on a real phone. Neither can be checked in CI.
 - Phase 0's speed numbers and the Acrobat check were never sent. They need v0.1.0's test bench (release v0.1.0, code at commit 21a6fd1), and are only worth asking for when the engine returns to the app.
@@ -151,6 +151,7 @@ Asked for by the user "in the best way there is", to see how exact it can be. Al
 
 - **Finding the page.** A small network of our own (`page.net`, 567 thousand weights, run by `kernel.rs` as WebAssembly in a worker) marks the page, its border and its corners in a picture of 256 dots. `fit.ts` makes four corners of that. Four corners that no rectangle can look like, through any usual lens, count for less (`skew`): sides of two sheets that lie on each other make such a shape. For a photograph that was taken, `find.ts` looks at it in four turned and mirrored ways, then in four more from nearer, and takes the mean of what they say. `edges.ts` then slides every side to where the picture really changes, to parts of a dot, guided by the border that the network marked, so it does not jump to another sheet or to a line that is printed. The less sure the network is, the less far it looks.
 - **Straightening** (`flat.ts`). The proportions of the sheet are worked out of the perspective. When the photograph cannot tell how strong the lens is, a page that would be A4 under some usual lens is A4. A side that is bent (`bends`) takes what is near it along.
+- **A page that goes on out of the photograph** (from 0.7.1). Its unseen side is not the photograph's edge: that crosses the page anyhow, and the text would lean. `beyond.ts` works out from the sides that are seen how the sheet lies, and draws the unseen side outside the photograph, where the page is white. With one side unseen the text is typically 1.8 degrees off, where the photograph's edge gave 5.3; with two unseen there is not enough to go by, and it is about 6. A line printed on such a page is easily taken for its side, so an outline that touches the photograph's edge has to be surer to be used (`trusted` in `watch.ts`), and else the whole photograph is kept.
 - **Cleaning** (`clean.ts`). A second network of the same shape (`light.net`) says how a blank sheet would look lying there, so a shadow is told from something dark that is printed. The page is divided by it. Beside the edge of a shadow the light is read from the paper itself on fine cells (`finer`), as such an edge can be as sharp as print. Looks: colour, gray, ink (one bit for a dot), as photographed.
 - **The work** is done by two workers (`scanner.ts`): one looks through the camera, the other makes the pages, so that the camera never waits. Leaving the tool lets them finish first. The last page that was laid flat stays at hand, so another look of it is quick.
 - **The camera** (`Camera.tsx`, `watch.ts`) takes the picture by itself once the page is still and the network is sure, and not again until another page is there. A full photograph is asked for (`ImageCapture`), and what the camera shows is taken where that fails.
@@ -159,11 +160,12 @@ Asked for by the user "in the best way there is", to see how exact it can be. Al
 
   | | Ours | The common way (edges and outlines) |
   |---|---|---|
-  | All five tables | 94.3% | 54.7% |
+  | All five tables | 94.7% | 54.7% |
   | Four ordinary tables | 99% | 68% |
-  | The fifth: a white page on other white pages, with a cable, pens and an orange over them | 74% | 0% |
+  | The fifth: a white page on other white pages, with a cable, pens and an orange over them | 75% | 0% |
 
-  One of the 750 was badly wrong. Where the network says it is at least 0.7 sure (71% of them) all were right. The proportions of the sheet are within 4% in 95 of 100. On 500 photographs with no page in them the camera would take a picture by itself at 2.2%. Other photographs of the same five tables were used while the rules were tuned, so new places may do a little worse.
+  One of the 750 was badly wrong. Where the network says it is at least 0.7 sure (66% of them) all were right. The proportions of the sheet are within 4% in 95 of 100. On 500 photographs with no page in them the camera would take a picture by itself at 1.4%. Other photographs of the same five tables were used while the rules were tuned, so new places may do a little worse.
+  On 250 photographs cut so that part of the page is out of them, more than 5% of what is seen of the page was lost in 5% of them (22% with 0.7.0). The price: only a third of them are cut to the page by themselves, and the rest stay whole, to be cut by hand.
   Tesseract reads sixteen photographed pages with shadows: 41 wrong letters in a hundred as photographed, 0.8 after our cleaning in colour, 1.1 as ink, against 1.8 for a local threshold and 2.4 for the usual "magic colour".
 - `scripts/scan/README.md` says how the networks were made and how to measure. **Measure before and after any change to `fit.ts`, `edges.ts`, `find.ts`, `clean.ts` or the networks.**
 - Checked on an Android emulator by `android_smoke.sh`, whose camera shows a pattern and not a page. How it does with a real camera only the user can say.
@@ -216,6 +218,7 @@ Each version is complete and keeps all 17 tools. Every "engine" item needs phase
 | **0.6.1** | Sheet numbers and names under the pictures of the pages, and page labels that go with their pages; messages at the bottom on a phone, pushed aside to close |
 | **0.6.2** | A merged file keeps the contents and sheet numbers of its files, each under the file's name |
 | **0.7.0** | Scanning: finding the page, straightening, cleaning, the camera |
+| **0.7.1** | Scanning a page that is partly out of the photograph: nothing cut off, text straight |
 | Engine, no version yet | Out with 0.5.0: compress without turning pages into pictures; links; save over the original, with the version before it in the bin; covering that removes what is under it, by saving the page as a picture. Left: edit existing text in the file itself; removing covered text while the rest of the page stays text |
 | Camera | Scanning is out with 0.7.0. Left: OCR in Hebrew and English on the device, which the user has not decided on |
 | Later | Stylus with palm rejection. Ask before starting OCR |

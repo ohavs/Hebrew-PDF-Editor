@@ -1,3 +1,4 @@
+import { beyond } from './beyond'
 import { sharpen, type Border, type Picture } from './edges'
 import { at, findQuad, skew, type Quad } from './fit'
 import { shrink, type Part } from './flat'
@@ -70,5 +71,5 @@ export function exactly(pic: Picture, net: Net): Found {
   }
   if (!best) return null
   const quad = best.quad.map(p => ({ x: part.x + p.x * part.w, y: part.y + p.y * part.h })) as Quad
-  return { quad: sharpen(pic, quad, share(pic, part), border, best.sure), sure: best.sure }
+  return { quad: beyond(sharpen(pic, quad, share(pic, part), border, best.sure), w, h), sure: best.sure }
 }

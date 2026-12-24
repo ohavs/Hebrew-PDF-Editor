@@ -54,13 +54,13 @@ export function skew(quad: Point[], w: number, h: number): number {
 const SQUARE = .015
 const STEPS = 24
 /** How much border there is under each side */
-const sides = (q: Point[], border: Float32Array) => q.map((a, i) => {
+const sides = (q: Point[], border: Float32Array, out = .5) => q.map((a, i) => {
   const b = q[(i + 1) % 4]
   let sum = 0
   for (let k = 0; k < STEPS; k++) {
     const t = .03 + .94 * k / (STEPS - 1), x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t
-    // What is out of the picture is not held against it
-    sum += x > .3 && y > .3 && x < G - .3 && y < G - .3 ? at(border, x, y) : .35
+    // What is out of the picture is not held against it: a page that goes on out of the photograph has no border there
+    sum += x > .3 && y > .3 && x < G - .3 && y < G - .3 ? at(border, x, y) : out
   }
   return sum / STEPS
 })
@@ -116,6 +116,17 @@ function simpler(ring: Point[], by: number): Point[] {
 }
 function* fours(n: number) { for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) for (let c = b + 1; c < n; c++) for (let d = c + 1; d < n; d++) yield [a, b, c, d] }
 
+/** How far out of the picture a corner may be, in parts of the picture */
+const FAR = .6
+/**
+ * How sure it is, by the sides that are in the picture. Each that is not makes it a
+ * little less so, and a page that fills the picture has none to go by.
+ */
+function certain(q: Point[], border: Float32Array) {
+  const none = sides(q, border, 0), all = sides(q, border, 1), seen = none.map((v, i) => ({ part: 1 - all[i] + v, v })).filter(s => s.part > .15).map(s => s.v / s.part), n = seen.length
+  return n ? (seen.reduce((a, b) => a + b) / n + Math.min(...seen)) / 2 * (.6 + .1 * n) : .35
+}
+
 /** Null when there is no page. `sure` is from 0 to 1. `off` tells how far four corners on the maps are from a rectangle. */
 export function findQuad({ page, border, corner }: Maps, off: (q: Point[]) => number = () => 0): { quad: Quad; sure: number } | null {
   const ring = outline(page)
@@ -131,7 +142,7 @@ export function findQuad({ page, border, corner }: Maps, off: (q: Point[]) => nu
       const q: Point[] = []
       for (let k = 0; k < 4; k++) {
         const a = lines[four[k]], b = lines[four[(k + 1) % 4]], z = (a + 1) % n === b ? p[b] : crossing(p[a], p[(a + 1) % n], p[b], p[(b + 1) % n])
-        if (!z || Math.min(z.x, z.y) < -G * .25 || Math.max(z.x, z.y) > G * 1.25) break
+        if (!z || Math.min(z.x, z.y) < -G * FAR || Math.max(z.x, z.y) > G * (1 + FAR)) break
         q.push(z)
       }
       if (q.length === 4) tried.push(q)
@@ -149,9 +160,11 @@ export function findQuad({ page, border, corner }: Maps, off: (q: Point[]) => nu
   peaks.sort((a, b) => b.v - a.v).splice(7)
   for (const four of fours(peaks.length)) tried.push(inOrder(four.map(i => ({ x: peaks[i].x, y: peaks[i].y }))))
 
+  /** With a side on the photograph's own edge, what is seen is a piece of the page, and that is no rectangle */
+  const cut = (q: Point[]) => { const none = sides(q, border, 0); return sides(q, border, 1).some((v, i) => v - none[i] > .6) }
   const score = (q: Point[]) => {
     const s = sides(q, border), c = q.reduce((sum, p) => sum + (p.x > 0 && p.y > 0 && p.x < G && p.y < G ? at(corner, p.x, p.y) : .3), 0) / 4
-    return (s[0] + s[1] + s[2] + s[3]) / 4 + .5 * Math.min(...s) + .35 * c + 1.5 * cover(q, page, whole) - 2 * Math.min(.2, Math.max(0, off(q) - SQUARE))
+    return (s[0] + s[1] + s[2] + s[3]) / 4 + .5 * Math.min(...s) + .35 * c + 1.5 * cover(q, page, whole) - (cut(q) ? .1 : 2 * Math.min(.2, Math.max(0, off(q) - SQUARE)))
   }
   let best: Point[] | null = null, top = -1
   for (const q of tried) if (isConvex(q)) { const s = score(q); if (s > top) { top = s; best = q } }
@@ -163,6 +176,5 @@ export function findQuad({ page, border, corner }: Maps, off: (q: Point[]) => nu
       if (s > top) { top = s; best = q; moved = true }
     }
   }
-  const s = sides(best, border)
-  return { quad: inOrder(best.map(p => ({ x: p.x / G, y: p.y / G }))), sure: cover(best, page, whole) * ((s[0] + s[1] + s[2] + s[3]) / 8 + Math.min(...s) / 2) }
+  return { quad: inOrder(best.map(p => ({ x: p.x / G, y: p.y / G }))), sure: cover(best, page, whole) * certain(best, border) }
 }
