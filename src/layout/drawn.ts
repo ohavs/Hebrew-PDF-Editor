@@ -33,6 +33,18 @@ const mixed = (color: string, seen: number) => seen > 0.98 || !/^#[0-9a-f]{6}$/.
 
 interface Now { m: Matrix; clip: Box; fill: string; stroke: string; wide: number; seen: number; size: number; way: number; letters: number; words: number; scale: number; lead: number; rise: number; unit: number; font: string; /** What is under it is seen through it */ mixed?: boolean; /** Its text is written and not drawn */ unseen?: boolean }
 
+/** Word writes the colour of a cell in pieces: its text, and what is around it. Pieces of one row that touch each other are one. */
+function oneColour(all: Fill[]): Fill[] {
+  const out: Fill[] = [], near = (a: number, b: number) => Math.abs(a - b) < 0.7
+  for (const f of [...all].sort((a, b) => a.rect.y - b.rect.y || a.rect.x - b.rect.x)) {
+    const o = out.findLast(o => o.color === f.color && near(o.rect.y, f.rect.y) && near(o.rect.height, f.rect.height) && f.rect.x < o.rect.x + o.rect.width + 0.7 && f.rect.x + f.rect.width > o.rect.x - 0.7)
+    if (!o) { out.push({ ...f }); continue }
+    const x = Math.min(o.rect.x, f.rect.x)
+    o.rect = { x, y: Math.min(o.rect.y, f.rect.y), width: Math.max(o.rect.x + o.rect.width, f.rect.x + f.rect.width) - x, height: Math.max(o.rect.height, f.rect.height) }
+  }
+  return out
+}
+
 /** Every line, box, picture and colour of a page, where it is seen. `turn` is how the page is shown. */
 export async function drawnOn(page: any, OPS: Record<string, number>, turn = page.rotate): Promise<Drawn> {
   const view = page.getViewport({ scale: 1, rotation: turn }), { fnArray, argsArray } = await page.getOperatorList()
@@ -175,6 +187,7 @@ export async function drawnOn(page: any, OPS: Record<string, number>, turn = pag
     else if (f === OPS.nextLine) { x = lx; y = ly += now.lead }
     else if (f === OPS.showText || f === OPS.showSpacedText) show(a[0], i)
   }
+  out.fills = oneColour(out.fills)
   return out
 }
 

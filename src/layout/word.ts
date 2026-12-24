@@ -5,10 +5,10 @@ import { familyOf, isHome } from './fonts'
 import { shotsOf } from './shots'
 
 /** Whether there is anything to read in it, or only pictures. */
-const hasText = (w: Written) => w.flows.some(f => f.items.some(({ block }) => block.kind === 'para' || (block.kind === 'table' ? block.cells.some(c => c.blocks.length || c.turned) : !!block.said)))
+export const hasText = (w: Written) => w.flows.some(f => f.items.some(({ block }) => block.kind === 'para' || (block.kind === 'table' ? block.cells.some(c => c.blocks.length || c.turned) : !!block.said)))
 
 /** The typefaces of the file that Word has, or this device. Any other is written in one that Word has, as wide as it was. */
-async function known(w: Written): Promise<(family: string) => boolean> {
+export async function known(w: Written): Promise<(family: string) => boolean> {
   const here = new Set<string>()
   await Promise.all([...new Set([...w.letters.keys()].map(name => familyOf(name)))].filter(f => !isHome(f)).map(f => new FontFace('here', `local("${f.replace(/["\\]/g, '')}")`).load().then(() => here.add(f), () => {})))
   return family => isHome(family) || here.has(family)

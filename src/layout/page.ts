@@ -188,6 +188,13 @@ function filled(grid: Grid, runs: Run[], way: Way, habits: Habits, looks: Look[]
     if (blocks.length) { const a = blocks[0].rect.y - c.rect.y, z = bottom(c.rect) - bottom(blocks[blocks.length - 1].rect); if (a > 5 && Math.abs(a - z) < Math.max(3, (a + z) * 0.2)) stand = 'center'; else if (a > z * 2 + 6) stand = 'bottom' }
     return { ...c, blocks, stand }
   })
+  // What is a part of the row above it begins a step further in
+  for (let col = 0; col < grid.xs.length - 1; col++) {
+    const own = cells.flatMap(c => { const b = c.blocks[0]; return c.col === col && c.cols === 1 && c.blocks.length === 1 && b.rows === 1 && b.align === 'start' && b.way === way && !b.mark && !b.tabs.length ? [{ b, gap: way === 'rtl' ? right(c.rect) - right(b.rect) : b.rect.x - c.rect.x }] : [] }), steps: number[][] = []
+    for (const { gap } of [...own].sort((x, y) => x.gap - y.gap)) { const l = steps[steps.length - 1]; if (l && gap - l[0] < 1.6) l.push(gap); else steps.push([gap]) }
+    if (own.length < 5 || steps.length < 2 || steps.length > 5 || steps[0].length < 2 || steps.filter(l => l.length < 2).length > 1) continue
+    for (const { b, gap } of own) if (gap - steps[0][0] > Math.max(3, b.size * 0.4)) b.indent = gap - steps[0][0]
+  }
   return { kind: 'table', way, xs: grid.xs, ys: grid.ys, cells, rect: { x: grid.xs[0], y: grid.ys[0], width: grid.xs[grid.xs.length - 1] - grid.xs[0], height: grid.ys[grid.ys.length - 1] - grid.ys[0] } }
 }
 
@@ -373,6 +380,8 @@ function blanks({ runs, drawn, grids, h }: Known, looks: Look[], wide: number, t
     const y = (b.y0 + b.y1) / 2, long = b.x1 - b.x0
     if (long < h * 1.2 || long > wide * 0.75 || b.thick > 2.2 || art.some(a => touch(a, { x: b.x0, y, width: long, height: 0.1 }, 2))) continue
     if (grids.some(g => b.x0 < g.xs[g.xs.length - 1] - 2 && b.x1 > g.xs[0] + 2 && g.ys.some(v => Math.abs(v - y) < 2)) || drawn.down.some(d => (Math.abs(d.x0 - b.x0) < 2.5 || Math.abs(d.x0 - b.x1) < 2.5) && d.y0 < y + 2 && d.y1 > y - 2)) continue
+    // A line that another goes on from is of the cells of a table
+    if (drawn.across.some(o => o !== b && Math.abs((o.y0 + o.y1) / 2 - y) < 0.8 && o.x1 - o.x0 > h * 3 && long > h * 3 && Math.min(Math.abs(o.x0 - b.x1), Math.abs(o.x1 - b.x0)) < 1.5)) continue
     const over = (r: Run) => Math.min(b.x1, right(r)) - Math.max(b.x0, r.x), size = (r: Run) => r.size ?? 10
     const beside = runs.filter(r => y - r.baseline > -size(r) * 0.12 && y - r.baseline < size(r) * 0.4 && Math.max(r.x - b.x1, b.x0 - right(r)) < size(r) * 14)
     // A box to write in, with its line a little lower, right after the word that asks for it
@@ -481,7 +490,7 @@ export function layoutOf({ width, height, runs: printed, looks, drawn: lines_, t
       // Of what stands side by side, the highest is a part of the text, and the others stand at their place on the page
       const flow: typeof blocks = []
       const weight = (b: Table | Picture) => b.rect.height * (b.kind === 'table' ? 2.5 : 1)
-      for (const b of [...blocks].sort((a, z) => weight(z) - weight(a))) if (flow.some(o => Math.min(bottom(o.rect), bottom(b.rect)) - Math.max(o.rect.y, b.rect.y) > Math.min(h * 0.6, b.rect.height * 0.5))) b.beside = b.kind === 'table' ? true : 'block'; else flow.push(b)
+      for (const b of [...blocks].sort((a, z) => weight(z) - weight(a))) if (flow.some(o => { const both = Math.min(bottom(o.rect), bottom(b.rect)) - Math.max(o.rect.y, b.rect.y); return both > Math.min(h * 0.6, b.rect.height * 0.5) && !(b.kind === 'table' && o.kind === 'table' && both < Math.min(o.rect.height, b.rect.height) * 0.4 && Math.min(right(o.rect), right(b.rect)) - Math.max(o.rect.x, b.rect.x) > Math.min(o.rect.width, b.rect.width) * 0.5) })) b.beside = b.kind === 'table' ? true : 'block'; else flow.push(b)
       for (const b of blocks) if (b.kind === 'table' && !b.beside) {
         // Lines beside a table, where it does not fill the page
         const by = lines.filter(l => { const m = l.rect.y + l.rect.height / 2; return m > b.rect.y + h * 0.3 && m < bottom(b.rect) - h * 0.3 && !loose.some(g => g.lines.some(o => inside(o.rect, l.rect, 0.5))) })
