@@ -1,5 +1,7 @@
 import { test, expect, type Browser, type Page } from '@playwright/test'
 import { PDFDocument, PDFName, PDFRawStream } from 'pdf-lib'
+import { strFromU8, unzipSync } from 'fflate'
+import { readFileSync } from 'fs'
 import { makePdf, trackErrors, upload } from './fixtures'
 
 /*
@@ -224,4 +226,19 @@ test.describe('the camera', () => {
     await camera.getByRole('button', { name: 'סגירת המצלמה' }).click()
     await expect(page.getByRole('button', { name: 'צילום מסמך' })).toBeVisible()
   })
+})
+
+test('a photographed page becomes a Word document in one step', async ({ page, browser }) => {
+  const errors = trackErrors(page)
+  await scan(page, [await photograph(browser, { turn: 2, lean: 10 })])
+  await page.getByRole('button', { name: 'מסמך Word לעריכה' }).click()
+  const ask = page.getByRole('dialog', { name: /שם הקובץ/ }), wait = page.waitForEvent('download', { timeout: 60_000 })
+  await expect(ask.getByRole('textbox')).toHaveValue(/^סריקה \d\d\.\d\d\.\d{4}$/)
+  await ask.getByRole('button', { name: 'הורד' }).click()
+  const files = unzipSync(readFileSync((await (await wait).path())!)), says = [...strFromU8(files['word/document.xml']).matchAll(/<w:t[ >][^<]*/g)].map(m => m[0].replace(/^[^>]*>/, '')).join('')
+  // Most of its 22 times, on lines that begin anywhere
+  expect(says.match(/meeting of the committee/g)!.length).toBeGreaterThan(17)
+  // The red mark is a picture
+  expect(Object.keys(files).filter(f => f.startsWith('word/media/'))).toHaveLength(1)
+  expect(errors).toEqual([])
 })

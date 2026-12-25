@@ -328,7 +328,7 @@ export function docxOf(doc: Written, shots: Map<Block, Shot>, has: Kit['has'] = 
           out.push(tableXml(block, room, base, kit, usual))
         } else {
           let_go()
-          const jc = block.align === 'center' ? 'center' : block.align === 'end' ? 'right' : '', from = own.way === 'rtl' ? base.x1 - block.rect.x - block.rect.width : block.rect.x - base.x0
+          const past = own.way === 'rtl' ? block.rect.x - base.x0 : base.x1 - block.rect.x - block.rect.width, jc = block.align === 'center' ? 'center' : block.align === 'end' && past < 3 ? 'right' : '', from = own.way === 'rtl' ? base.x1 - block.rect.x - block.rect.width : block.rect.x - base.x0
           out.push(`<w:p><w:pPr>${start === 'page' ? '<w:pageBreakBefore/>' : ''}${own.way === 'rtl' ? '<w:bidi/>' : ''}<w:spacing w:before="${twips(gap)}" w:after="0" w:line="240" w:lineRule="auto"/>${jc ? `<w:jc w:val="${jc}"/>` : from > 1 ? `<w:ind w:left="${twips(from)}"/>` : ''}</w:pPr>${start === 'column' ? '<w:r><w:br w:type="column"/></w:r>' : ''}${pictureRun(block, kit)}</w:p>`)
         }
         at = block.kind === 'table' && block.tail !== undefined ? block.tail : block.rect.y + block.rect.height

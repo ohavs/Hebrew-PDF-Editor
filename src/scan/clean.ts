@@ -152,12 +152,15 @@ export function clean(pic: Picture, light: Light, look: Exclude<Look, 'photo'>):
   const least = Math.min(.012, grain / 5000 * 1.5)
   const strong = .9
   for (let i = 0; i < N; i++) {
-    const y = Y[i], d = y - B[i], a = Math.abs(d), g = least * dim[i] / 12, white = .945 - Math.min(.1, g), real = smooth(g * 1.2, g * 3 + .004, a), sharp = B[i] + d * real + strong * d * smooth(g + .004, g * 3 + .03, a)
+    const y = Y[i], d = y - B[i], a = Math.abs(d), g = least * dim[i] / 12, white = .945 - Math.min(.1, g), real = smooth(g * 1.2, g * 3 + .004, a), sharp = B[i] + d * real + strong * d * smooth(g + .004, g * 3 + .03, a), at = i * 4
+    const c0 = data[at] / 200 - y, c1 = data[at + 1] / 200 - y, c2 = data[at + 2] / 200 - y, far = look === 'color' ? Math.max(Math.abs(c0), Math.abs(c1), Math.abs(c2)) : 0
+    // A dark colour is not a black that came out pale
+    const from = low * (1 - .7 * smooth(.05 + g * 3, .13 + g * 6, far))
     // What is faint is drawn a little darker, as a pencil and thin small letters come out pale. Paper is white from `white` on: from less where it is dark and the grain is strong.
-    const v = Math.min(1, Math.max(0, (sharp - low) / (white - low))), t = look === 'ink' ? v : v - DEEPER * v * v * (1 - v), at = i * 4
+    const v = Math.min(1, Math.max(0, (sharp - from) / (white - from))), t = look === 'ink' ? v : v - DEEPER * v * v * (1 - v)
     T[i] = t
     if (look !== 'color') continue
-    const c0 = data[at] / 200 - y, c1 = data[at + 1] / 200 - y, c2 = data[at + 2] / 200 - y, far = Math.max(Math.abs(c0), Math.abs(c1), Math.abs(c2)), k = 1.15 * smooth(.025 + g * 3, .08 + g * 6, far)
+    const k = 1.15 * smooth(.025 + g * 3, .08 + g * 6, far)
     data[at] = (t + c0 * k) * 255; data[at + 1] = (t + c1 * k) * 255; data[at + 2] = (t + c2 * k) * 255
   }
   // What is left of the grain: a speck smaller than a full stop, with only paper around it

@@ -3,6 +3,7 @@ import { readLine, wayOfPage, type Way } from '../read/order'
 import { groupIntoLines } from '../utils/textEdit'
 import type { Letters } from './drawn'
 import { takeNotes, type Note } from './notes'
+import type { CanvasOf } from './scanned'
 import { placed, takeBars, takeTurned } from './turned'
 import { inside, ruledGrids } from './tables'
 import { addLetters, layoutOf, partsOf, type Block, type PageLayout, type Parts, type Section, type Table } from './page'
@@ -127,9 +128,9 @@ function settleHyphens(flows: Flow[]) {
 }
 
 /** The whole of a file, as it was written. */
-export async function writtenIn(pdfDoc: any, OPS: Record<string, number>, each?: (n: number) => void, given?: (n: number) => Promise<Parts | null>): Promise<Written> {
+export async function writtenIn(pdfDoc: any, OPS: Record<string, number>, each?: (n: number) => void, canvasOf?: CanvasOf): Promise<Written> {
   const parts: Parts[] = []
-  for (let n = 0; n < pdfDoc.numPages; n++) { each?.(n); parts.push(await given?.(n) ?? await partsOf(pdfDoc, n, OPS)) }
+  for (let n = 0; n < pdfDoc.numPages; n++) { each?.(n); parts.push(await partsOf(pdfDoc, n, OPS, 0, false, canvasOf)) }
   const both = (at: 'top' | 'foot') => {
     const one = repeated(parts, at)
     if (one || parts.length < 4) return [one]
@@ -192,8 +193,8 @@ export async function writtenIn(pdfDoc: any, OPS: Record<string, number>, each?:
           else if (!j && before && (i || !k)) {
             // Where there was room for it on the page before, that one was ended on purpose
             const was = pages[before.end?.page ?? before.page], limit = i ? Math.max(...ends([s], tail)) : Math.min(was.height - margin.bottom, was.notes ? was.notes.top - 8 : Infinity), used = before.block.kind === 'table' ? before.block.tail ?? tail(before.block) : tail(before.block), need = block.kind === 'para' ? (block.pitch || block.size * 1.3) * Math.min(2, block.rows) + (block.heading ? block.size * 2 : 0) : block.kind === 'table' ? (block.ys[1] - block.ys[0]) : block.rect.height
-            // Columns with something under them come out as long as each other, unless they are told where to end
-            if (limit - used > need + 14 || i && k < p.sections.length - 1) start = i ? 'column' : 'page'
+            // Columns with something under them, and the last of all, come out as long as each other, unless they are told where to end
+            if (limit - used > need + 14 || i && (k < p.sections.length - 1 || n === pages.length - 1)) start = i ? 'column' : 'page'
           }
           // What is behind the text of a page hangs on the first that begins on it
           for (const b of backs) { flow.items.push({ block: b, page: n, column: i, start }); start = undefined }

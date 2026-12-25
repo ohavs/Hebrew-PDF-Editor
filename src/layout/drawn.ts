@@ -4,7 +4,7 @@ import type { Rect } from '../store/types'
 export interface Bar { x0: number; y0: number; x1: number; y1: number; thick: number; color: string }
 export interface Fill { rect: Rect; color: string }
 /** Where a stretch of text was printed, and in what colour. `y` is where the letters stand. */
-export interface Ink { x0: number; x1: number; y: number; color: string; /** Its spaces, and how much wider than the font's they are together, next to the size */ spaces: number; more: number; size: number }
+export interface Ink { x0: number; x1: number; y: number; color: string; /** Its spaces, and how much wider than the font's they are together, next to the size */ spaces: number; more: number; size: number; /** Its letters as they stand, of text that is not seen */ text?: string }
 export interface Drawn { across: Bar[]; down: Bar[]; fills: Fill[]; inks: Ink[]; /** Text that a box was drawn over, and nobody sees */ hidden: Ink[]; /** Text that is there to be found and not to be seen: what was read from a scan */ unseen: Ink[]; /** Pictures and shapes, each by the room it takes */ art: Rect[]; /** How many letters stand upright, and those that do not: the page's operation that writes them, and which way they are read when they are on their side */ flat: number; aslant: Array<{ rect: Rect; op: number; letters: number; way: 'up' | 'down' | null }>; /** How many spaces there are, and how many of them are narrower than the font's */ spaces: number; narrow: number; /** How wide the letters of each font are, in thousandths, and how many of each there are */ letters: Map<string, Letters> }
 export type Letters = Map<string, { wide: number; n: number }>
 /** What a font says of itself. */
@@ -116,7 +116,7 @@ export async function drawnOn(page: any, OPS: Record<string, number>, turn = pag
     if (now.unseen) {
       for (const g of glyphs) if (typeof g === 'number') x -= g * now.size * 0.001 * now.way; else if (g) x += (g.width ?? 0) * now.size * now.unit * now.way + now.letters + (g.isSpace ? now.words : 0)
       const m = times(now.m, text), a = put(m, from * now.scale, y + now.rise), b = put(m, x * now.scale, y + now.rise)
-      if (glyphs.some(g => g?.unicode?.trim())) out.unseen.push({ x0: Math.min(a[0], b[0]), x1: Math.max(a[0], b[0]), y: Math.max(a[1], b[1]), color: now.fill, spaces: 0, more: 0, size: now.size * Math.hypot(m[2], m[3]) })
+      if (glyphs.some(g => g?.unicode?.trim())) out.unseen.push({ x0: Math.min(a[0], b[0]), x1: Math.max(a[0], b[0]), y: Math.max(a[1], b[1]), color: now.fill, spaces: 0, more: 0, size: now.size * Math.hypot(m[2], m[3]), text: glyphs.map(g => g?.unicode ?? '').join('') })
       return
     }
     let spaces = 0, wider = 0

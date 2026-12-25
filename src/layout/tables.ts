@@ -132,7 +132,10 @@ export function looseGrids(lines: ReadLine[], { across, fills }: Drawn, taken: S
     for (let k = i + 1; k < bands.length; k++) {
       const b = bands[k], a = bands[k - 1], own = unite(spans(b), [], least), more = unite(cols, own, least), rule = ruled(a, b, cols[0].from, cols[cols.length - 1].to)
       if (b.base - a.base > h * (rule ? 4 : 2.3)) break
-      if (more.length < cols.length || more.length < own.length || (own.length < 2 && more.length > cols.length)) break
+      // A name that stands at the other side of its column than what is under it is met by the first of these that is wide
+      const met = (s: Span, r: Band) => spans(r).some(o => o.from < s.to && o.to > s.from), name = (s: Span) => met(s, bands[i]) && !bands.slice(i + 1, k).some(r => met(s, r))
+      const one = more.length === cols.length - 1 && more.length >= own.length && more.every(m => { const of = cols.filter(c => c.from < m.to && c.to > m.from); return of.length < 2 || of.length === 2 && of.filter(name).length === 1 && !of.every(c => met(c, bands[i])) })
+      if (more.length < cols.length && !one || more.length < own.length || (own.length < 2 && more.length > cols.length)) break
       cols = more
       if (own.length > 1) j = k
     }

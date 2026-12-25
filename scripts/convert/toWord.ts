@@ -18,7 +18,7 @@ const forOffice = (word: Uint8Array) => {
 const PLAIN = ['Arial', 'Times New Roman', 'Courier New', 'Calibri', 'Cambria'], here = new Set([...PLAIN, ...process.env.PLAIN ? [] : execSync('fc-list : family').toString().split(/[,\n]/).map(s => s.trim())])
 fs.mkdirSync(to, { recursive: true })
 for (const f of fs.readdirSync(from).filter(f => f.endsWith('.pdf'))) try {
-  const doc = await getDocument({ data: new Uint8Array(fs.readFileSync(`${from}/${f}`)), verbosity: 0, fontExtraProperties: true }).promise, w = await writtenIn(doc, OPS)
+  const doc = await getDocument({ data: new Uint8Array(fs.readFileSync(`${from}/${f}`)), verbosity: 0, fontExtraProperties: true }).promise, w = await writtenIn(doc, OPS, undefined, createCanvas)
   fs.writeFileSync(`${to}/${f.replace(/pdf$/, 'docx')}`, forOffice(docxOf(w, await shotsOf(doc, w, OPS, createCanvas, async (c, t) => new Uint8Array(await c.encode(t, ...t === 'jpeg' ? [88] : []))), f => here.has(f))))
   doc.loadingTask.destroy()
 } catch (e) { console.log(f, e) }

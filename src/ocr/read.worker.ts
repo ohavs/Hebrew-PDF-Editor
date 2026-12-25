@@ -1,7 +1,9 @@
 import type { Picture } from '../scan/edges'
 import { readerOf, type Reader } from './engine'
+import { dotsOf, evened } from './ground'
 import { withoutRules } from './rules'
-import type { Box, Raw } from './words'
+import { alsoRead } from './missed'
+import type { Box, Raw, Word } from './words'
 
 /** One reading model, away from the screen. Two of these read each page, one for each language. */
 export type Ask =
@@ -9,7 +11,9 @@ export type Ask =
   | { type: 'read'; id: number; picture: ImageBitmap }
   /** Some places of the last picture again, from near */
   | { type: 'near'; id: number; boxes: Box[] }
-export type Tell = { id: number; words: Raw[] } | { id: number; near: Array<{ text: string; sure: number }> } | { id: number; error: string }
+  /** What nobody read of the last picture. `boxes`: what was read */
+  | { type: 'missed'; id: number; boxes: Box[] }
+export type Tell = { id: number; words: Raw[] } | { id: number; near: Array<{ text: string; sure: number }> } | { id: number; missed: Word[] } | { id: number; error: string }
 
 let reader: Promise<Reader>, last: Picture | null = null
 
@@ -17,11 +21,12 @@ function open(from: ImageBitmap): Picture {
   const { width, height } = from, c = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true })!
   c.drawImage(from, 0, 0)
   from.close()
-  return withoutRules(c.getImageData(0, 0, width, height)).picture
+  return withoutRules(evened(c.getImageData(0, 0, width, height), dotsOf({ width, height }))).picture
 }
 async function answer(m: Exclude<Ask, { type: 'begin' }>): Promise<Tell> {
   const r = await reader
   if (m.type === 'near') return { id: m.id, near: last ? r.near(last, m.boxes) : m.boxes.map(() => ({ text: '', sure: 0 })) }
+  if (m.type === 'missed') return { id: m.id, missed: last ? alsoRead(r, last, m.boxes) : [] }
   last = null
   last = open(m.picture)
   return { id: m.id, words: r.read(last) }

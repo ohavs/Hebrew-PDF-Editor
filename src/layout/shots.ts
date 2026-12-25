@@ -1,6 +1,7 @@
 import type { Written } from './document'
 import type { Shot } from './docx'
 import type { Block, Picture } from './page'
+import { drawLevel, type CanvasOf } from './scanned'
 
 /** Whether a picture is made of few colours, as a drawing is and a photograph is not. */
 function isDrawing(d: Uint8ClampedArray): boolean {
@@ -10,7 +11,7 @@ function isDrawing(d: Uint8ClampedArray): boolean {
 }
 
 /** The pictures of a file, cut out of its pages as they are drawn. */
-export async function shotsOf(pdfDoc: any, doc: Written, OPS: Record<string, number>, canvasOf: (width: number, height: number) => any, bytesOf: (canvas: any, type: 'png' | 'jpeg') => Promise<Uint8Array>): Promise<Map<Block, Shot>> {
+export async function shotsOf(pdfDoc: any, doc: Written, OPS: Record<string, number>, canvasOf: CanvasOf, bytesOf: (canvas: any, type: 'png' | 'jpeg') => Promise<Uint8Array>): Promise<Map<Block, Shot>> {
   const texts = new Set([OPS.showText, OPS.showSpacedText, OPS.nextLineShowText, OPS.nextLineSetSpacingShowText])
   const paints = new Set([OPS.constructPath, OPS.shadingFill, OPS.paintImageXObject, OPS.paintInlineImageXObject, OPS.paintImageMaskXObject, OPS.paintSolidColorImageMask, OPS.paintImageMaskXObjectGroup, OPS.paintImageMaskXObjectRepeat, OPS.paintImageXObjectRepeat, OPS.paintInlineImageXObjectGroup])
   const out = new Map<Block, Shot>(), pages = new Map<number, Picture[]>()
@@ -22,7 +23,15 @@ export async function shotsOf(pdfDoc: any, doc: Written, OPS: Record<string, num
     const ops: number[] = own.some(p => p.beside === 'back') ? (await page.getOperatorList({ intent: 'print' })).fnArray : []
     for (const p of own) {
       // Fine enough to print, and not more than a big picture needs
-      const scale = Math.min(3, 2400 / Math.max(p.rect.width, p.rect.height)), width = Math.max(1, Math.round(p.rect.width * scale)), height = Math.max(1, Math.round(p.rect.height * scale)), canvas = canvasOf(width, height), ctx = canvas.getContext('2d')
+      const lean = doc.pages[n].lean, scale = Math.min(3, 2400 / Math.max(p.rect.width, p.rect.height))
+      if (lean !== undefined) {
+        // A piece of a scan, turned level as the text beside it is
+        const { canvas, ctx } = await drawLevel(page, rotation, lean, scale, { ...p.rect, x: p.rect.x - (p.shift ?? 0) }, canvasOf), type = isDrawing(ctx.getImageData(0, 0, canvas.width, canvas.height).data) ? 'png' : 'jpeg'
+        out.set(p, { bytes: await bytesOf(canvas, type), type })
+        canvas.width = canvas.height = 0
+        continue
+      }
+      const width = Math.max(1, Math.round(p.rect.width * scale)), height = Math.max(1, Math.round(p.rect.height * scale)), canvas = canvasOf(width, height), ctx = canvas.getContext('2d')
       if (!p.only) { ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, width, height) }
       const kept = p.only && new Set(p.only), shown = kept ? (i: number) => kept.has(i) || !texts.has(ops[i]) && !paints.has(ops[i]) : (i: number) => !texts.has(ops[i])
       // One that cannot be drawn is left out, and the rest is written all the same

@@ -87,19 +87,29 @@ async function keepWords(pdfDoc: object, got: Got[]) {
   void persistCurrentSession()
 }
 
-/** Reads the pages that are only pictures and writes their words into the open file, under the pictures. Says how it went. */
-export async function readDocument(pages?: number[]) {
+let going: Promise<boolean> | null = null
+/** Reads the pages that are only pictures and writes their words into the open file, under the pictures. Says how it went, unless it is `quiet`. False when it did not come to its end. */
+export const readDocument = (pages?: number[], quiet = false): Promise<boolean> => going ??= read(pages, quiet).finally(() => { going = null })
+/** Before a file is made of what is written in the document: pages that are only pictures are read. False when it was stopped, or another document is open now. */
+export async function readFirst(): Promise<boolean> {
+  if (going && !await going) return false
+  const pages = await pagesWithoutText()
+  return !pages.length || readDocument(pages, true)
+}
+async function read(pages: number[] | undefined, quiet: boolean): Promise<boolean> {
   const { addToast } = useUIStore.getState(), { pdfDoc } = usePDFStore.getState(), here = () => usePDFStore.getState().pdfDoc === pdfDoc
-  if (!pdfDoc || useReading.getState().doc) return
+  if (!pdfDoc) return false
   const mine = stop = new AbortController(), gone = usePDFStore.subscribe(() => { if (!here()) mine.abort() })
   useReading.setState({ doc: pdfDoc, at: 0, of: 0 })
   try {
     const which = pages ?? await pagesWithoutText(() => !mine.signal.aborted), got = await readPages(pdfDoc, which, mine.signal)
-    if (!here()) return
+    if (!here()) return false
     if (got.length) await keepWords(pdfDoc, got)
+    if (quiet && !mine.signal.aborted) return true
     if (got.length) addToast(got.length === 1 ? 'הטקסט בדף זוהה. אפשר לחפש, לסמן ולהעתיק' : `הטקסט זוהה ב-${got.length} דפים. אפשר לחפש, לסמן ולהעתיק`, 'success')
     else if (!mine.signal.aborted) { addToast('לא נמצא טקסט מודפס שאפשר לקרוא', 'warning'); usePDFStore.setState(s => ({ texts: s.texts + 1 })) }
-  } catch (e) { console.error(e); addToast('זיהוי הטקסט לא הצליח', 'error') } finally {
+    return !mine.signal.aborted
+  } catch (e) { console.error(e); addToast('זיהוי הטקסט לא הצליח', 'error'); return false } finally {
     gone()
     closeReader()
     if (stop === mine) stop = null

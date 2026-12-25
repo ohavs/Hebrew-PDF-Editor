@@ -5,7 +5,7 @@ import { hire, whole } from '../utils/hire'
 import { dictionaryOf } from './dictionary'
 import type { Ask } from './read.worker'
 import { makesSense, orNothing, sureWords } from './quality'
-import { together, type Box, type Line, type Raw } from './words'
+import { together, type Box, type Line, type Raw, type Word } from './words'
 
 type Question = Ask extends infer A ? A extends { id: number } ? Omit<A, 'id'> : never : never
 const reads = (model: string) => hire<Question>(() => new Worker(new URL('./read.worker.ts', import.meta.url), { type: 'module' }), () => ({ type: 'begin', kernel: whole(kernel), model: whole(model) } satisfies Ask))
@@ -24,7 +24,10 @@ export async function readPicture(picture: ImageBitmap): Promise<Line[]> {
   const { width, height } = picture
   const ask = { type: 'read', picture } as const, first = he.ask<{ words: Raw[] }>(ask), second = la.ask<{ words: Raw[] }>(ask, [picture])
   const [h, l, dictionary] = await Promise.all([first, second, words()])
-  const lines = await together(h.words, l.words, dictionary, async (boxes: Box[]) => boxes.length ? (await la.ask<{ near: Array<{ text: string; sure: number }> }>({ type: 'near', boxes })).near : [])
+  const lines = await together(h.words, l.words, dictionary, async (boxes: Box[]) => boxes.length ? (await la.ask<{ near: Array<{ text: string; sure: number }> }>({ type: 'near', boxes })).near : [], {
+    missed: async boxes => (await la.ask<{ missed: Word[] }>({ type: 'missed', boxes })).missed,
+    hebrew: async boxes => (await he.ask<{ near: Array<{ text: string; sure: number }> }>({ type: 'near', boxes })).near,
+  })
   for (const { words } of lines) for (const w of words) { w.x0 /= width; w.x1 /= width; w.y0 /= height; w.y1 /= height }
   return lines
 }

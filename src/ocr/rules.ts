@@ -10,15 +10,27 @@ const LONG = .045
  * for a part of the words beside it, and then the whole row is misread. Where a letter
  * crosses a line, the letter stays.
  */
-export function withoutRules({ data, width: w, height: h }: Picture): { picture: Picture; rules: Rule[] } {
+export function withoutRules({ data, width: w, height: h }: Picture, short = LONG): { picture: Picture; rules: Rule[] } {
   const N = w * h, tone = new Uint8Array(N), bins = new Uint32Array(256), out = data.slice(), rules: Rule[] = []
   for (let i = 0; i < N; i++) bins[tone[i] = (data[i * 4] * 77 + data[i * 4 + 1] * 151 + data[i * 4 + 2] * 28) >> 8]++
   let paper = 255
   for (let left = N * .3; paper > 0; paper--) if ((left -= bins[paper]) <= 0) break
   const dark = paper - 38, thick = Math.max(3, Math.round(Math.max(w, h) * .0034))
+  // A line that words stand on touches most of their letters, but under it there is nothing, and between them it is as thick as elsewhere
+  const under = (from: number, long: number, b: number, through: (at: number, b: number) => number[]) => {
+    const free: number[][] = []
+    let foot = 0
+    for (let k = 0; k < 80; k++) {
+      const [up, down] = through(b * w + from + Math.floor((k + .5) / 80 * long), b)
+      if (down >= thick) foot++; else if (up + down < thick) free.push([up, down])
+    }
+    if (foot > 12 || free.length < 20) return null
+    const [up, down] = [0, 1].map(i => free.map(f => f[i]).sort((a, b) => a - b)[free.length >> 1])
+    return up + down < thick * .6 && free.filter(f => Math.abs(f[0] - up) < 2 && Math.abs(f[1] - down) < 2).length > free.length * .8 ? { up, down } : null
+  }
   // Once along the rows and once along the columns: `a` runs along the line, `b` across it
   for (const [A, B, da, db] of [[w, h, 1, w], [h, w, w, 1]]) {
-    const least = A * LONG, through = (at: number, b: number) => {
+    const least = A * short, through = (at: number, b: number) => {
       let up = 0, down = 0
       while (up <= thick && b - up - 1 >= 0 && tone[at - (up + 1) * db] < dark) up++
       while (down <= thick && b + down + 1 < B && tone[at + (down + 1) * db] < dark) down++
@@ -38,6 +50,16 @@ export function withoutRules({ data, width: w, height: h }: Picture): { picture:
             if (up + down < thick) for (let k = -up - 1; k <= down + 1; k++) if (b + k >= 0 && b + k < B) { const i = (at + k * db) * 4; out[i] = out[i + 1] = out[i + 2] = paper }
           }
           rules.push(da === 1 ? { x0: from, x1: last, y0: b, y1: b } : { x0: b, x1: b, y0: from, y1: last })
+        } else {
+          const line = da === 1 && count > long * .97 ? under(from, long, b, through) : null
+          if (line) {
+            for (let p = from; p <= last; p++) {
+              const [up, down] = through(b * w + p, b)
+              // A letter that goes on under the line stays whole
+              if (up + down < thick || down < line.down + 2) for (let k = -(up + down < thick ? up + 1 : line.up - 1); k <= down + 1; k++) if (b + k >= 0 && b + k < h) { const i = ((b + k) * w + p) * 4; out[i] = out[i + 1] = out[i + 2] = paper }
+            }
+            rules.push({ x0: from, x1: last, y0: b, y1: b })
+          }
         }
       }
       from = -1

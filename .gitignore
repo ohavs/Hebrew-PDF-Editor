@@ -34,3 +34,6 @@ dist-ssr
 /target/
 /vendor/
 /app/src-tauri/gen/
+
+# Python
+__pycache__/

@@ -71,6 +71,23 @@ test.describe('PDF → Excel', () => {
   })
 })
 
+/** A table on a page that is only a picture, a little askew, as a scanner gives it */
+test('a scan becomes a table that can be counted with', async ({ page, browser }) => {
+  const errors = trackErrors(page), face = (['400', '700'] as const).flatMap(w => (['hebrew', 'latin'] as const).map(s => `@font-face{font-family:H;font-weight:${w};src:url(data:font/woff2;base64,${readFileSync(`node_modules/@fontsource/heebo/files/heebo-${s}-${w}-normal.woff2`).toString('base64')});unicode-range:${s === 'hebrew' ? 'U+0590-05FF,U+20AA' : 'U+0000-00FF'}}`)).join('')
+  const bought = [['מס\'', 'תיאור', 'כמות', 'מחיר'], ['1', 'שולחן עץ', '2', '1,240.00'], ['2', 'כיסא משרדי', '6', '389.00'], ['3', 'מנורת עמידה', '1', '215.50'], ['4', 'ארון תיקים', '3', '760.00']]
+  const paper = await browser.newPage({ viewport: { width: 595, height: 842 }, deviceScaleFactor: 3, isMobile: false })
+  await paper.setContent(`<html dir="rtl"><style>${face} html{background:#fbfaf7} body{margin:0;padding:56px;font:12px/1.6 H;color:#1b1b1b;transform:rotate(-.4deg)} td,th{border:1px solid #555;padding:5px 8px;text-align:right} table{border-collapse:collapse;width:100%}</style><table>${bought.map((r, i) => `<tr>${r.map(c => i ? `<td>${c}</td>` : `<th>${c}</th>`).join('')}</tr>`).join('')}</table></html>`)
+  await paper.evaluate(() => document.fonts.ready)
+  const doc = await PDFDocument.create()
+  doc.addPage([595, 842]).drawImage(await doc.embedJpg(await paper.screenshot({ type: 'jpeg', quality: 88 })), { x: 0, y: 0, width: 595, height: 842 })
+  await paper.close()
+  const [sheet] = await toExcel(page, Buffer.from(await doc.save()))
+  expect(bought.map((r, y) => r.map((_, x) => { const c = sheet.cells['ABCD'[x] + (y + 1)]; return c.n ?? c.text }))).toEqual(bought.map((r, y) => y ? r.map((c, x) => x === 1 ? c : +c.replace(',', '')) : r))
+  expect(sheet.rtl).toBe(true)
+  expect(sheet.cells.A1.bold).toBe(true)
+  expect(errors).toEqual([])
+})
+
 test('what is a number, and what only looks like one', () => {
   test.skip(test.info().project.name === 'mobile', 'nothing of a screen in it')
   const of = (s: string, order: 'day' | 'month' | null = 'day') => { const v = valueOf(s, order); return v && [v.n, v.format] }

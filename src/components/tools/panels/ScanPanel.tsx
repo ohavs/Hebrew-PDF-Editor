@@ -4,7 +4,7 @@ import { usePDFStore, useUIStore, usePick } from '../../../store'
 import { useIsMobile } from '../../../hooks/useIsMobile'
 import { useGridReorder } from '../../../hooks/useGridReorder'
 import { usePageOps } from '../../../hooks/usePageOps'
-import { downloadBlob } from '../../../utils/pdfExport'
+import { downloadBlob, triggerDownload } from '../../../utils/pdfExport'
 import { askFileName } from '../../ui/PromptDialog'
 import { Camera } from '../../../scan/Camera'
 import { LOOKS, PageView } from '../../../scan/PageView'
@@ -16,7 +16,7 @@ import type { Line } from '../../../ocr/words'
 import { pagesText } from '../../../shell/Docs'
 import { Icon } from '../../../ui/Icon'
 import { Seg } from '../../../ui/controls'
-import { FilePicker, GhostButton, PrimaryButton, ToolSide } from '../toolsShared'
+import { FilePicker, GhostButton, PrimaryButton, ToolSide, loadEditedForRender } from '../toolsShared'
 
 const today = () => { const d = new Date(); return [d.getDate(), d.getMonth() + 1, d.getFullYear()].map(n => String(n).padStart(2, '0')).join('.') }
 
@@ -73,6 +73,18 @@ export const ScanPanel: React.FC = () => {
     await downloadBlob(await scanToPdf(made, await readAll(made)), name)
     useWritten.setState({ done: true })
   })
+  /** The same page again, written anew: to be changed as any other document */
+  const word = () => work('word', async () => {
+    const name = await askFileName(`סריקה ${today()}.docx`, '.docx')
+    if (!name) return
+    const { scanToPdf } = await import('../../../scan/write'), made = await allMade(), words = await readAll(made)
+    if (words.length < made.length) return
+    const doc = await loadEditedForRender(() => scanToPdf(made, words), true), docx = await (await import('../../../layout/word')).wordOf(doc).finally(() => doc.destroy())
+    if (!docx) return addToast('לא נמצא בצילום טקסט מודפס שאפשר לקרוא', 'warning')
+    await triggerDownload(new Blob([docx.buffer as ArrayBuffer], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }), name)
+    addToast('קובץ Word ירד. כדאי לעבור עליו מול הדף', 'success')
+    useWritten.setState({ done: true })
+  })
   const append = () => work('add', async () => {
     const { addShots } = await import('../../../scan/write'), made = await allMade(), words = await readAll(made)
     if (!await addPages(doc => addShots(doc, made, words), made.length, 'סריקה')) return
@@ -114,8 +126,9 @@ export const ScanPanel: React.FC = () => {
       {shots.length > 0 && <ToolSide>
         <Seg label="איך הדפים ייראו" value={same ? shots[0].look : look} options={LOOKS} onChange={v => setLook(v, null)} />
         <PrimaryButton onClick={save} busy={busy === 'new'} disabled={!!busy}>{busy === 'new' ? reading ? reading.of === 1 ? 'קורא את הטקסט…' : `קורא את הטקסט, דף ${reading.at} מתוך ${reading.of}…` : 'מכין…' : `יצירת PDF, ${pagesText(shots.length)}`}</PrimaryButton>
+        <GhostButton onClick={word} disabled={!!busy}>{busy === 'word' ? reading ? 'קורא את הטקסט…' : 'מכין מסמך…' : 'מסמך Word לעריכה'}</GhostButton>
         {pdfDoc && <GhostButton onClick={append} disabled={!!busy}><span className="el">{busy === 'add' ? 'מוסיף…' : <>הוספה לסוף <bdi>{fileName}</bdi></>}</span></GhostButton>}
-        {reading ? <GhostButton onClick={() => skip.current()}>בלי לחכות לטקסט</GhostButton> : <GhostButton onClick={restart} disabled={!!busy}>התחלה מחדש</GhostButton>}
+        {reading ? <GhostButton onClick={() => skip.current()}>{busy === 'word' ? 'עצירה' : 'בלי לחכות לטקסט'}</GhostButton> : <GhostButton onClick={restart} disabled={!!busy}>התחלה מחדש</GhostButton>}
       </ToolSide>}
       {camera && <Camera onClose={closeCamera} />}
       {page !== null && <PageView id={page} onGo={setPage} />}

@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Browser, type Page } from '@playwright/test'
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
 import { readFileSync } from 'fs'
 import { strFromU8, unzipSync } from 'fflate'
@@ -163,4 +163,55 @@ test('a scan that was read is written once, and not over its picture', async ({ 
   const { files, xml } = await toWord(page, Buffer.from(await doc.save()))
   expect(textOf(xml).match(/החוזה נחתם ביום 12\/3\/2025 בנוכחות שני הצדדים/g)).toHaveLength(3)
   expect(Object.keys(files).filter(f => f.startsWith('word/media/'))).toEqual([])
+})
+
+/** A page as a scanner gives it: one picture, a little askew */
+const face = (['400', '700'] as const).flatMap(w => (['hebrew', 'latin'] as const).map(s => `@font-face{font-family:H;font-weight:${w};src:url(data:font/woff2;base64,${readFileSync(`node_modules/@fontsource/heebo/files/heebo-${s}-${w}-normal.woff2`).toString('base64')})}`)).join('')
+async function scan(browser: Browser, body: string): Promise<Buffer> {
+  const page = await browser.newPage({ viewport: { width: 595, height: 842 }, deviceScaleFactor: 3, isMobile: false })
+  await page.setContent(`<style>${face} html{background:#fbfaf7} body{margin:0;padding:56px;font:12px/1.6 H;color:#1b1b1b;transform:rotate(.5deg)} h1{font-size:22px;margin:0 0 12px;color:#1f3a63} td,th{border:1px solid #555;padding:5px 8px;text-align:right} table{border-collapse:collapse;width:100%} th{background:#1f3a63;color:#fff}</style><body dir="rtl">${body}</body>`)
+  await page.evaluate(() => document.fonts.ready)
+  const take = () => page.screenshot({ type: 'jpeg', quality: 88 }), file = await take().catch(() => page.waitForTimeout(500).then(take))
+  await page.close()
+  const doc = await PDFDocument.create()
+  doc.addPage([595, 842]).drawImage(await doc.embedJpg(file), { x: 0, y: 0, width: 595, height: 842 })
+  return Buffer.from(await doc.save())
+}
+const BOUGHT = [['מס\'', 'תיאור', 'כמות', 'מחיר'], ['1', 'שולחן עץ', '2', '1,240.00'], ['2', 'כיסא משרדי', '6', '389.00'], ['3', 'מנורת עמידה', '1', '215.50'], ['4', 'ארון תיקים', '3', '760.00']]
+const ORDER = `<h1>הזמנה לדוגמה</h1><p>${LONG}</p><table>${BOUGHT.map((r, i) => `<tr>${r.map(c => i ? `<td>${c}</td>` : `<th>${c}</th>`).join('')}</tr>`).join('')}</table><p>התשלום יבוצע עד <b>העשירי בכל חודש</b> בהעברה בנקאית לחשבון הרשום למטה.</p>`
+
+test('a scan that nobody read is read first, and is a document again', async ({ page, browser }) => {
+  const errors = trackErrors(page), { files, xml, para } = await toWord(page, await scan(browser, ORDER))
+  const title = para('הזמנה לדוגמה')
+  expect(title).toContain('<w:pStyle w:val="Heading1"/>')
+  const [r, g, b] = /<w:color w:val="(..)(..)(..)"\/>/.exec(title)!.slice(1).map(x => parseInt(x, 16))
+  expect([Math.abs(r - 0x1f), Math.abs(g - 0x3a), Math.abs(b - 0x63)].every(d => d < 24)).toBe(true)
+  // One paragraph, and a table with all that is in it
+  expect(textOf(para('השוכר מתחייב')).split(' ').length).toBeGreaterThan(LONG.split(' ').length - 2)
+  const table = /<w:tbl>.*<\/w:tbl>/.exec(xml)![0], rows = table.match(/<w:tr>.*?<\/w:tr>/g)!.map(r => r.match(/<w:tc>.*?<\/w:tc>/g)!.map(c => textOf(c)))
+  expect(rows).toEqual(BOUGHT)
+  const [, shade] = /<w:shd [^>]*w:fill="(\w+)"/.exec(table)!
+  expect(parseInt(shade.slice(0, 2), 16)).toBeLessThan(70)
+  expect(para('התשלום יבוצע')).toMatch(/<w:b\/>(?:(?!<\/w:r>).)*העשירי בכל חודש/)
+  // Nothing of it stayed a picture
+  expect(Object.keys(files).filter(f => f.startsWith('word/media/'))).toEqual([])
+  expect(errors).toEqual([])
+})
+
+test('what is covered on a scan does not come along, neither as text nor as a picture', async ({ page, browser }) => {
+  await page.goto('/#/tools/hide', { waitUntil: 'networkidle' })
+  await upload(page, 'letter.pdf', await scan(browser, `<h1>אישור לדוגמה</h1><p>${LONG}</p><p>טלפון לבירורים: 050-1234567</p><p>${LONG}</p>`), 'application/pdf')
+  await page.getByRole('button', { name: 'זיהוי הטקסט בדפים' }).click({ timeout: 20_000 })
+  await page.getByRole('button', { name: 'כיסוי הפרט שסומן' }).click({ timeout: 60_000 })
+  await expect(page.getByText('כל מה שנמצא כוסה')).toBeVisible({ timeout: 15_000 })
+  await page.evaluate(() => { location.hash = '#/tools/to-word' })
+  await page.getByRole('button', { name: 'המר ל-Word והורד' }).click()
+  const files = unzipSync(readFileSync((await (await confirmDownload(page)).path())!)), says = textOf(strFromU8(files['word/document.xml']))
+  expect(says).toContain('טלפון לבירורים')
+  expect(says).not.toMatch(/050|1234567/)
+  for (const f of Object.keys(files).filter(f => f.startsWith('word/media/'))) {
+    // At most the box itself
+    const light = await page.evaluate(async bytes => { const i = await createImageBitmap(new Blob([new Uint8Array(bytes)])), c = new OffscreenCanvas(i.width, i.height).getContext('2d')!; c.drawImage(i, 0, 0); const { data } = c.getImageData(2, 2, Math.max(1, i.width - 4), Math.max(1, i.height - 4)); let n = 0; for (let k = 0; k < data.length; k += 4) if (data[k] > 90) n++; return n / (data.length / 4) }, [...files[f]])
+    expect(light).toBeLessThan(.02)
+  }
 })

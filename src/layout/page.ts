@@ -2,6 +2,7 @@ import type { Rect } from '../store/types'
 import { readLine, wayOfPage, type ReadLine, type Way } from '../read/order'
 import { groupIntoLines, pageRuns, type Run } from '../utils/textEdit'
 import { drawnOn, facesOn, type Bar, type Drawn, type Ink, type Face, type Letters } from './drawn'
+import { seenOn, type CanvasOf } from './scanned'
 import { lying, type Said } from './turned'
 import { widthsOf } from './widths'
 import { off, bandsOf, boxGrid, inside, isWhite, looseGrids, ruledGrids, spread, type Grid, type GridCell } from './tables'
@@ -13,7 +14,7 @@ export interface Picture { kind: 'picture'; rect: Rect; align: Align; /** Text s
 export type Block = Para | Table | Picture
 /** What stands under one another: one column, or a few side by side. */
 export interface Section { /** One picture of the whole page, and no text to tell where text stands */ bare?: boolean; columns: Array<{ room: Room; blocks: Block[]; /** Something stands beside it, and it has only this room */ beside?: boolean }> }
-export interface PageLayout { width: number; height: number; way: Way; room: Room; sections: Section[]; habits: Habits; /** How far it was turned to be read */ turn?: number; /** Pictures that text is written on: they stand behind it, without it */ backs: Picture[]; /** From where to where the notes at its end were */ notes?: { top: number; low: number } }
+export interface PageLayout { /** It was scanned, and lies so far from level: in degrees */ lean?: number; width: number; height: number; way: Way; room: Room; sections: Section[]; habits: Habits; /** How far it was turned to be read */ turn?: number; /** Pictures that text is written on: they stand behind it, without it */ backs: Picture[]; /** From where to where the notes at its end were */ notes?: { top: number; low: number } }
 
 const right = (r: Rect) => r.x + r.width, bottom = (r: Rect) => r.y + r.height
 const touch = (a: Rect, b: Rect, near = 0) => a.x < right(b) + near && b.x < right(a) + near && a.y < bottom(b) + near && b.y < bottom(a) + near
@@ -21,7 +22,7 @@ const unite = (a: Rect, b: Rect): Rect => { const x = Math.min(a.x, b.x), y = Ma
 const middle = (n: number[]) => [...n].sort((a, b) => a - b)[n.length >> 1]
 
 /** What is needed of a page to know how it is built. A scan is made of the same. */
-export interface Parts { width: number; height: number; runs: Run[]; looks: Look[]; drawn: Drawn; /** By the names of the fonts */ letters?: Map<string, Letters>; /** How far the page was turned to be read, and how far its text was moved */ turn?: number; moved?: number; /** Nothing on it can be read: it is what it looks like */ bare?: boolean; /** The page as those see it who read what is on its side */ sides?: { up?: Parts; down?: Parts } }
+export interface Parts { /** It was scanned, and lies so far from level: in degrees */ lean?: number; width: number; height: number; runs: Run[]; looks: Look[]; drawn: Drawn; /** By the names of the fonts */ letters?: Map<string, Letters>; /** How far the page was turned to be read, and how far its text was moved */ turn?: number; moved?: number; /** Nothing on it can be read: it is what it looks like */ bare?: boolean; /** The page as those see it who read what is on its side */ sides?: { up?: Parts; down?: Parts } }
 
 export function addLetters(all: Map<string, Letters>, font: string, own: Letters) {
   const to = all.get(font) ?? all.set(font, new Map()).get(font)!
@@ -93,14 +94,17 @@ function raised(runs: Run[], looks: Look[], keys: Map<string, number>) {
 }
 
 /** The runs of a page, each with how it looks. */
-export async function partsOf(pdfDoc: any, n: number, OPS: Record<string, number>, turn = 0, side = false): Promise<Parts> {
+export async function partsOf(pdfDoc: any, n: number, OPS: Record<string, number>, turn = 0, side = false, canvasOf?: CanvasOf): Promise<Parts> {
   const page = await pdfDoc.getPage(n + 1), rotation = ((page.rotate || 0) + turn) % 360, { width, height } = page.getViewport({ scale: 1, rotation })
-  const { styles } = await page.getTextContent(), drawn = await drawnOn(page, OPS, rotation), faces = facesOn(page, styles), all = (await pageRuns(pdfDoc, n, turn)).runs
-  const lies = side ? null : lying(drawn)
-  if (lies) { const by = lies === 'up' ? 90 : 270; return { ...await partsOf(pdfDoc, n, OPS, turn + by, true), turn: turn + by } }
+  const { styles } = await page.getTextContent()
+  // The typefaces are known only after the page was gone over
+  let drawn = await drawnOn(page, OPS, rotation), all = (await pageRuns(pdfDoc, n, turn)).runs
+  const faces = facesOn(page, styles), lies = side ? null : lying(drawn)
+  if (lies) { const by = lies === 'up' ? 90 : 270; return { ...await partsOf(pdfDoc, n, OPS, turn + by, true, canvasOf), turn: turn + by } }
   // Words that were read from a scan stand for the picture they are written on. On any other page the picture says them
   const long = (list: Ink[]) => list.reduce((n, k) => n + k.x1 - k.x0, 0)
-  if (drawn.unseen.length && long(drawn.unseen) > long(drawn.inks)) drawn.art = drawn.art.filter(a => a.width * a.height < width * height * 0.3 && !drawn.unseen.some(k => touch({ x: k.x0, y: k.y - k.size * 0.7, width: k.x1 - k.x0, height: k.size * 0.7 }, a, -1)))
+  const scan = drawn.unseen.length > 0 && long(drawn.unseen) > long(drawn.inks), seen = scan && canvasOf ? await seenOn(page, rotation, all, drawn.unseen, canvasOf) : null
+  if (seen) { all = seen.runs; drawn = seen.drawn } else if (scan) drawn.art = drawn.art.filter(a => a.width * a.height < width * height * 0.3 && !drawn.unseen.some(k => touch({ x: k.x0, y: k.y - k.size * 0.7, width: k.x1 - k.x0, height: k.size * 0.7 }, a, -1)))
   else drawn.hidden.push(...drawn.unseen)
   const looks: Look[] = [], keys = new Map<string, number>(), typed = side ? new Map<Run, Face>() : await filledIn(page, rotation)
   all.push(...typed.keys())
@@ -119,7 +123,7 @@ export async function partsOf(pdfDoc: any, n: number, OPS: Record<string, number
     return [{ ...f, own }]
   })
   for (const r of runs) {
-    const f = faces[r.font ?? ''] ?? typed.get(r), size = Math.round((r.size ?? 10) * 2) / 2
+    const f = seen?.faces.get(r) ?? faces[r.font ?? ''] ?? typed.get(r), size = Math.round((r.size ?? 10) * 2) / 2
     let color = '#000000', most = 0
     for (const k of drawn.inks) if (Math.abs(k.y - r.baseline) < 1.6) { const o = Math.min(k.x1, r.x + r.width) - Math.max(k.x0, r.x); if (o > most) { most = o; color = k.color } }
     let lined = 0, struck = 0
@@ -148,13 +152,13 @@ export async function partsOf(pdfDoc: any, n: number, OPS: Record<string, number
   drawn.across = drawn.across.filter(b => !under.has(b) && shown(b))
   drawn.fills = drawn.fills.filter(f => !marks.some(m => m.rect === f.rect))
   page.cleanup?.()
-  const letters = new Map<string, Letters>()
+  const letters = seen?.letters ?? new Map<string, Letters>()
   for (const [id, own] of drawn.letters) if (faces[id]?.name) addLetters(letters, faces[id].name, own)
   const sides: Parts['sides'] = {}
   if (!side) for (const [way, by] of [['up', 90], ['down', 270]] as const) if (drawn.aslant.some(a => a.way === way)) sides[way] = await partsOf(pdfDoc, n, OPS, turn + by, true)
   // Some files do not say which letters they show. Pages that were scanned have none
   const said = runs.map(r => r.str).join('').replace(/\s/g, ''), odd = said.replace(/[^\x00-\x1f\x7f-\x9f\ufffd\ue000-\uf8ff]/g, '').length, bare = said ? odd > said.length * 0.3 : drawn.art.some(a => a.width * a.height > width * height * 0.8)
-  return { width, height, runs: bare ? [] : runs, looks, drawn, letters, sides: bare ? {} : sides, turn, bare }
+  return { width, height, runs: bare ? [] : runs, looks, drawn, letters, sides: bare ? {} : sides, turn, bare, lean: seen?.lean }
 }
 
 export const linesOf = (runs: Run[], way: Way, apart?: number): ReadLine[] => runs.length ? groupIntoLines(runs, apart).map(l => readLine(l, way)).filter(l => l.text.trim()) : []
@@ -414,7 +418,7 @@ function blanks({ runs, drawn, grids, h }: Known, looks: Look[], wide: number, t
 }
 
 /** How a page is built, from what is printed on it. */
-export function layoutOf({ width, height, runs: printed, looks, drawn: lines_, turn, bare }: Parts, known?: { both?: boolean }): PageLayout {
+export function layoutOf({ width, height, runs: printed, looks, drawn: lines_, turn, bare, lean }: Parts, known?: { both?: boolean }): PageLayout {
   if (bare) return { width, height, way: 'ltr', room: { x0: 0, x1: width }, sections: [{ bare, columns: [{ room: { x0: width * 0.12, x1: width * 0.88 }, blocks: [{ kind: 'picture', rect: { x: 0, y: 0, width, height }, align: 'start', beside: 'page' }] }] }], habits: { pitch: 1.2, both: false, way: 'ltr' }, backs: [], turn }
   let runs = printed, drawn = lines_
   const gauge = gaugeOf(runs), way = wayOfPage(runs), h = runs.length ? middle(runs.map(r => r.height)) : 12, page = { x: 0, y: 0, width, height }
@@ -552,5 +556,5 @@ export function layoutOf({ width, height, runs: printed, looks, drawn: lines_, t
   seen(paras)
   for (const b of all) if (b.kind === 'table') for (const c of b.cells) if (!c.fill) seen(c.blocks)
   for (const b of all) if (b.kind === 'table') for (const c of b.cells) settleMarks(c.blocks)
-  return { width, height, way, room, sections, habits, backs, turn }
+  return { width, height, way, room, sections, habits, backs, turn, lean }
 }
