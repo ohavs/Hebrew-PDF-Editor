@@ -1,6 +1,6 @@
 # Status
 
-Updated 2026-12-24. Work happens on `claude/native-apps`. 0.6.0 was approved by the user on 2026-12-23: the new name, home and the reading mode below. **Later that day they gave a standing approval: every update of the app is published once the server's checks pass, without asking each time.** It is for the app on Windows and Android. The live website still needs their word each time. 0.5.0 went out earlier the same day. It holds all that was built since 0.3.1: what was described to them as 0.4.0, the tools of 0.5.0 and the lighter half of 0.6.0. What is left of the engine work is heavy and waits for the user: taking the text itself out of a page, which both real text editing and covering without a picture need. OCR waits for their answer too. **On 2026-12-23 they dropped signing with a certificate and the Android widget, and asked for scanning, done as well as it can be: that is what is being built now.**
+Updated 2026-12-25. Work happens on `claude/native-apps`. 0.6.0 was approved by the user on 2026-12-23: the new name, home and the reading mode below. **Later that day they gave a standing approval: every update of the app is published once the server's checks pass, without asking each time.** It is for the app on Windows and Android. The live website still needs their word each time. 0.5.0 went out earlier the same day. It holds all that was built since 0.3.1: what was described to them as 0.4.0, the tools of 0.5.0 and the lighter half of 0.6.0. What is left of the engine work is heavy and waits for the user: taking the text itself out of a page, which both real text editing and covering without a picture need. OCR waits for their answer too. **On 2026-12-23 they dropped signing with a certificate and the Android widget, and asked for scanning, done as well as it can be: that is what is being built now.**
 
 On 2026-12-23 the user chose the name **PDFresh** and its icon, a page with a mint leaf. See "Name and icon" in CLAUDE.md for what keeps the old name and why. What stays as it was on a computer that is updated: the folder's name, and the name under a taskbar pin until it is pinned again. The live website keeps the old name and icon until they ask. The Windows test updated the published 0.5.0 into it: one app, its documents kept.
 
@@ -45,7 +45,9 @@ How to release: see CLAUDE.md.
 
 ### Waiting for the user
 
-- A PDF of their own made into Word (from 0.10.0) and opened in Word: it was checked in LibreOffice only.
+- A PDF of their own made into Word (from 0.10.0) and opened in Word: it was checked in LibreOffice only. The same for Excel (from 0.11.0).
+- A page of their own that was photographed and made into Word (from 0.11.0). Only made-up pages were measured.
+- Whether handwriting is worth sending a page to a service outside the device. **Ask before anything is sent.**
 - Scanning real pages with their own phone (from 0.7.0): that the camera opens, takes the picture by itself, and that the photograph is a full one and not only what the screen shows.
 - 0.2.0 is published (2026-12-22), both signatures checked against the public files. Install it on the PC and the phone. **On the phone, v0.1.0 must be uninstalled first**: it was signed with a test key.
 - Paper output of printing, and how it feels on a real phone. Neither can be checked in CI.
@@ -188,7 +190,7 @@ Printed Hebrew and English in a page that is only a picture, read on the device.
 - **What is scanned in the app has its words from the start.** They are read while the pages are looked at (`scan/words.ts`), not while the camera is on. Whoever does not want to wait at the end saves without the rest.
 - **A document that came from outside** is read by the tool "זיהוי טקסט", or by the button that a search shows when there is no text to search (`document.ts`). It goes on while the document is read or edited, and what is done meanwhile stays: the open document is not loaded again, it only takes its words from the newer file (`hasMoreText` in `edit/pageText.ts`). A page counts as a picture when it has no letters, or hardly any and one picture that takes most of it. A page that lies on its side is tried the other ways round.
 - **So a printed line of a scan can be corrected** with "ערוך טקסט", like any other line. It is the first step of the last item on the list.
-- Measured on made-up documents in twelve typefaces that the rules had not seen: 98.5 words of 100 right from a phone's photograph, 98.1 from an office scanner. `scripts/read/README.md` says how. **Measure before and after any change to `words.ts` or `rules.ts`.**
+- Measured on made-up documents in twelve typefaces: 99.2 words of 100 right from a phone's photograph, 98.8 from an office scanner (98.5 and 98.1 before 0.11.0). `scripts/read/README.md` says how. **Measure before and after any change to `words.ts` or `rules.ts`.**
 
 ### PDF to Word (`src/layout/`, from 0.10.0)
 
@@ -196,12 +198,45 @@ The first half of the last item on the list: a page is made again as a document 
 
 - **The way through.** `drawn.ts` walks the page's operations for lines, boxes, pictures, colours and the room of each stretch of text. `page.ts` makes the page of them: `partsOf` gives each run its look, `layoutOf` finds tables, columns, pictures and backgrounds. `tables.ts` finds tables with lines and without. `text.ts` makes paragraphs, tabs and lists of lines. `turned.ts` takes text on its side, text aslant, side bars and whatever keeps a place of its own. `notes.ts` takes footnotes. `document.ts` goes over all the pages: what is on every page becomes a head or a foot with a page number that counts, a table or a paragraph that goes on to the next page is one, sizes become headings. `docx.ts` writes the file, `shots.ts` draws the pictures, and `word.ts` is what the tool calls.
 - **What cannot be made again stays as a picture**, never as a mess: charts with their words, drawings, a watermark aslant (behind the text), a page whose letters say nothing or that was only scanned.
-- **Words that were read from a scan are not seen on the page** (`Drawn.unseen`). On a scan they stand for its picture, which is left out; on any other page they are left out, as the picture says them. Without this every scan came out written twice. Its pictures, lines and bold letters are not made again yet: that is the next step.
+- **Words that were read from a scan are not seen on the page** (`Drawn.unseen`). On a scan they stand for its picture, which is left out; on any other page they are left out, as the picture says them. Without this every scan came out written twice. What else is on a scan is found in the picture: see "A scan made again".
 - **Rules of Word to know.** With `compatibilityMode` 15 spaces in justified lines are narrowed, with 14 they are not, so the file is given the one that its original did. No sheet is longer than 1584 points, so larger ones are made smaller whole. Text boxes are `wps:wsp`. LibreOffice loses turned cells in tables from right to left, however they are written, and keeps them in tables from left to right: it is taken for its own fault, and was not seen in Word itself.
 - **A typeface that Word does not have** is written in one that it has, with the letters made as wide as they were (`fonts.ts`, `widths.ts`). One that is installed on this device stays.
 - **Measuring** needs LibreOffice and is done by hand: `scripts/convert/documents.cjs` makes documents, `round.sh` takes them to Word and back and says how far the words went, `structure.ts` says how many cells, headings, lists and spans came out right. **Measure before and after any change here**: a rule for lines to write on that reached a fifth of a letter lower broke six tables of 39, and no test in the browser saw it.
 - Measured on 2026-12-24, by LibreOffice: 119 made-up documents in many typefaces all have as many pages as they had, with 94 to 98 words of 100 within 6 points of their place. In the 91 of them that were checked for structure all 1,332 cells are right. Of 300 real files of others 285 were made, and nearly all the rest are locked or damaged. Their words are nearly all there (0.2 and 0.6 of 100 lost in two of the three parts; 14 in the third, nearly all of them of one file whose letters cannot be read). **Where they stand is worse than in the made-up ones**: of 31 sample files 23 have as many pages as they had, and long papers set in TeX drift by some lines.
 - **Nobody has opened these files in Word itself yet.** See "Waiting for the user".
+
+### PDF to Excel (`excel.ts`, `xlsx.ts`, `values.ts` in `src/layout/`, from 0.11.0)
+
+The same pages as for Word, written as sheets. A table that goes on over some pages is one sheet, and what is written between tables stands between them. A Hebrew sheet begins at the right.
+
+- **What is a number is a number** (`values.ts`), so that it can be counted with: sums with their sign, parts of a hundred, dates (day or month first is told by the dates that can be only one of the two) and times. What only looks like one stays text: telephones, identity numbers, a number that begins with 0.
+- **Excel repairs or refuses a file for little things**: the order of elements, merged cells that lie over each other, cells that are not in order, sheet names that are the same or longer than 31 letters, more than 32,767 letters in a cell. `xlsx.ts` keeps to these.
+- Pictures are not taken along yet. Measured with `scripts/convert/excel.py`.
+
+### A scan made again (`scanned.ts`, `strokes.ts`, `marks.ts` in `src/layout/`, from 0.11.0)
+
+The user's wish of 2026-12-24, for print and with nothing leaving the device: a page of paper becomes the same document, to be edited. Handwriting is not read; it stays a picture where it is.
+
+- **The way through.** `seenOn` draws the page level, and makes of its picture what a printed page says of itself: words with a size, weight and colour, lines, coloured boxes, pictures. From there on it is the same code as for any PDF.
+- **`strokes.ts`** measures each word that was read: how high its letters are, how thick, in which colour and on which ground; whether the page is set in letters with feet. All words of a line, and of a page's few kinds of lines, are given one size.
+- **`marks.ts`** finds the lines, the coloured boxes and the drawings. What was not read stays a picture in its place, so nothing is lost. A stain or a shadow is not a picture: it has no edge.
+- **The letters are Arial or Times New Roman**, made as wide as they were. A typeface cannot be told from a scan for certain.
+- **Pages that nobody read are read first** (`readFirst` in `ocr/document.ts`), by "PDF ל-Word" and "PDF ל-Excel", with a way to stop. The scanner has a button for Word straight from its pages.
+- **Reading got better for it** (`src/ocr/`): dark boxes are turned light before the page is read (`ground.ts`); lines that words stand on are taken out (`rules.ts`); both models pass over a digit or a short word that stands alone, so such places are looked for (`missed.ts`), cut out, written some times beside each other and read as one word; the numbers of a list or of a table's first column are told by the ones around them (`listed`, `counted` in `words.ts`).
+- **A word or a number that is not sure is read again at two other sizes** (`readAgain`, `countAgain`). What both agree on, and is a word, is taken; a name comes back as it was. The page is the same to the eye when a letter is drawn a hair differently, and the models are not: the server's browser found this. **Measure with variations** of a page (a little turned, moved, pressed), not with one picture.
+- **A sum may not lose its point** (`points.ts`): the models pass over the point in 938.00, and 93800 is worse than a word with a wrong letter. The ink between the digits is looked at. It only adds what is missing.
+- **Measuring**: `scans.py <documents> <work folder>` makes a phone's photographs and an office scanner's pages of the documents, and reads them; `LOOSE=1` `structure.ts` compares. **Measure before and after any change**, with a set of documents that nothing was tuned on (`documents.cjs` with a new seed).
+- Measured on 2026-12-25: the first run on 40 new made-up documents that nothing was tuned on, in twelve typefaces, Hebrew and English:
+
+  | | Phone | Office scanner |
+  |---|---|---|
+  | Paragraphs right (at least 80 of 100 pairs of letters) | 229 of 231 | 227 of 231 |
+  | Headings | 115 of 117 | 117 of 117 |
+  | Tables with the right rows and columns | 16 of 16 | 16 of 16 |
+  | Cells right | 539 of 544 | 539 of 544 |
+
+  The same kind of documents as PDF files, not scanned: everything right (230 of 230 paragraphs, 522 of 522 cells).
+- **What does not come out well**: a pale box or the pale ground of a drawing is taken for paper in a photograph; addresses of mail and names of files between Hebrew words; thin letters set in 9 points or less. Real paper is worse than made-up pages: folds, stamps over text, old printers.
 
 ### Compressing (`src/utils/shrink.ts`, from 0.5.0)
 
@@ -269,10 +304,11 @@ Each version is complete and keeps all 17 tools. Every "engine" item needs phase
 | **0.9.0** | Personal details found and covered, in scans too |
 | **0.9.1** | The white or black window on Windows; five things the user met: contents that did not scroll, the pages sheet, sharing that asked to save, two in merging |
 | **0.10.0** | PDF to Word: the same document again, to be edited |
+| **0.11.0** | PDF to Excel with real tables and numbers; a scan or a photograph becomes a Word or Excel document |
 | Engine, no version yet | Out with 0.5.0: compress without turning pages into pictures; links; save over the original, with the version before it in the bin; covering that removes what is under it, by saving the page as a picture. Left: edit existing text in the file itself; removing covered text while the rest of the page stays text |
 | Camera | Scanning is out with 0.7.0 |
 | Later | Stylus with palm rejection |
-| **Last** | A scanned page made again as a document that can be edited, as close to the paper as can be, print and handwriting. The user's wish of 2026-12-24, to be kept for the end. What it needs, and where a service outside the device cannot be avoided, is in PLAN.md. **Ask before anything is sent off the device** |
+| **Last** | A scanned page made again as a document that can be edited, as close to the paper as can be. Print is out with 0.11.0, on the device. Left: handwriting. What it needs, and where a service outside the device cannot be avoided, is in PLAN.md. The user would rather do without such a service. **Ask before anything is sent off the device** |
 
 The order is mine, the list is the user's; they may reorder it. Check before promising: certificate signing needs a library chosen.
 

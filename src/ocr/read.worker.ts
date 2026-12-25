@@ -9,8 +9,8 @@ import type { Box, Raw, Word } from './words'
 export type Ask =
   | { type: 'begin'; kernel: string; model: string }
   | { type: 'read'; id: number; picture: ImageBitmap }
-  /** Some places of the last picture again, from near */
-  | { type: 'near'; id: number; boxes: Box[] }
+  /** Some places of the last picture again, from near. `by`: made that much smaller first */
+  | { type: 'near'; id: number; boxes: Box[]; by?: number }
   /** What nobody read of the last picture. `boxes`: what was read */
   | { type: 'missed'; id: number; boxes: Box[] }
 export type Tell = { id: number; words: Raw[] } | { id: number; near: Array<{ text: string; sure: number }> } | { id: number; missed: Word[] } | { id: number; error: string }
@@ -25,7 +25,7 @@ function open(from: ImageBitmap): Picture {
 }
 async function answer(m: Exclude<Ask, { type: 'begin' }>): Promise<Tell> {
   const r = await reader
-  if (m.type === 'near') return { id: m.id, near: last ? r.near(last, m.boxes) : m.boxes.map(() => ({ text: '', sure: 0 })) }
+  if (m.type === 'near') return { id: m.id, near: last ? r.near(last, m.boxes, m.by) : m.boxes.map(() => ({ text: '', sure: 0 })) }
   if (m.type === 'missed') return { id: m.id, missed: last ? alsoRead(r, last, m.boxes) : [] }
   last = null
   last = open(m.picture)

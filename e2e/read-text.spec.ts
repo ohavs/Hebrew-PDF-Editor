@@ -2,6 +2,7 @@ import fs from 'fs'
 import { test, expect, type Browser, type Page } from '@playwright/test'
 import { PDFDocument, StandardFonts, degrees } from 'pdf-lib'
 import { startEditing, trackErrors, upload } from './fixtures'
+import { oneNumber, withPoints } from '../src/ocr/points'
 
 /*
  * Pages that are only pictures: the words are read out of them on the device, and
@@ -138,4 +139,24 @@ test('a line of a page that was read can be corrected', async ({ page, browser }
   await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2)
   await expect(page.locator('textarea, [contenteditable=true]').first()).toBeVisible()
   await expect.poll(() => page.evaluate(() => { const e = document.querySelector<HTMLElement>('textarea, [contenteditable=true]')!; return (e as HTMLTextAreaElement).value ?? e.textContent })).toContain('לשמור על הדירה')
+})
+
+test('a sum does not lose the point that is on the paper', () => {
+  test.skip(test.info().project.name === 'mobile', 'nothing of a screen in it')
+  // Digits as plain strokes, 20 dots high, and a point of 4 dots after some of them
+  const drawn = (digits: number, after: number[], tail = 0) => {
+    const width = digits * 18 + 10, height = 40, data = new Uint8ClampedArray(width * height * 4).fill(255), ink = (x0: number, y0: number, w: number, h: number) => { for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) data.fill(20, (y * width + x) * 4, (y * width + x) * 4 + 3) }
+    for (let i = 0; i < digits; i++) { ink(6 + i * 18, 8, 10, 20); if (after.includes(i)) ink(17 + i * 18, 24, 4, 4 + tail) }
+    return [{ data, width, height }, { x0: 5, y0: 8, x1: width - 5, y1: 28 }] as const
+  }
+  expect(withPoints(...drawn(5, [2]), '93800')).toBe('938.00')
+  expect(withPoints(...drawn(6, [0, 3]), '2,39600')).toBe('2,396.00')
+  // Read as a thin digit
+  expect(withPoints(...drawn(2, [0]), '219')).toBe('2.9')
+  // Nothing is there, or the text says something else
+  expect(withPoints(...drawn(5, []), '80226')).toBe('80226')
+  expect(withPoints(...drawn(5, [2]), '56.700')).toBe('56.700')
+  expect(withPoints(...drawn(4, [1]), '93800')).toBe('93800')
+  expect(oneNumber('21 5.50')).toBe('215.50')
+  expect(oneNumber('12 30')).toBe('12 30')
 })

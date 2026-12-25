@@ -41,15 +41,17 @@ export function mender(all: string[], known: (word: string) => boolean): (text: 
   const sure = (w: string) => !has(`${w}ס`, known) && has(`${w}ם`, known), such = all.reduce((n, t) => n + [...t.matchAll(LAST)].filter(m => sure(m[1])).length, 0) > 2
   // The last ץ is read as a stroke that leans
   const leans = (t: string) => inner(t.replace(/([א-ת]{2,})\\/g, (old, w: string) => has(`${w}ץ`, known) ? `${w}ץ` : old), known)
-  const lasts = (t: string) => leans(t).replace(LAST, (old, w: string) => sure(w) || (such && has(`${w}ם`, known)) ? `${w}ם` : old).replace(/([א-ת]{1,})צ(?![א-ת'׳])/g, (old, w: string) => !has(old, known) && has(`${w}ץ`, known) ? `${w}ץ` : old)
+  // A letter that only ends words has nothing after it
+  const ends = (t: string) => t.replace(/^([א-ת]+[ךםןףץ])[א-ת+*|]$/, (old, w: string) => has(w, known) ? w : old)
+  const lasts = (t: string) => leans(ends(t)).replace(LAST, (old, w: string) => sure(w) || (such && has(`${w}ם`, known)) ? `${w}ם` : old).replace(/([א-ת]{1,})צ(?![א-ת'׳])/g, (old, w: string) => !has(old, known) && has(`${w}ץ`, known) ? `${w}ץ` : old)
   // Other letters are mistaken in one typeface and not in the next. One such word may be a name; when there are some, it is the typeface
   const words = new Set(all.flatMap(t => lasts(t).match(/[א-ת]{3,}/g) ?? []).filter(w => !has(w, known))), found = new Map<string, number>()
   for (const w of words) for (const [to, from] of Object.entries(MISTAKEN)) { const f = from.find(f => better(w, f, to, known)); if (f) found.set(to, (found.get(to) ?? 0) + (f.length > 1 ? 1.5 : 1)) }
   const often = [...found].filter(([, n]) => n >= 3).sort((a, b) => b[1] - a[1]).map(([to]) => to)
   return text => lasts(text).replace(/[א-ת]{3,}/g, w => { if (often.length && !has(w, known)) for (const to of often) for (const from of MISTAKEN[to]) { const b = better(w, from, to, known); if (b) return b } return w })
 }
-/** A long ו is read as a last ן, where no last letter can be */
-const inner = (t: string, known: (word: string) => boolean) => t.replace(/[א-ת]*ן[א-ת]+/g, w => { const o = w.replace(/ן(?=[א-ת])/g, 'ו'); return has(o, known) ? o : w })
+/** A long ו is read as a last ן, where no last letter can be. Two words that were read as one stay */
+const inner = (t: string, known: (word: string) => boolean) => t.replace(/[א-ת]*ן[א-ת]+/g, w => { const o = w.replace(/ן(?=[א-ת])/g, 'ו'), at = w.indexOf('ן') + 1; return has(o, known) && !(has(w.slice(0, at), known) && has(w.slice(at), known)) ? o : w })
 /** What is read in place of a letter, in one typeface or another */
 const MISTAKEN: Record<string, string[]> = { 'ש': ['עו', 'שו', 'שש', 'ע'], 'כ': ['ב'], 'ע': ['ט', 'נ', 'צ'], 'ר': ['ו'], 'ת': ['ח'], 'ס': ['פ'], 'ז': ['ט'], 'ג': ['נ'] }
 /** The word with the letter that belongs there, if that makes a word of it */
@@ -81,16 +83,50 @@ export function joint(text: string, known: (word: string) => boolean): number {
   if (!/^[א-ת]{5,}[.,:;!?]?$/.test(text)) return 0
   const only = text.replace(/[.,:;!?]$/, ''), last = /[םןץףך](?=[א-ת]{2})/.exec(only)
   if (last && last.index > 0) return last.index + 1
-  if (has(only, known) || has(only.replace(/ס$/, 'ם'), known)) return 0
+  if (has(only, known) || has(only.replace(/ס$/, 'ם').replace(/צ$/, 'ץ'), known)) return 0
   const at = [...only].map((_, i) => i).filter(i => i > 3 && only.length - i > 3 && known(only.slice(0, i)) && has(only.slice(i), known))
   return at.length === 1 ? at[0] : 0
 }
 
+/** Single places, read from near. `by`: made that much smaller first */
+type Near = (boxes: Box[], by?: number) => Promise<Array<{ text: string; sure: number }>>
 export interface More {
   /** Places with ink that nobody read. Those that could be read now have a text */
   missed: (words: Box[]) => Promise<Word[]>
   /** What the Hebrew model makes of single places */
-  hebrew: (boxes: Box[]) => Promise<Array<{ text: string; sure: number }>>
+  hebrew: Near
+}
+/**
+ * A word that the dictionary does not have is a name, or was not read well. It is read
+ * again at other sizes. A name comes back as it was. What was not read well comes back
+ * as a word, and as the same one.
+ */
+async function readAgain(taken: Word[], known: (word: string) => boolean, more: More) {
+  const parts = (t: string) => /^([^א-ת\d]*)([א-ת]+)([^א-ת\d]*)$/.exec(t), last = (t: string) => t.replace(/ס$/, 'ם').replace(/צ$/, 'ץ')
+  const odd = taken.filter(w => { const p = parts(w.text); return p && p[2].length > 2 && !has(last(p[2]), known) && !has(p[2], known) }).slice(0, 80)
+  if (!odd.length) return
+  const certain = new Map<Word, string>(), read = async (words: Word[], by: number) => (await more.hebrew(words.map(({ x0, y0, x1, y1 }) => ({ x0, y0, x1, y1 })), by)).map((r, i) => {
+    const t = parts(plain(r.text).trim())?.[2] ?? '', w = t && !has(t, known) && has(last(t), known) ? last(t) : t
+    if (r.sure > .85 && words[i].sure < .5 && w.length > 3 && has(w, known) && !certain.has(words[i])) certain.set(words[i], w)
+    return w
+  })
+  /** Whether it is what a letter that is often mistaken makes of the word */
+  const slip = (from: string, to: string) => Object.entries(MISTAKEN).some(([right, all]) => all.some(wrong => [...from].some((_, i) => from.startsWith(wrong, i) && from.slice(0, i) + right + from.slice(i + wrong.length) === to)))
+  const first = await read(odd, .85), second = await read(odd, .7), apart = odd.filter((_, i) => first[i] !== second[i] && [first[i], second[i]].some(t => t.length > 3 && has(t, known))), third = apart.length ? await read(apart, .99) : []
+  /** Whether all letters of the one are in the other, in their order */
+  const within = (a: string, b: string) => { let i = 0; for (const c of b) if (c === a[i]) i++; return i === a.length }
+  odd.forEach((w, i) => {
+    const own = parts(w.text)!, k = apart.indexOf(w), t = first[i] === second[i] ? first[i] : k >= 0 && (third[k] === first[i] || third[k] === second[i]) ? third[k] : [first[i], second[i], k >= 0 ? third[k] : ''].find(t => t.length > 3 && has(t, known) && slip(own[2], t)) ?? certain.get(w) ?? ''
+    if (t.length < 2 || !has(t, known) || (t.length < 4 ? !within(t, own[2]) && !within(own[2], t) : Math.abs(t.length - own[2].length) > 2)) return
+    w.text = own[1] + t + own[3]
+  })
+}
+/** A number that the model is not sure of, in the same way: what it is at two other sizes, when that is one number. */
+async function countAgain(taken: Word[], near: Near) {
+  const odd = taken.filter(w => w.sure < .6 && w.text.length > 1 && /\d/.test(w.text) && !/[א-תA-Za-z]/.test(w.text)).slice(0, 60)
+  if (!odd.length) return
+  const boxes = odd.map(({ x0, y0, x1, y1 }) => ({ x0, y0, x1, y1 })), first = await near(boxes, .85), second = await near(boxes, .7)
+  odd.forEach((w, i) => { const t = first[i].text.trim(); if (t === second[i].text.trim() && /^[(₪$€]?\d[\d.,:/-]*\d[)₪€%]?[.,:]?$/.test(t) && Math.min(first[i].sure, second[i].sure) > w.sure) { w.text = t; w.sure = first[i].sure } })
 }
 /** The numbers of a list, or of the rows of a table: 1, 2, one that was not read well, 4. What it is is told by the others. `left`: ink that nobody could read. */
 function counted(taken: Seen[], left: Word[], high: number, hebrew: boolean) {
@@ -160,10 +196,11 @@ function listed(taken: Seen[], left: Word[], high: number) {
   }
 }
 
-async function addMissed(taken: Seen[], known: (word: string) => boolean, near: (boxes: Box[]) => Promise<Array<{ text: string; sure: number }>>, more: More) {
+async function addMissed(taken: Seen[], known: (word: string) => boolean, near: Near, more: More) {
   const box = ({ x0, y0, x1, y1 }: Box) => ({ x0, y0, x1, y1 }), high = [...taken].map(w => w.y1 - w.y0).sort((a, b) => a - b)[taken.length >> 1], left: Word[] = []
   // A digit or two alone in a cell were read as anything. They are read again, by themselves
   const alone = new Set(taken.filter(w => w.text.length < 3 && (w.text === '₪' || w.sure < (/^\d+$/.test(w.text) ? .9 : .85)) && !taken.some(o => o !== w && !/^[.,)]$/.test(o.text) && across(o, w) > .4 * Math.min(o.y1 - o.y0, w.y1 - w.y0) && along(o, w) > -high)))
+  const found: Word[] = []
   for (const p of await more.missed(taken.filter(w => !alone.has(w)).map(box))) {
     const again = [...alone].find(w => same(w, p))
     if (again) { if (p.text && (p.sure > again.sure || !/\d/.test(again.text))) Object.assign(again, box(p), { text: p.text, sure: p.sure }); continue }
@@ -172,22 +209,24 @@ async function addMissed(taken: Seen[], known: (word: string) => boolean, near: 
     if (within) { if (p.text.length > within.text.length && /\d/.test(within.text)) Object.assign(within, box(p), { text: p.text, sure: p.sure }); else if (/^\d$/.test(within.text) && !p.text && p.x1 - p.x0 > (within.x1 - within.x0) * 1.5) Object.assign(within, box(p), { sure: .3 }); continue }
     // A word that was read and was given a place as flat as a line: this is where it is
     const flat = taken.find(w => w.y1 - w.y0 < high * .4 && count(w.text, /[\p{L}\p{N}]/gu) > 1 && along(w, p) > .7 * Math.max(w.x1 - w.x0, p.x1 - p.x0) && across(w, p) > -high * .8)
-    if (flat) Object.assign(flat, box(p)); else if (p.text) taken.push({ ...p, line: 0, score: p.sure }); else left.push(p)
+    if (flat) Object.assign(flat, box(p)); else if (p.text) { const w = { ...p, line: 0, score: p.sure }; taken.push(w); found.push(w) } else left.push(p)
   }
   // The end of a number or of an address that was read, or its beginning: together they are read again
   const joins: Array<{ of: Word[]; box: Box }> = [], used = new Set<Word>(), pieces = [...taken.filter(w => count(w.text, OTHER) && !count(w.text, HEBREW)), ...left]
-  for (const p of left) {
+  for (const p of [...left, ...found.filter(w => /^[\d.,]+$/.test(w.text))]) {
     if (used.has(p)) continue
     const of: Word[] = [p], b = box(p)
     for (let more = true; more;) {
       more = false
       for (const w of pieces) if (!of.includes(w) && !used.has(w) && across(b, w) > Math.min(b.y1 - b.y0, w.y1 - w.y0) * .5 && along(b, w) <= 2 && along(b, w) > -high * .4) { of.push(w); more = true; Object.assign(b, { x0: Math.min(b.x0, w.x0), x1: Math.max(b.x1, w.x1), y0: Math.min(b.y0, w.y0), y1: Math.max(b.y1, w.y1) }) }
     }
-    if (of.some(w => w.text)) { of.forEach(w => used.add(w)); joins.push({ of, box: b }) }
+    if (of.length > 1 && of.some(w => w.text)) { of.forEach(w => used.add(w)); joins.push({ of, box: b }) }
   }
-  for (const [i, { text, sure }] of (joins.length ? await near(joins.map(j => j.box)) : []).entries()) {
+  // At one size it is not read, and at another it is
+  for (const by of [undefined, .85, .7]) for (const [i, { text, sure }] of (joins.length ? await near(joins.map(j => j.box), by) : []).entries()) {
     const { of, box: b } = joins[i], t = plain(text), read = of.filter(w => w.text)
-    if (sure < .5 || !/^[\d.,:/%₪$€()-]+$/.test(t) && !(/^[!-~]+$/.test(t) && count(t, OTHER) > t.length * .7) || t.length <= read.reduce((n, w) => n + w.text.length, 0)) continue
+    if (!of.length || sure < .5 || !/^[\d.,:/%₪$€()-]+$/.test(t) && !(!by && /^[!-~]+$/.test(t) && count(t, OTHER) > t.length * .7) || t.length <= read.reduce((n, w) => n + w.text.length, 0) && t !== of.sort((a, b) => a.x0 - b.x0).map(w => w.text).join('')) continue
+    joins[i].of = []
     Object.assign(read[0], b, { text: t, sure })
     for (const w of read.slice(1)) taken.splice(taken.findIndex(o => o === w), 1)
     for (const w of of) if (!w.text) left.splice(left.indexOf(w), 1)
@@ -210,7 +249,7 @@ async function addMissed(taken: Seen[], known: (word: string) => boolean, near: 
   const between = (w: Word) => { const row = taken.filter(o => o !== w && across(o, w) > .5 * Math.min(o.y1 - o.y0, w.y1 - w.y0) && along(o, w) > -high); return row.length > 1 && row.every(o => count(o.text, HEBREW) > 1) }
   const doubted = taken.filter(w => /[A-Za-z]/.test(w.text) && w.text.length > 1 && w.sure < .6 || w.sure < .6 && !count(w.text, HEBREW) && w.x1 - w.x0 > (w.y1 - w.y0) * .75 * w.text.replace(/[.,:;'|)(]/g, '').length || /[A-Za-z]{2}/.test(w.text) && !/\d/.test(w.text) && ( w.sure < .8 && /^[a-z]{2,4}$/.test(w.text) && between(w))), wide: Word[] = [...left.filter(p => p.x1 - p.x0 > (p.y1 - p.y0) * .9), ...doubted]
   for (const [i, { text, sure }] of (wide.length ? await more.hebrew(wide.map(box)) : []).entries()) {
-    const t = inner(plain(text), known), all = t.split(/\s+/), good = all.filter(w => { const only = w.replace(/^[^א-ת]+|[^א-ת]+$/g, ''); return only.length > 1 && (has(only, known) || has(only.replace(/ס$/, 'ם'), known)) })
+    const t = inner(plain(text), known), all = t.split(/\s+/), good = all.filter(w => { const only = w.replace(/^[^א-ת]+|[^א-ת]+$/g, ''); return only.length > 1 && (has(only, known) || has(only.replace(/ס$/, 'ם').replace(/צ$/, 'ץ'), known)) })
     if (sure > .4 && good.length * 2 > all.length) { if (i < wide.length - doubted.length) taken.push({ ...wide[i], text: t, sure, line: 0, score: sure }); else Object.assign(wide[i], { text: t, sure }) }
   }
 }
@@ -220,7 +259,7 @@ async function addMissed(taken: Seen[], known: (word: string) => boolean, near: 
  * The lines are those that the Hebrew model saw, as it goes from right to left when
  * there are columns.
  */
-export async function together(hebrew: Raw[], latin: Raw[], known: (word: string) => boolean, near: (boxes: Box[]) => Promise<Array<{ text: string; sure: number }>>, more?: More): Promise<Line[]> {
+export async function together(hebrew: Raw[], latin: Raw[], known: (word: string) => boolean, near: Near, more?: More): Promise<Line[]> {
   const h = seen(hebrew, true), l = seen(latin, false), taken: Seen[] = []
   // Where both see as many digits, those of the other model were right each time, however sure the Hebrew one is of its own: it takes a 3 for a 5
   const shape = (w: Word) => /^\d[\d.,/:-]*$/.test(w.text) ? w.text.replace(/\d/g, '0') : ''
@@ -242,6 +281,8 @@ export async function together(hebrew: Raw[], latin: Raw[], known: (word: string
     const row = taken.filter(o => o !== w && across(o, w) > .5 * Math.min(o.y1 - o.y0, w.y1 - w.y0) && along(o, w) > -1.5 * (w.y1 - w.y0)), before = row.filter(o => o.x1 <= w.x0 + 2), after = row.filter(o => o.x0 >= w.x1 - 2), other = l.find(o => same(o, w) && /^[A-Za-z]+[.,;:]?$/.test(o.text) && o.sure > .4)
     if (other && (latinPage || row.length && before.every(foreign) && after.every(foreign))) taken[i] = other
   }
+  // Nor are two letters on a page of Hebrew English, where the other model saw a word that there is
+  if (!latinPage) for (const [i, w] of taken.entries()) if (w.sure < .8 && /^[A-Za-z]{2,3}$/.test(w.text)) { const o = h.find(o => same(o, w) && /^[א-ת]{2,4}$/.test(o.text) && o.sure > .35 && has(o.text.replace(/ס$/, 'ם').replace(/צ$/, 'ץ'), known)); if (o) taken[i] = o }
   // What the Hebrew model made of an address or a number is easily told from words. The other one reads it again from near.
   const odd = taken.filter(w => isOdd(w)), again = await near(odd.map(({ x0, y0, x1, y1 }) => ({ x0, y0, x1, y1 })))
   odd.forEach((w, i) => { const { text, sure } = again[i], t = plain(text); if (sure > .5 && count(t, OTHER) > t.length * .6) { w.text = t; w.sure = sure } })
@@ -252,6 +293,10 @@ export async function together(hebrew: Raw[], latin: Raw[], known: (word: string
     const at = joint(w.text, known), cut = w.x1 - (w.x1 - w.x0) * at / w.text.length
     if (at) { const i = h.indexOf(w), rest = { ...w, x1: cut, text: w.text.slice(at) }; Object.assign(w, { x0: cut, text: w.text.slice(0, at) }); taken.push(rest); if (i >= 0) h.push(rest) }
   }
+  // A line that is drawn is read as one letter over and over
+  for (const w of [...taken]) if (w.sure < .02 && /([א-ת])\1{3}/.test(w.text)) taken.splice(taken.indexOf(w), 1)
+  const before = taken.map(w => w.text)
+  if (more) { await readAgain(taken, known, more); await countAgain(taken, near) }
   const mine = new Set(h), lines = new Map<number, Seen[]>(), put = (n: number, w: Seen) => { const at = lines.get(n); if (at) at.push(w); else lines.set(n, [w]) }
   const last = h.reduce((m, w) => Math.max(m, w.line), 0)
   for (const w of taken) {
@@ -276,7 +321,11 @@ export async function together(hebrew: Raw[], latin: Raw[], known: (word: string
   const order = [...lines].map(([n, words]) => ({ n, words, y: middle(words) })).sort((a, b) => a.n - b.n), known_ = order.filter(o => o.n <= last)
   // Lines that only the other model saw go in where they are on the page
   for (const o of order) if (o.n > last) { const at = known_.findIndex(k => k.y > o.y); known_.splice(at < 0 ? known_.length : at, 0, o) }
-  const mended = mender(taken.map(w => w.text), known), page = taken.reduce((s, w) => s + count(w.text, HEBREW) - count(w.text, /[A-Za-z]/g), 0) >= 0
+  // On a page whose sums have a point, a comma before the last two digits is that point, and a point before three more is a comma
+  const cents = (sign: RegExp) => taken.filter(w => sign.test(w.text)).length
+  if (cents(/\d\.\d\d$/) > 1 && cents(/\d\.\d\d$/) > cents(/\d,\d\d$/)) for (const w of taken) w.text = w.text.replace(/^([₪$€]?\d{1,3}(?:[.,]\d{3})*)[.,](\d\d)$/, (_, all: string, end: string) => `${all.replace(/\./g, ',')}.${end}`)
+  // The mistakes of a typeface are counted as they were made
+  const mended = mender(before, known), page = taken.reduce((s, w) => s + count(w.text, HEBREW) - count(w.text, /[A-Za-z]/g), 0) >= 0
   // Of two lines one above the other the upper is first, whatever the order they were seen in
   const box = (s: Seen[]) => ({ x0: Math.min(...s.map(w => w.x0)), x1: Math.max(...s.map(w => w.x1)), high: Math.max(...s.map(w => w.y1 - w.y0)) })
   for (let i = 1; i < known_.length; i++) for (let k = i; k > 0; k--) {

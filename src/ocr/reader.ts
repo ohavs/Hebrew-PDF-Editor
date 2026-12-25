@@ -24,9 +24,9 @@ export async function readPicture(picture: ImageBitmap): Promise<Line[]> {
   const { width, height } = picture
   const ask = { type: 'read', picture } as const, first = he.ask<{ words: Raw[] }>(ask), second = la.ask<{ words: Raw[] }>(ask, [picture])
   const [h, l, dictionary] = await Promise.all([first, second, words()])
-  const lines = await together(h.words, l.words, dictionary, async (boxes: Box[]) => boxes.length ? (await la.ask<{ near: Array<{ text: string; sure: number }> }>({ type: 'near', boxes })).near : [], {
+  const lines = await together(h.words, l.words, dictionary, async (boxes: Box[], by?: number) => boxes.length ? (await la.ask<{ near: Array<{ text: string; sure: number }> }>({ type: 'near', boxes, by })).near : [], {
     missed: async boxes => (await la.ask<{ missed: Word[] }>({ type: 'missed', boxes })).missed,
-    hebrew: async boxes => (await he.ask<{ near: Array<{ text: string; sure: number }> }>({ type: 'near', boxes })).near,
+    hebrew: async (boxes, by) => (await he.ask<{ near: Array<{ text: string; sure: number }> }>({ type: 'near', boxes, by })).near,
   })
   for (const { words } of lines) for (const w of words) { w.x0 /= width; w.x1 /= width; w.y0 /= height; w.y1 /= height }
   return lines

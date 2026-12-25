@@ -23,7 +23,7 @@ const flat = (b: Bar): Side => ({ at: (b.y0 + b.y1) / 2, from: b.x0, to: b.x1, e
 const along = (sides: Side[], at: number, from: number, to: number): Edge | undefined => {
   let got = 0, best: Side | undefined, most = 0
   for (const s of sides) if (Math.abs(s.at - at) < 3) { const o = Math.min(to, s.to) - Math.max(from, s.from); if (o > 0) { got += o; if (o > most) { most = o; best = s } } }
-  return got > (to - from) * 0.55 ? best!.edge : undefined
+  return best && got > (to - from) * 0.55 ? best.edge : undefined
 }
 /** White, or so near it that nobody sees */
 export const isWhite = (color: string) => /^#f[c-f]f[c-f]f[c-f]$/.test(color)
