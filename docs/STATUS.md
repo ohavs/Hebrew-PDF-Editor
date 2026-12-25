@@ -47,7 +47,6 @@ How to release: see CLAUDE.md.
 
 - A PDF of their own made into Word (from 0.10.0) and opened in Word: it was checked in LibreOffice only. The same for Excel (from 0.11.0).
 - A page of their own that was photographed and made into Word (from 0.11.0). Only made-up pages were measured.
-- Whether handwriting is worth sending a page to a service outside the device. **Ask before anything is sent.**
 - Scanning real pages with their own phone (from 0.7.0): that the camera opens, takes the picture by itself, and that the photograph is a full one and not only what the screen shows.
 - 0.2.0 is published (2026-12-22), both signatures checked against the public files. Install it on the PC and the phone. **On the phone, v0.1.0 must be uninstalled first**: it was signed with a test key.
 - Paper output of printing, and how it feels on a real phone. Neither can be checked in CI.
@@ -308,7 +307,7 @@ Each version is complete and keeps all 17 tools. Every "engine" item needs phase
 | Engine, no version yet | Out with 0.5.0: compress without turning pages into pictures; links; save over the original, with the version before it in the bin; covering that removes what is under it, by saving the page as a picture. Left: edit existing text in the file itself; removing covered text while the rest of the page stays text |
 | Camera | Scanning is out with 0.7.0 |
 | Later | Stylus with palm rejection |
-| **Last** | A scanned page made again as a document that can be edited, as close to the paper as can be. Print is out with 0.11.0, on the device. Left: handwriting. What it needs, and where a service outside the device cannot be avoided, is in PLAN.md. The user would rather do without such a service. **Ask before anything is sent off the device** |
+| **Maybe later** | Reading handwriting. The user on 2026-12-25: not now, keep it as an option, perhaps wanted one day. **Do not start without their word.** Today it stays a picture in its place. If they ask for it: first only examine models that run on the device (open ones for Hebrew handwriting exist, among them heb-ocr and HeOCR; nobody here has tried them), and tell them how many words come out right, how much they weigh and how long a page takes, before anything is built. The sites that hold them (another repository on GitHub, huggingface.co) were closed to the session, so the user has to allow them. A model should be downloaded only by those who turn it on: the whole Android app is 17 MB. A service outside the device is the last choice. **Ask before anything is sent off the device** |
 
 The order is mine, the list is the user's; they may reorder it. Check before promising: certificate signing needs a library chosen.
 
