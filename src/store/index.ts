@@ -44,7 +44,7 @@ interface UIState {
   isFullscreen: boolean
   isMobileMenuOpen: boolean
   showDropOverlay: boolean
-  toasts: Array<{ id: string; message: string; type: 'info'|'success'|'error'|'warning'; undo?: () => void; undoLabel?: string }>
+  toasts: Array<{ id: string; message: string; type: 'info'|'success'|'error'|'warning'; undo?: () => void; undoLabel?: string; /** How many times it was said anew while it was there */ again?: number }>
   toolboxOpen: boolean
   toolboxCategory: string
   settingsOpen: boolean
@@ -568,8 +568,11 @@ export function reflow(pages: number[]) {
 }
 /** Says that a page is full, if it is, and what can be done about it. */
 export function tellFull(page: number) {
-  const { toasts, addToast } = useUIStore.getState()
-  if (inPlace(page).full && !toasts.some(t => t.message === FULL)) addToast(FULL, 'warning', () => { import('../hooks/usePageOps').then(m => m.goOnNextPage(page)) }, 'להמשיך בדף חדש')
+  if (!inPlace(page).full) return
+  const { toasts, addToast } = useUIStore.getState(), undo = () => { import('../hooks/usePageOps').then(m => m.goOnNextPage(page)) }
+  // One that is there already may be about to go: its time starts again
+  if (toasts.some(t => t.message === FULL)) useUIStore.setState({ toasts: toasts.map(t => t.message === FULL ? { ...t, undo, again: (t.again ?? 0) + 1 } : t) })
+  else addToast(FULL, 'warning', undo, 'להמשיך בדף חדש')
 }
 
 const chosen = (ids: string[]) => ({ selectedIds: ids, selectedId: ids[ids.length - 1] ?? null })

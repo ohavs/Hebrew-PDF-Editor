@@ -52,7 +52,7 @@ const Toast: React.FC<{ t: Message; onGone: () => void }> = ({ t, onGone }) => {
       <span>{t.message}</span>
       {t.undo && <>
         <button onClick={t.undo}>{t.undoLabel ?? 'ביטול'}</button>
-        <i className="left-to-undo" aria-hidden="true" onAnimationEnd={onGone} />
+        <i key={t.again} className="left-to-undo" aria-hidden="true" onAnimationEnd={onGone} />
       </>}
     </m.div>
   )

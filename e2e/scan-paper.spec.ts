@@ -238,6 +238,11 @@ const boxes = (page: Page) => page.locator('[data-kind=textbox]')
 const box = (page: Page, says: string) => boxes(page).filter({ hasText: says }).first()
 /** How far down the page it stands, wherever the page was scrolled to */
 const top = (page: Page, says: string) => box(page, says).evaluate(e => e.getBoundingClientRect().top - e.closest('.pdf-page-wrapper')!.getBoundingClientRect().top)
+/** On which page it stands. Asked in one go: while a page is added, what was found may be gone a moment later */
+const pageOf = (page: Page, says: string) => page.evaluate(says => {
+  const own = [...document.querySelectorAll('[data-kind=textbox]')].find(e => e.textContent!.toLowerCase().includes(says.toLowerCase()))
+  return +(own?.closest('[id^=page-]')?.id.slice(5) ?? -1)
+}, says)
 /** Adds words at the end of a box of the made document. */
 async function write(page: Page, says: string, words: string) {
   await box(page, says).click()
@@ -267,12 +272,18 @@ test.describe('a photographed page as a document to write in', () => {
     const errors = trackErrors(page)
     await scan(page, [await photograph(browser, { turn: 2, lean: 8, sheet: LETTER })])
     await toEditor(page)
-    const on = (says: string) => box(page, says).evaluate(e => +e.closest('[id^=page-]')!.id.slice(5))
+    const on = (says: string) => pageOf(page, says)
     const count = await boxes(page).count(), last = await top(page, 'All prices')
     const more = page.getByRole('button', { name: 'להמשיך בדף חדש' })
-    await write(page, 'The committee began', ' and again.'.repeat(200))
+    await box(page, 'The committee began').click()
+    await page.keyboard.press('Control+End')
+    await page.keyboard.insertText(' and again.'.repeat(200))
     await expect(more).toBeVisible()
-    await more.click()
+    // It is about to go when the writing ends, and stays for as long again
+    await page.waitForTimeout(5000)
+    await page.keyboard.press('Escape')
+    await page.waitForTimeout(2500)
+    await more.click({ timeout: 2000 })
     await expect(page.locator('#page-1')).toBeVisible()
     // The table went whole, with what is under it, and starts at the top of the page
     await expect.poll(() => on('All prices')).toBe(1)
@@ -355,7 +366,7 @@ test.describe('a photographed page as a document to write in', () => {
     const errors = trackErrors(page), rows = ['Chair', 'Desk', 'Lamp', 'Shelf', 'Cable', 'Screen', 'Phone', 'Printer', 'Folder', 'Clock', 'Carpet', 'Window']
     await scan(page, [await photograph(browser, { turn: 2, lean: 8, sheet: LETTER.replace(/<table>.*<\/table>/, `<table>${rows.map((r, i) => `<tr><td>${r}</td><td>${i + 21}</td><td>${i * 7 + 130}</td></tr>`).join('')}</table>`) })])
     await toEditor(page)
-    const on = (says: string) => box(page, says).evaluate(e => +e.closest('[id^=page-]')!.id.slice(5)), count = await boxes(page).count()
+    const on = (says: string) => pageOf(page, says), count = await boxes(page).count()
     await write(page, 'The committee began', ' and again.'.repeat(130))
     await page.getByRole('button', { name: 'להמשיך בדף חדש' }).click()
     await expect.poll(() => on('Window')).toBe(1)
