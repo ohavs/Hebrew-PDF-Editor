@@ -41,7 +41,13 @@ function joined(runs: Run[]): Piece[] {
 /** A stop after an English word at the end of Hebrew is printed on its left, and so it seems to come before it. */
 function apart(pieces: Piece[], page?: Way): Piece[] {
   if (page !== 'rtl' && !pieces.some(p => p.way === 'rtl')) return pieces
-  return pieces.flatMap(p => {
+  return pieces.flatMap((p, i) => {
+    // ב-1.3.2026: the hyphen is printed at the right of the number, and belongs to the letter before it
+    const next = pieces[i + 1]
+    if (p.way === 'ltr' && /[\p{L}\p{N}].*[-–]$/u.test(p.str) && next?.way === 'rtl' && between(p, next) < p.size * 0.1) {
+      const width = p.width * 0.7 / p.str.length
+      return [{ ...p, str: p.str.slice(0, -1), width: p.width - width }, { ...p, str: p.str.slice(-1), x: p.x + p.width - width, width, way: null }]
+    }
     const stop = p.way === 'ltr' && /^[.,:;!?]+(?=[A-Za-z])/.exec(p.str)
     if (!stop) return [p]
     const width = p.width * stop[0].length * 0.5 / Math.max(1, p.str.length)

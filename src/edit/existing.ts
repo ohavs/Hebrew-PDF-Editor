@@ -56,7 +56,7 @@ function lookLike(f: Font | null, line: EditableLine): Pick<TextStyle, 'fontFami
     : /noto ?sans/i.test(name) ? 'Noto Sans Hebrew' : /heebo|roboto/i.test(name) ? 'Heebo'
     : f?.serif || /times|roman|narkisim|serif/i.test(name) && !/sans/i.test(name) ? (line.rtl ? 'Frank Ruhl Libre' : 'Times New Roman')
     : /arial|helvet|liberation/i.test(name) ? 'Arial' : 'Heebo'
-  return { fontFamily, fontWeight: f?.bold ? 'bold' : 'normal', fontStyle: f?.italic ? 'italic' : 'normal' }
+  return { fontFamily, fontWeight: f?.bold || line.thick ? 'bold' : 'normal', fontStyle: f?.italic ? 'italic' : 'normal' }
 }
 
 /** Its font is known a moment later. */

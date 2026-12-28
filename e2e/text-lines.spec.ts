@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { groupIntoLines, toEditable, type Run } from '../src/utils/textEdit'
+import { readLine } from '../src/read/order'
+import { once } from '../src/read/once'
 
 /**
  * How runs of glyphs become editable lines.
@@ -83,4 +85,41 @@ test.describe('grouping text runs into lines', () => {
     expect(line.rect.x).toBe(10)
     expect(line.rect.width).toBe(70)
   })
+})
+
+test.describe('letters that were printed twice', () => {
+  const at = (str: string, x: number, width: number, baseline = 100): Run => ({ str, x, y: baseline - 12, width, height: 15, baseline, size: 12 })
+  const read = (runs: Run[]) => groupIntoLines(once(runs).runs).map(l => readLine(l, 'rtl').text)
+
+  test('are read once, also when the copy is cut into other pieces', () => {
+    const line = [at('הצעת מחיר', 100, 54)]
+    expect(read(line)).toEqual(['הצעת מחיר'])
+    expect(read([...line, at('הצעת מחיר', 100.4, 54)])).toEqual(['הצעת מחיר'])
+    // Word by word over a whole line, and a whole line over its words
+    const words = [at('הצעת', 130.4, 23.6), at('מחיר', 100.4, 26)]
+    expect(read([...line, ...words])).toEqual(['הצעת מחיר'])
+    expect(read([...words, ...line])).toEqual(['הצעת מחיר'])
+    // A shadow, down and to the side
+    expect(read([...line, at('הצעת מחיר', 100.75, 54, 100.75)])).toEqual(['הצעת מחיר'])
+  })
+
+  test('are thick only if the copy is a hair aside', () => {
+    expect(once([at('שלום', 100, 26), at('שלום', 100.4, 26)]).thick.size).toBe(1)
+    expect(once([at('שלום', 100, 26), at('שלום', 100, 26)]).thick.size).toBe(0)
+  })
+
+  test('are not the same word said again, or the same letter twice in a word', () => {
+    expect(read([at('לאט', 130, 18), at('לאט', 109, 18)])).toEqual(['לאט לאט'])
+    expect(once([at('l', 100, 2.7), at('l', 102.7, 2.7), at('1', 110, 6.6), at('1', 116.6, 6.6)]).runs).toHaveLength(4)
+    // Something else that lies on the line, as an answer does on the line of a form
+    expect(once([at('____________', 100, 80), at('שרה', 120, 20)]).runs).toHaveLength(2)
+  })
+})
+
+test('a hyphen between a Hebrew letter and a number stays between them', () => {
+  const line = (...runs: Array<[string, number, number]>) => readLine(groupIntoLines(runs.map(([str, x, width]): Run => ({ str, x, y: 88, width, height: 15, baseline: 100, size: 12 })))[0], 'rtl').text
+  expect(line(['העבודה תתחיל ב', 160, 80], ['1.3.2026-', 110, 50])).toBe('העבודה תתחיל ב-1.3.2026')
+  expect(line(['עובד ב', 160, 34], ['Windows-', 110, 50])).toBe('עובד ב-Windows')
+  // A number that ends a word before it and one that stands alone
+  expect(line(['קומות', 160, 34], ['3-5', 135, 20])).toBe('קומות 3-5')
 })

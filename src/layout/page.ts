@@ -1,6 +1,7 @@
 import type { Rect } from '../store/types'
 import { readLine, wayOfPage, type ReadLine, type Way } from '../read/order'
 import { groupIntoLines, pageRuns, type Run } from '../utils/textEdit'
+import { once } from '../read/once'
 import { drawnOn, facesOn, type Bar, type Drawn, type Ink, type Face, type Letters } from './drawn'
 import { seenOn, type CanvasOf } from './scanned'
 import { lying, type Said } from './turned'
@@ -55,18 +56,6 @@ async function filledIn(page: any, rotation: number): Promise<Map<Run, Face>> {
     lines.forEach((l, i) => add(l, size, many ? box.y + 2 + size * (0.95 + i * 1.16) : box.y + box.height / 2 + size * 0.35, null))
   }
   return out
-}
-
-/** Words that were printed again, almost where they were, to look bold: once is enough. */
-function once(all: Run[]): { runs: Run[]; thick: Set<Run> } {
-  const seen = new Map<string, Run[]>(), thick = new Set<Run>()
-  const runs = all.filter(r => {
-    const key = `${r.str}/${Math.round(r.size ?? 10)}`, near = (r.size ?? 10) * 0.12, same = seen.get(key), first = same?.find(o => Math.abs(o.x - r.x) < near && Math.abs(o.baseline - r.baseline) < near)
-    if (!first) { if (same) same.push(r); else seen.set(key, [r]); return true }
-    if (Math.abs(first.x - r.x) + Math.abs(first.baseline - r.baseline) > 0.04) thick.add(first)
-    return false
-  })
-  return { runs, thick }
 }
 
 /** Small letters over the end of a word, or under it, are a part of its line. */

@@ -81,6 +81,20 @@ test.describe('pointing at existing text', () => {
     expect(hoverBox.width / scale).toBeLessThan(120)
   })
 
+  test('a line that was printed twice, to look bold, comes once', async ({ page, isMobile }) => {
+    const browser = page.context().browser()!, print = await browser.newPage(), line = 'הצעת מחיר לשיפוץ הדירה, 4,850 ש"ח'
+    await print.setContent(`<html dir="rtl"><style>body{font:20px Heebo,Arial,sans-serif;margin:60px}p{position:relative}i{font-style:normal;position:absolute;right:.35px;top:0}</style><p>${line}<i>${line}</i></p>`)
+    const bytes = await print.pdf({ format: 'A4' })
+    await print.close()
+    await openInEditor(page, 'twice.pdf', bytes)
+    await armEditText(page, isMobile)
+    const lines = page.locator('.editable')
+    await expect(lines).toHaveCount(1)
+    const at = (await lines.boundingBox())!
+    await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2)
+    await expect(page.locator('textarea[data-typing]')).toHaveValue(line)
+  })
+
   test('says so when the page carries no text at all', async ({ page, isMobile }) => {
     await openInEditor(page, 'scan.pdf', await makeTextlessPdf())
     await armEditText(page, isMobile)

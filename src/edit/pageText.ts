@@ -1,5 +1,6 @@
 import { usePDFStore } from '../store'
 import { inOrder, readLine, wayOfPage, type ReadLine } from '../read/order'
+import { once } from '../read/once'
 import { groupIntoLines, pageRuns, type PageRuns } from '../utils/textEdit'
 
 /** What is printed on a page, and its lines in the order they are read. */
@@ -30,7 +31,9 @@ export function readText(pdfDoc: object, page: number): Promise<Read> {
   const all = kept(pdfDoc), key = keyOf(page), got = all.get(key)
   if (got) return Promise.resolve(got)
   const reading = pageRuns(newest(pdfDoc), page, turnOf(page)).catch(() => ({ runs: [], painted: 0 }))
-    .then(raw => {
+    .then(({ runs, painted }) => {
+      const { runs: own, thick } = once(runs), raw = { runs: own, painted }
+      for (const r of thick) r.thick = true
       const way = wayOfPage(raw.runs), got = { raw, lines: raw.runs.length ? inOrder(groupIntoLines(raw.runs).map(l => readLine(l, way))) : [] }
       all.set(key, got)
       return got

@@ -13,6 +13,7 @@ export interface EditableLine {
   /** From the first letter to the last, without the room around them */
   from: number
   to: number
+  thick?: boolean
 }
 
 /** Two runs belong to the same line when their baselines are this close. */
@@ -33,6 +34,8 @@ export interface Run {
   font?: string
   /** How it looks, by any name: runs that look different are not joined */
   look?: number
+  /** Printed again beside itself, to look bold */
+  thick?: boolean
   str: string
 }
 
@@ -157,6 +160,7 @@ export function toEditable(line: Line, page?: Way): EditableLine {
     index: main.index ?? -1,
     from: line.rect.x,
     to: line.rect.x + line.rect.width,
+    thick: main.thick,
   }
 }
 
