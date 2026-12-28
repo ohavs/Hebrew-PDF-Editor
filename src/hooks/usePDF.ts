@@ -13,6 +13,8 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = parserBoot()
 export interface LoadOptions {
   name?: string
   preserveAnnotations?: boolean
+  /** The same document with other pages: what is on them now, and in the steps that can be taken back */
+  notes?: Pick<ReturnType<typeof useAnnotationsStore.getState>, 'annotations' | 'past' | 'future'>
   /** Made here, so no file holds it yet */
   made?: boolean
   /** The name is this very document's, even if work is kept under it */
@@ -102,7 +104,8 @@ export async function loadPDF(source: File | string | ArrayBuffer, opts?: LoadOp
     if (password) keepPassword(bytes, password)
     if (opts?.origin) usePDFStore.setState({ origin: opts.origin })
     if (opts?.made) usePDFStore.setState({ unsaved: true })
-    if (!opts?.preserveAnnotations) loadFromStorage(name)
+    if (opts?.notes) useAnnotationsStore.setState({ ...opts.notes, formFields: [], selectedIds: [], selectedId: null })
+    else if (!opts?.preserveAnnotations) loadFromStorage(name)
     addRecentFile(name, fileSize)
     // Back to where reading stopped
     usePDFStore.getState().setCurrentPage(Math.min(lastPage(name), pdfDoc.numPages - 1))

@@ -263,6 +263,52 @@ const toEditor = async (page: Page) => {
 }
 
 test.describe('a photographed page as a document to write in', () => {
+  test('a page that is full goes on in a new one, and nothing done to the pages takes the words away', async ({ page, browser, isMobile }) => {
+    const errors = trackErrors(page)
+    await scan(page, [await photograph(browser, { turn: 2, lean: 8, sheet: LETTER })])
+    await toEditor(page)
+    const on = (says: string) => box(page, says).evaluate(e => +e.closest('[id^=page-]')!.id.slice(5))
+    const count = await boxes(page).count(), last = await top(page, 'All prices')
+    const more = page.getByRole('button', { name: 'להמשיך בדף חדש' })
+    await write(page, 'The committee began', ' and again.'.repeat(200))
+    await expect(more).toBeVisible()
+    await more.click()
+    await expect(page.locator('#page-1')).toBeVisible()
+    // The table went whole, with what is under it, and starts at the top of the page
+    await expect.poll(() => on('All prices')).toBe(1)
+    expect([await on('Minutes'), await on('The committee began'), await on('Office chair'), await on('Paper'), await on('340')]).toEqual([0, 0, 1, 1, 1])
+    expect(await top(page, 'All prices')).toBeLessThan(last)
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/full-${isMobile ? 'm' : 'd'}.png` })
+
+    // It is one step to take back, page and all
+    await page.getByRole('button', { name: 'ביטול', exact: true }).click()
+    await expect(page.locator('#page-1')).toHaveCount(0)
+    expect(await boxes(page).count()).toBe(count)
+    expect(await on('All prices')).toBe(0)
+
+    // It is said again when more is written, and there it can be written on
+    await write(page, 'All prices', ' Thank you.')
+    await more.click()
+    await expect.poll(() => on('All prices')).toBe(1)
+    const was = await top(page, 'All prices')
+    await write(page, '340', ' with a warranty for five years')
+    expect(await top(page, 'All prices') - was).toBeGreaterThan(5)
+
+    // The first page is taken out: the other is still words, and still a Word document
+    await page.evaluate(() => { location.hash = '#/tools/organize' })
+    await page.locator('[data-page-cell]').first().getByLabel('מחק').click()
+    await page.getByRole('button', { name: 'מחק', exact: true }).last().click()
+    await expect(page.locator('[data-page-cell]')).toHaveCount(1)
+    await page.evaluate(() => { location.hash = '#/editor' })
+    await expect(box(page, 'All prices')).toBeVisible()
+    const xml = strFromU8(unzipSync(await saveAs(page, 'Word', isMobile))['word/document.xml'])
+    const says = [...xml.matchAll(/<w:t[ >][^<]*/g)].map(m => m[0].replace(/^[^>]*>/, '')).join('')
+    expect(says).toContain('Thank you.')
+    expect(says).not.toContain('Minutes')
+    expect(xml.match(/<w:tbl>/g)).toHaveLength(1)
+    expect(errors).toEqual([])
+  })
+
   test('it opens in the editor, makes room for what is written, and is saved as Word or as a PDF', async ({ page, browser, isMobile }) => {
     const errors = trackErrors(page)
     await scan(page, [await photograph(browser, { turn: 2, lean: 8, sheet: LETTER })])
@@ -302,6 +348,30 @@ test.describe('a photographed page as a document to write in', () => {
     expect(doc.numPages).toBe(1)
     expect(found).toContain('Two more members joined')
     expect(found.match(/Office chair/g)).toHaveLength(1)
+    expect(errors).toEqual([])
+  })
+
+  test('a long table on a full page is parted between two rows, with its lines', async ({ page, browser }) => {
+    const errors = trackErrors(page), rows = ['Chair', 'Desk', 'Lamp', 'Shelf', 'Cable', 'Screen', 'Phone', 'Printer', 'Folder', 'Clock', 'Carpet', 'Window']
+    await scan(page, [await photograph(browser, { turn: 2, lean: 8, sheet: LETTER.replace(/<table>.*<\/table>/, `<table>${rows.map((r, i) => `<tr><td>${r}</td><td>${i + 21}</td><td>${i * 7 + 130}</td></tr>`).join('')}</table>`) })])
+    await toEditor(page)
+    const on = (says: string) => box(page, says).evaluate(e => +e.closest('[id^=page-]')!.id.slice(5)), count = await boxes(page).count()
+    await write(page, 'The committee began', ' and again.'.repeat(130))
+    await page.getByRole('button', { name: 'להמשיך בדף חדש' }).click()
+    await expect.poll(() => on('Window')).toBe(1)
+    expect([await on('Chair'), await on('Desk'), await on('All prices')]).toEqual([0, 0, 1])
+    expect(await boxes(page).count()).toBe(count)
+    // Lines all around on both of the pages, and the words between them
+    for (const n of [0, 1]) {
+      const { lines, words } = await page.locator(`#page-${n}`).evaluate((e, rows) => {
+        const at = (el: Element) => el.getBoundingClientRect(), lines = [...e.querySelectorAll('[data-fixed]')].map(at)
+        return { lines: { top: Math.min(...lines.map(r => r.top)), bottom: Math.max(...lines.map(r => r.bottom)), sides: lines.filter(r => r.height > 20).length }, words: [...e.querySelectorAll('[data-kind=textbox]')].filter(b => rows.includes(b.textContent!.trim())).map(at).map(r => [r.top, r.bottom]) }
+      }, rows)
+      expect(words.length).toBeGreaterThan(1)
+      expect(lines.sides).toBeGreaterThanOrEqual(4)
+      expect(Math.min(...words.map(w => w[0]))).toBeGreaterThan(lines.top - 2)
+      expect(Math.max(...words.map(w => w[1]))).toBeLessThan(lines.bottom + 2)
+    }
     expect(errors).toEqual([])
   })
 

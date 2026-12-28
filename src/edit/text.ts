@@ -139,6 +139,17 @@ export function settled(a: TextBoxAnnotation, page: { width: number }): TextBoxA
   return { ...next, rect: { x, y, width, height } }
 }
 
+/** The box as two, the lines that go in this height and the others. Null: a line would be left alone. */
+export function parted(a: TextBoxAnnotation, height: number): [TextBoxAnnotation, TextBoxAnnotation] | null {
+  const { padY, lineHeight } = styleOf(a), { lines } = layout(a), n = Math.min(Math.floor((height - padY * 2) / lineHeight), lines.length - 2)
+  if (n < 2 || a.rotation) return null
+  const half = (from: number, to: number) => settled({
+    ...a, minHeight: undefined, direction: isRtl(a) ? 'rtl' : 'ltr', content: a.content.slice(from, to).trimEnd(),
+    spans: a.spans?.map(s => ({ ...s, from: Math.max(s.from, from) - from, to: Math.min(s.to, to) - from })).filter(s => s.to > s.from),
+  }, { width: a.rect.x + a.rect.width })
+  return [half(0, lines[n].at), half(lines[n].at, a.content.length)]
+}
+
 /** Which letter is nearest to a point of the box (in the box's own frame). */
 export function caretAt(a: TextBoxAnnotation, p: Point): number {
   const s = styleOf(a), { lines } = layout(a), width = measurer(a), rtl = isRtl(a), align = alignOf(a)

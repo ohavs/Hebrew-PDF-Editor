@@ -1,5 +1,5 @@
 import { flushSync } from 'react-dom'
-import { useAnnotationsStore, usePDFStore, useUIStore } from '../store'
+import { useAnnotationsStore, tellFull, usePDFStore, useUIStore } from '../store'
 import type { Annotation, HighlightAnnotation, Point, Rect, ShapeAnnotation, SignatureAnnotation, StampAnnotation, StickyAnnotation, TextBoxAnnotation } from '../store/types'
 import { computeSnap, SNAP_TOLERANCE } from '../utils/snapping'
 import { lineAtPoint, type PageRuns } from '../utils/textEdit'
@@ -178,6 +178,8 @@ export function stopTyping(): boolean {
     else if (fresh === typing) neverWas(typing)
     else doc().deleteAnnotation(a.id)
   }
+  // It was said while it was written, and may have gone unseen
+  if (a.flow) tellFull(a.pageIndex)
   return true
 }
 

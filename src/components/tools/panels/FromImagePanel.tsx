@@ -1,15 +1,14 @@
 import React, { useState } from 'react'
 import { PDFDocument } from 'pdf-lib'
 import { usePDFStore, useUIStore, usePick } from '../../../store'
-import { usePDF } from '../../../hooks/usePDF'
-import { unlock } from '../../../utils/lock'
+import { usePageOps } from '../../../hooks/usePageOps'
 import { downloadBlob } from '../../../utils/pdfExport'
 import { InfoBar, FilePicker, FileRow, PrimaryButton, ToolSide, GhostButton } from '../toolsShared'
 
 export const FromImagePanel: React.FC = () => {
   const { pdfDoc } = usePick(usePDFStore, 'pdfDoc')
   const { addToast } = usePick(useUIStore, 'addToast')
-  const { loadPDF } = usePDF()
+  const { addPages } = usePageOps()
   const [files, setFiles] = useState<File[]>([])
   const [busy, setBusy] = useState(false)
 
@@ -17,18 +16,21 @@ export const FromImagePanel: React.FC = () => {
     if (!files.length) return
     setBusy(true)
     try {
-      const doc = mode === 'append' && pdfDoc
-        ? await PDFDocument.load(await unlock(usePDFStore.getState().pdfBytes!))
-        : await PDFDocument.create()
-      for (const f of files) {
-        const bytes = new Uint8Array(await f.arrayBuffer())
-        const img = f.type.includes('png') ? await doc.embedPng(bytes) : await doc.embedJpg(bytes)
-        const page = doc.addPage([img.width, img.height])
-        page.drawImage(img, { x: 0, y: 0, width: img.width, height: img.height })
+      const draw = async (doc: PDFDocument) => {
+        for (const f of files) {
+          const bytes = new Uint8Array(await f.arrayBuffer())
+          const img = f.type.includes('png') ? await doc.embedPng(bytes) : await doc.embedJpg(bytes)
+          const page = doc.addPage([img.width, img.height])
+          page.drawImage(img, { x: 0, y: 0, width: img.width, height: img.height })
+        }
       }
-      const saved = await doc.save()
-      if (mode === 'append') { await loadPDF(saved.buffer as ArrayBuffer, { name: usePDFStore.getState().fileName }); addToast('התמונות נוספו למסמך', 'success') }
-      else { await downloadBlob(saved, 'תמונות.pdf'); addToast('נוצר PDF מהתמונות', 'success') }
+      if (mode === 'append') { if (!await addPages(draw, files.length, 'תמונה')) return }
+      else {
+        const doc = await PDFDocument.create()
+        await draw(doc)
+        await downloadBlob(await doc.save(), 'תמונות.pdf')
+        addToast('נוצר PDF מהתמונות', 'success')
+      }
       setFiles([])
     } catch { addToast('שגיאה ביצירת PDF', 'error') } finally { setBusy(false) }
   }

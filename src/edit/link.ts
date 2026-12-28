@@ -20,6 +20,8 @@ export function linkFrom(typed: string, pageOrder: number[]): string | null {
   const full = /^(https?|mailto|tel):/i.test(text) ? text : /^[^\s:]+\.[^\s:]{2,}/.test(text) ? `https://${text}` : ''
   try { return full && !/\s/.test(full) ? new URL(full).href : null } catch { return null }
 }
+/** The same place in a document whose pages have other numbers: `to` gives the new one, or -1 for a page that is gone. */
+export const movedLink = (link: string, to: (page: number) => number) => link.startsWith(PAGE) ? PAGE + to(+link.slice(PAGE.length)) : link
 /** An address the way people write it. */
 export function linkText(link: string, pageOrder: number[]): string {
   if (link.startsWith(PAGE)) { const at = pageOrder.indexOf(+link.slice(PAGE.length)); return at < 0 ? 'דף שנמחק' : `דף ${at + 1}` }

@@ -476,19 +476,21 @@ export const usePDFStore = create<PDFState>()((set, get) => ({
 /** The page's objects turn with it, by quarter-turns, starting from a view w × h. */
 function rotatePageAnnotations(pageIndex: number, steps: number, w: number, h: number) {
   if (!steps) return
-  useAnnotationsStore.setState(s => ({
-    annotations: s.annotations.map(a => {
+  const turned = ({ annotations, formFields }: HistoryEntry): HistoryEntry => ({
+    annotations: annotations.map(a => {
       if (a.pageIndex !== pageIndex) return a
       for (let i = 0; i < steps; i++) a = turnedWithPage(a, i % 2 ? w : h)
       return a
     }),
-    formFields: s.formFields.map(f => {
+    formFields: formFields.map(f => {
       if (f.pageIndex !== pageIndex) return f
       let r = f.rect
       for (let i = 0; i < steps; i++) r = { x: (i % 2 ? w : h) - r.y - r.height, y: r.x, width: r.height, height: r.width }
       return { ...f, rect: r, turn: ((f.turn ?? 0) + steps * 90) % 360 }
     }),
-  }))
+  })
+  // A step that is taken back finds the page as it is now
+  useAnnotationsStore.setState(s => ({ ...turned(s), past: s.past.map(turned), future: s.future.map(turned) }))
 }
 
 // ────────────────────────────────────────────────
@@ -548,15 +550,26 @@ function relooked(next: Annotation, was: Annotation, patch: Partial<Annotation>)
   return { ...next, spans: spans.length ? spans : undefined }
 }
 
-const fullPages = new Set<number>()
+/** The pages that are full, and what was written when it was told */
+const fullPages = new Map<number, string | null>(), FULL = 'אין בדף מקום לכל הטקסט'
+/** The page with its pieces in their places. On one that lies on its side for now, down is another way. */
+function inPlace(page: number) {
+  const { annotations: all } = useAnnotationsStore.getState(), info = usePDFStore.getState().pageInfos[page]
+  return (info?.rotation || 0) % 360 ? { all, full: false } : flowed(all, page, info?.height ?? 842)
+}
 /** After something on these pages has grown: see edit/flow.ts */
 export function reflow(pages: number[]) {
   for (const page of new Set(pages)) {
-    const { all, full } = flowed(useAnnotationsStore.getState().annotations, page, usePDFStore.getState().pageInfos[page]?.height ?? 842)
+    const { all, full } = inPlace(page), { selectedId } = useAnnotationsStore.getState(), told = fullPages.get(page)
     useAnnotationsStore.setState({ annotations: all })
-    if (full && !fullPages.has(page)) useUIStore.getState().addToast('אין בדף מקום לכל הטקסט. אפשר לקצר אותו, או להקטין את האותיות', 'warning')
-    if (full) fullPages.add(page); else fullPages.delete(page)
+    if (full) { fullPages.set(page, selectedId); if (told !== selectedId) tellFull(page) }
+    else if (fullPages.delete(page)) useUIStore.setState(s => ({ toasts: s.toasts.filter(t => t.message !== FULL) }))
   }
+}
+/** Says that a page is full, if it is, and what can be done about it. */
+export function tellFull(page: number) {
+  const { toasts, addToast } = useUIStore.getState()
+  if (inPlace(page).full && !toasts.some(t => t.message === FULL)) addToast(FULL, 'warning', () => { import('../hooks/usePageOps').then(m => m.goOnNextPage(page)) }, 'להמשיך בדף חדש')
 }
 
 const chosen = (ids: string[]) => ({ selectedIds: ids, selectedId: ids[ids.length - 1] ?? null })

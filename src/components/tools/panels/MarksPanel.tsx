@@ -1,9 +1,8 @@
 import React, { useEffect, useState } from 'react'
 import { usePDFStore, useUIStore, usePick } from '../../../store'
-import { usePDF } from '../../../hooks/usePDF'
 import { downloadBlob } from '../../../utils/pdfExport'
 import { askFileName } from '../../ui/PromptDialog'
-import { closedAgain } from '../../../hooks/usePageOps'
+import { closedAgain, editedBytes, otherPages } from '../../../hooks/usePageOps'
 import { unlock } from '../../../utils/lock'
 import { readMarks, removeMarks, markLabel, type DocumentMark } from '../../../utils/documentMarks'
 import { newest } from '../../../edit/pageText'
@@ -22,7 +21,6 @@ import { InfoBar, PrimaryButton, ToolSide, GhostButton, Spinner } from '../tools
 export const MarksPanel: React.FC = () => {
   const { pdfDoc, pdfBytes, fileName } = usePick(usePDFStore, 'pdfDoc', 'pdfBytes', 'fileName')
   const { addToast } = usePick(useUIStore, 'addToast')
-  const { loadPDF } = usePDF()
   const [marks, setMarks] = useState<DocumentMark[] | null>(null)
   const [chosen, setChosen] = useState<Set<string>>(new Set())
   const [busy, setBusy] = useState(false)
@@ -58,13 +56,13 @@ export const MarksPanel: React.FC = () => {
     try {
       const out = await removeMarks(await unlock(pdfBytes), selected)
       if (then === 'open') {
-        await loadPDF(out.slice().buffer as ArrayBuffer, { name: fileName || 'document.pdf' })
+        if (!await otherPages(async doc => ({ doc, from: doc.getPageIndices() }), out)) return
         addToast(`הוסרו ${selected.length} סימנים`, 'success')
         return
       }
       const outName = await askFileName(fileName || 'document.pdf', '.pdf')
       if (!outName) return
-      await downloadBlob(await closedAgain(out), outName)
+      await downloadBlob(await closedAgain(await editedBytes({ withDecorations: true, of: out })), outName)
       addToast(`הוסרו ${selected.length} סימנים`, 'success')
     } catch (e) {
       console.error(e)

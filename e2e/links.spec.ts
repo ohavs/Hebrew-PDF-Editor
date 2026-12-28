@@ -81,4 +81,21 @@ test('any object can lead somewhere, and stop', async ({ page, isMobile }) => {
   await page.getByRole('button', { name: /הורד PDF/ }).click()
   const doc = await PDFDocument.load(readFileSync((await (await confirmDownload(page)).path())!))
   expect([0, 1, 2].map(i => linksOf(doc, i).map(l => l.to))).toEqual([[], [], [1]])
+  // Without the page it leads to, it leads nowhere, and says so
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.scrim')).toHaveCount(0)
+  await page.evaluate(() => { location.hash = '#/tools/organize' })
+  await page.locator('[data-page-cell]').first().getByLabel('מחק').click()
+  await page.getByRole('button', { name: 'מחק', exact: true }).last().click()
+  await expect(page.locator('[data-page-cell]')).toHaveCount(2)
+  await page.evaluate(() => { location.hash = '#/editor' })
+  await startEditing(page)
+  const shape = page.locator('[data-object][data-kind=shape]')
+  await shape.scrollIntoViewIfNeeded()
+  await page.waitForTimeout(400)
+  // It is empty inside, and is taken by its line, which has some room around it
+  const line = (await shape.boundingBox())!
+  await page.mouse.click(line.x + 14, line.y + line.height / 2)
+  if (!await page.getByRole('button', { name: 'דף שנמחק' }).isVisible()) await page.getByRole('button', { name: 'כל ההגדרות' }).click()
+  await expect(page.getByRole('button', { name: 'דף שנמחק' })).toBeVisible()
 })

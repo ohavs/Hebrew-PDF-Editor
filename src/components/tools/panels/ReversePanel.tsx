@@ -1,26 +1,20 @@
-import { withPages } from '../../../utils/copyPages'
 import React, { useState } from 'react'
-import { PDFDocument } from 'pdf-lib'
 import { usePDFStore, useUIStore, usePick } from '../../../store'
-import { usePDF } from '../../../hooks/usePDF'
-import { useEditedBytes } from '../../../hooks/usePageOps'
+import { usePageOps } from '../../../hooks/usePageOps'
 import { EmptyHint, InfoBar, PrimaryButton, ToolSide } from '../toolsShared'
 
 export const ReversePanel: React.FC = () => {
-  const { pdfDoc, pageCount, fileName } = usePick(usePDFStore, 'pdfDoc', 'pageCount', 'fileName')
+  const { pdfDoc, pageCount } = usePick(usePDFStore, 'pdfDoc', 'pageCount')
   const { addToast } = usePick(useUIStore, 'addToast')
-  const { loadPDF } = usePDF()
+  const { rebuild } = usePageOps()
   const [busy, setBusy] = useState(false)
-  const getEdited = useEditedBytes()
 
   if (!pdfDoc) return <EmptyHint />
 
   const reverse = async () => {
     setBusy(true)
     try {
-      const src = await PDFDocument.load(await getEdited())
-      const dest = await withPages(src, src.getPageIndices().reverse())
-      await loadPDF((await dest.save()).buffer as ArrayBuffer, { name: fileName })
+      if (!await rebuild(now => [...now].reverse())) return
       addToast('סדר הדפים הופך', 'success')
     } catch { addToast('שגיאה בהיפוך סדר', 'error') } finally { setBusy(false) }
   }

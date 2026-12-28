@@ -1,6 +1,11 @@
-import { PDFDocument, degrees } from 'pdf-lib'
-import { usePDFStore, useAnnotationsStore, useUIStore, usePick } from '../store'
-import { usePDF } from './usePDF'
+import { PDFDocument } from 'pdf-lib'
+import { v4 as uuidv4 } from 'uuid'
+import { usePDFStore, useAnnotationsStore, useUIStore, usePick, reflow } from '../store'
+import type { Annotation } from '../store/types'
+import { stopTyping } from '../edit/gestures'
+import { carriedOn } from '../edit/flow'
+import { movedLink } from '../edit/link'
+import { loadPDF } from './usePDF'
 import { persistCurrentSession } from '../store/keep'
 import { changed } from '../forms/read'
 import { carryForm } from '../forms/write'
@@ -20,20 +25,90 @@ import { loadEditedForText, parseRanges } from '../components/tools/toolsShared'
  * bake them, or they would duplicate on the next save.
  * A document that has a password comes out without it: see `closedAgain`.
  */
-export function useEditedBytes() {
-  return async (opts?: { withDecorations?: boolean; keepText?: boolean }): Promise<Uint8Array> => {
-    const { pdfBytes: kept, pageInfos, pageOrder, watermark, pageNumbers } = usePDFStore.getState()
-    const { annotations, formFields } = useAnnotationsStore.getState()
-    if (!kept) throw new Error('no pdf')
-    const pdfBytes = await unlock(kept)
-    const decorations = opts?.withDecorations ? { watermark, pageNumbers } : undefined
-    const hasRotation = pageInfos.some(i => (i?.rotation || 0) % 360 !== 0)
-    const isIdentity = pageOrder.every((n, i) => n === i)
-    if (annotations.length === 0 && !formFields.some(changed) && !hasRotation && isIdentity && !decorations?.watermark && !decorations?.pageNumbers) {
-      return pdfBytes.slice()
-    }
-    return embedAnnotationsIntoPdf(pdfBytes, annotations, formFields, pageInfos, pageOrder, decorations, opts?.keepText)
+export async function editedBytes(opts?: { withDecorations?: boolean; keepText?: boolean; /** Without what was put on the pages */ bare?: boolean; /** The same pages out of another file */ of?: Uint8Array }): Promise<Uint8Array> {
+  const { pdfBytes: kept, pageInfos, pageOrder, watermark, pageNumbers } = usePDFStore.getState()
+  const { annotations: own, formFields } = useAnnotationsStore.getState(), annotations = opts?.bare ? [] : own
+  if (!kept) throw new Error('no pdf')
+  const pdfBytes = opts?.of ?? await unlock(kept)
+  const decorations = opts?.withDecorations ? { watermark, pageNumbers } : undefined
+  const hasRotation = pageInfos.some(i => (i?.rotation || 0) % 360 !== 0)
+  const isIdentity = pageOrder.every((n, i) => n === i)
+  if (annotations.length === 0 && !formFields.some(changed) && !hasRotation && isIdentity && !decorations?.watermark && !decorations?.pageNumbers) {
+    return pdfBytes.slice()
   }
+  return embedAnnotationsIntoPdf(pdfBytes, annotations, formFields, pageInfos, pageOrder, decorations, opts?.keepText)
+}
+export const useEditedBytes = () => editedBytes
+
+/**
+ * The open document with other pages than it had. What was put on the pages is not
+ * written into them: it goes along, and can still be changed. `make` is given the
+ * pages as they are shown and tells of each page of the new document which of them
+ * it was, or null for a new one.
+ */
+export async function otherPages(make: (now: PDFDocument) => Promise<{ doc: PDFDocument; from: Array<number | null> }>, of?: Uint8Array): Promise<boolean> {
+  // Whoever is in the middle of writing something is done with it
+  stopTyping()
+  const { fileName } = usePDFStore.getState()
+  const { doc, from } = await make(await PDFDocument.load(await editedBytes({ bare: true, of }))), bytes = await doc.save()
+  const { pageOrder, pageInfos, pageLabels, currentPage } = usePDFStore.getState(), { annotations, past, future, formFields } = useAnnotationsStore.getState()
+  // The same mark in every step, so that a copy is the same thing in all of them
+  const mark = uuidv4().slice(0, 8), turned = new Set(pageInfos.flatMap((p, i) => (p?.rotation || 0) % 360 ? [i] : []))
+  const carry = (all: Annotation[]) => carried(all, pageOrder, from, mark, turned)
+  // The answers of a form are read from the file again, and steps of theirs would bring back others
+  const steps = (list: typeof past) => formFields.length ? [] : list.map(s => ({ annotations: carry(s.annotations), formFields: [] }))
+  if (!await loadPDF(bytes.buffer as ArrayBuffer, { name: fileName, notes: { annotations: carry(annotations), past: steps(past), future: steps(future) } })) return false
+  usePDFStore.getState().setPageLabels(from.map(at => at === null ? null : pageLabels[pageOrder[at]] ?? null))
+  // The page that was looked at, wherever it is now
+  const looked = from.indexOf(pageOrder.indexOf(currentPage))
+  if (looked >= 0) usePDFStore.getState().setCurrentPage(looked)
+  return true
+}
+
+/**
+ * What is on the pages of a document, on the pages it has now. A page that is there twice
+ * has things of its own. A page that lies on its side (`turned`) is now that way for good,
+ * and nothing on it makes room for anything else.
+ */
+function carried(all: Annotation[], order: number[], from: Array<number | null>, mark: string, turned: Set<number>): Annotation[] {
+  const seen = new Set<number>(), to = (page: number) => from.indexOf(order.indexOf(page))
+  return from.flatMap((at, pageIndex) => {
+    if (at === null) return []
+    const was = order[at], again = seen.has(was)
+    seen.add(was)
+    return all.filter(a => a.pageIndex === was).map((a): Annotation => ({
+      ...a, pageIndex, id: again ? `${a.id}~${mark}${pageIndex}` : a.id, ...a.link ? { link: movedLink(a.link, to) } : {},
+      ...a.flow && turned.has(was) && 'rect' in a ? { flow: { part: a.flow.part, column: a.flow.column, y: a.rect.y, height: a.rect.height } } : {},
+    }))
+  })
+}
+const upTo = (n: number) => Array.from({ length: n }, (_, i) => i)
+
+/** An empty page after the one at `pos`. */
+export const blankAfter = (pos: number, size: [number, number] = [595, 842]) => otherPages(async doc => {
+  const from: Array<number | null> = doc.getPageIndices()
+  keepingLabels(doc, pos + 1, 1, () => doc.insertPage(pos + 1, size))
+  from.splice(pos + 1, 0, null)
+  return { doc, from }
+})
+
+/** A page that was made here is full: what does not go in goes on, on a new page after it. */
+export async function goOnNextPage(page: number): Promise<void> {
+  stopTyping()
+  const { pageInfos, pageOrder } = usePDFStore.getState(), { width, height } = pageInfos[page], pos = pageOrder.indexOf(page), notes = useAnnotationsStore
+  const { annotations } = notes.getState(), { addToast } = useUIStore.getState()
+  if (!carriedOn(annotations, page, height, -1)) return addToast('אין כאן מקום טוב לעבור בו לדף חדש. אפשר לקצר את הטקסט', 'warning')
+  notes.getState().pushHistory()
+  if (!await blankAfter(pos, [width, height])) return
+  const moved = carriedOn(notes.getState().annotations, pos, height, pos + 1)!
+  notes.setState({ annotations: moved })
+  reflow([pos, pos + 1])
+  usePDFStore.getState().setCurrentPage(pos + 1)
+  const steps = notes.getState().past.length
+  addToast('סוף הדף עבר לדף חדש', 'info', !steps ? undefined : async () => {
+    while (notes.getState().past.length >= steps) notes.getState().undo()
+    await otherPages(async src => { const from = src.getPageIndices().filter(i => i !== pos + 1); return { doc: await withPages(src, from), from } })
+  })
 }
 
 /** A file made of the open document, closed with the password that opened it. */
@@ -122,7 +197,6 @@ export function useDownloadDocument() {
 export function usePageOps() {
   const { fileName, pageCount } = usePick(usePDFStore, 'fileName', 'pageCount')
   const { addToast, confirm, promptText } = usePick(useUIStore, 'addToast', 'confirm', 'promptText')
-  const { loadPDF } = usePDF()
   const getEdited = useEditedBytes()
 
   /** Current labels re-based to display order (the order getEdited bakes). */
@@ -132,12 +206,7 @@ export function usePageOps() {
   }
 
   /** The document with other pages than it had: `order` gets their numbers and gives the new ones. */
-  const rebuild = async (order: (now: number[]) => number[], newLabels: (string | null)[]) => {
-    const src = await PDFDocument.load(await getEdited())
-    const dest = await withPages(src, order(src.getPageIndices()))
-    await loadPDF((await dest.save()).buffer as ArrayBuffer, { name: fileName })
-    usePDFStore.getState().setPageLabels(newLabels)
-  }
+  const rebuild = (order: (now: number[]) => number[]) => otherPages(async src => { const from = order(src.getPageIndices()); return { doc: await withPages(src, from), from } })
 
   const deletePage = async (pos: number): Promise<boolean> => {
     if (pageCount <= 1) { addToast('לא ניתן למחוק את הדף היחיד', 'error'); return false }
@@ -148,9 +217,7 @@ export function usePageOps() {
     })
     if (!ok) return false
     try {
-      const labels = bakedLabels()
-      labels.splice(pos, 1)
-      await rebuild(now => now.filter(i => i !== pos), labels)
+      if (!await rebuild(now => now.filter(i => i !== pos))) return false
       addToast('הדף נמחק', 'success')
       return true
     } catch (e) { console.error(e); addToast('שגיאה במחיקה', 'error'); return false }
@@ -160,7 +227,8 @@ export function usePageOps() {
     try {
       const labels = bakedLabels()
       labels.splice(pos + 1, 0, `עותק של עמוד ${pos + 1}`)
-      await rebuild(now => [...now.slice(0, pos + 1), ...now.slice(pos)], labels)
+      if (!await rebuild(now => [...now.slice(0, pos + 1), ...now.slice(pos)])) return false
+      usePDFStore.getState().setPageLabels(labels)
       addToast(`עמוד ${pos + 1} שוכפל — העותק נוסף אחריו`, 'success')
       return true
     } catch (e) { console.error(e); addToast('שגיאה בשכפול', 'error'); return false }
@@ -170,9 +238,7 @@ export function usePageOps() {
     try {
       const labels = bakedLabels()
       labels.splice(pos + 1, 0, 'דף ריק')
-      const doc = await PDFDocument.load(await getEdited())
-      keepingLabels(doc, pos + 1, 1, () => doc.insertPage(pos + 1, size || [595, 842]))
-      await loadPDF((await doc.save()).buffer as ArrayBuffer, { name: fileName })
+      if (!await blankAfter(pos, size)) return false
       usePDFStore.getState().setPageLabels(labels)
       addToast('דף ריק הוסף', 'success')
       return true
@@ -191,12 +257,13 @@ export function usePageOps() {
       if (!wanted.length) { addToast('אין בקובץ דפים כאלה', 'error'); return false }
       const labels = bakedLabels()
       labels.splice(pos + 1, 0, ...wanted.map(p => `${file.name.replace(/\.pdf$/i, '')} · ${p}`))
-      const doc = await PDFDocument.load(await getEdited())
-      const pages = await copyPages(other, doc, wanted.map(p => p - 1))
-      const theirs = readLabels(other)
-      keepingLabels(doc, pos + 1, pages.length, () => pages.forEach((p, i) => doc.insertPage(pos + 1 + i, p)), wanted.map(p => theirs?.[p - 1] ?? null))
-      carryForm(other, doc)
-      await loadPDF((await doc.save()).buffer as ArrayBuffer, { name: fileName })
+      if (!await otherPages(async doc => {
+        const from: Array<number | null> = doc.getPageIndices(), pages = await copyPages(other, doc, wanted.map(p => p - 1)), theirs = readLabels(other)
+        keepingLabels(doc, pos + 1, pages.length, () => pages.forEach((p, i) => doc.insertPage(pos + 1 + i, p)), wanted.map(p => theirs?.[p - 1] ?? null))
+        carryForm(other, doc)
+        from.splice(pos + 1, 0, ...pages.map(() => null))
+        return { doc, from }
+      })) return false
       usePDFStore.getState().setPageLabels(labels)
       addToast(wanted.length === 1 ? 'דף אחד נוסף' : `${wanted.length} דפים נוספו`, 'success')
       return true
@@ -209,10 +276,12 @@ export function usePageOps() {
 
   /** Changes the pages where they are. What gives false changed nothing. */
   const changePages = async (change: (doc: PDFDocument) => boolean | void): Promise<boolean> => {
+    // What was put on the pages becomes a part of them here
+    if (madeAnew() && !await confirm({ title: 'הטקסט יהפוך לתמונה', message: 'אחרי השינוי אי אפשר יהיה לערוך את הטקסט במסמך הזה, וגם לא לשמור אותו כ-Word. להמשיך?', confirmLabel: 'להמשיך' })) return false
     const labels = bakedLabels(), { pageOrder, currentPage } = usePDFStore.getState(), at = Math.max(0, pageOrder.indexOf(currentPage))
     const doc = await PDFDocument.load(await getEdited())
     if (change(doc) === false) return false
-    if (!await loadPDF((await doc.save()).buffer as ArrayBuffer, { name: fileName })) return false
+    if (!await loadPDF((await doc.save()).buffer as ArrayBuffer, { name: fileName, notes: { annotations: [], past: [], future: [] } })) return false
     usePDFStore.getState().setPageLabels(labels)
     usePDFStore.getState().setCurrentPage(at)
     return true
@@ -221,10 +290,13 @@ export function usePageOps() {
   /** `count` more pages at the end, drawn by whoever asks. */
   const addPages = async (add: (doc: PDFDocument) => Promise<unknown>, count: number, name: string): Promise<boolean> => {
     const labels = [...bakedLabels(), ...Array.from({ length: count }, (_, i) => count === 1 ? name : `${name} · ${i + 1}`)]
-    const doc = await PDFDocument.load(await getEdited()), had = doc.getPageCount(), theirs = readLabels(doc)
-    await add(doc)
-    if (theirs) writeLabels(doc, [...theirs.slice(0, had), ...Array.from({ length: count }, () => null)])
-    if (!await loadPDF((await doc.save()).buffer as ArrayBuffer, { name: fileName })) return false
+    const had = usePDFStore.getState().pageOrder.length
+    if (!await otherPages(async doc => {
+      const theirs = readLabels(doc)
+      await add(doc)
+      if (theirs) writeLabels(doc, [...theirs.slice(0, had), ...Array.from({ length: count }, () => null)])
+      return { doc, from: [...upTo(had), ...Array.from({ length: count }, () => null)] }
+    })) return false
     usePDFStore.getState().setPageLabels(labels)
     usePDFStore.getState().setCurrentPage(had)
     addToast(count === 1 ? 'דף אחד נוסף' : `${count} דפים נוספו`, 'success')
@@ -232,16 +304,11 @@ export function usePageOps() {
   }
 
   const rotateAllPages = async (): Promise<boolean> => {
-    try {
-      const labels = bakedLabels()
-      const doc = await PDFDocument.load(await getEdited())
-      doc.getPages().forEach(p => p.setRotation(degrees((p.getRotation().angle + 90) % 360)))
-      await loadPDF((await doc.save()).buffer as ArrayBuffer, { name: fileName })
-      usePDFStore.getState().setPageLabels(labels)
-      addToast('כל הדפים סובבו', 'success')
-      return true
-    } catch (e) { console.error(e); addToast('שגיאה בסיבוב', 'error'); return false }
+    const { pageOrder, rotatePage } = usePDFStore.getState()
+    for (const page of pageOrder) rotatePage(page, 90)
+    addToast('כל הדפים סובבו', 'success')
+    return true
   }
 
-  return { deletePage, duplicatePage, addBlankAfter, addFromFile, addPages, rotateAllPages, changePages, getEdited }
+  return { rebuild, deletePage, duplicatePage, addBlankAfter, addFromFile, addPages, rotateAllPages, changePages, getEdited }
 }
