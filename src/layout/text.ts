@@ -12,6 +12,8 @@ export interface Para {
   kind: 'para'; way: Way; align: Align; bits: Bit[]; rect: Rect
   /** Size of most of it, from line to line, and where the letters of its first and last lines stand */
   size: number; pitch: number; first: number; last: number; rows: number
+  /** Up to which letter of the text each of its lines went, and how wide each was */
+  ends: number[]; wide: number[]
   /** How far it is from the edge it begins at, its first line apart, and where its tabs stop */
   indent: number; lead: number; tabs: number[]
   mark?: { text: string; look: Look; kind: 'bullet' | 'number' | 'letter'; at: number; before: string; after: string; /** Only a space is between it and the text */ close?: boolean }
@@ -51,6 +53,7 @@ export function gaugeOf(runs: Array<{ str: string; width: number; size?: number;
   return (s, look) => { let n = 0; for (const c of s) n += all.get(look)?.get(c) ?? guess(c); return n }
 }
 const middle = (n: number[]) => [...n].sort((a, b) => a - b)[n.length >> 1]
+const lengthOf = (bits: Bit[]) => bits.reduce((n, b) => n + b.text.length, 0)
 export const plainText = (bits: Bit[]) => bits.map(b => b.text).join('').replace(/\s+/g, ' ').trim()
 
 /** Lines that stand side by side, as one row. */
@@ -169,17 +172,19 @@ export function parasOf(lines: ReadLine[], room: Room, habits: Habits, looks: Lo
       else if (e[0] < 2.5 && s[0] > Math.max(wide * 0.3, size * 3)) align = 'end'
       else if (habits.both) align = 'both'
     } else if (habits.both) align = 'both'
-    const bits: Bit[] = []
+    const bits: Bit[] = [], ends: number[] = []
     rows.forEach((r, i) => {
       const own = bitsOf(r, looks), before = bits[bits.length - 1]
       if (i && before && own[0]) glue(before, own[0].text)
       for (const b of own) { const l = bits[bits.length - 1]; if (l && l.look === b.look && l.text !== '\t' && b.text !== '\t') l.text += b.text; else bits.push(b) }
+      ends.push(lengthOf(bits))
     })
+    const own = skip ? cut(bits, skip) : bits, less = ends[ends.length - 1] - lengthOf(own)
     const rest = Math.min(...(s1.length ? rows.length > 1 && !mark ? s.slice(1) : s1 : [textAt])), indent = align === 'center' || align === 'end' ? 0 : mark ? (rows.length > 1 && Math.abs(s[1] - textAt) < size * 0.6 ? s[1] : textAt) : rows.length > 1 ? rest : s[0]
     const tabs = (rows[0].spread ? [] : rows[0].parts.slice(1)).map(p => way === 'rtl' ? roomOf(rows[0]).x1 - p.rect.x - p.rect.width : p.rect.x - roomOf(rows[0]).x0)
     const gaps = rows.slice(1).map((r, i) => r.base - rows[i].base)
     return {
-      kind: 'para', way, align, bits: skip ? cut(bits, skip) : bits, size, pitch: !gaps.length ? 0 : range(gaps) < size * 0.25 ? (last.base - rows[0].base) / gaps.length : middle(gaps), first: rows[0].base, last: last.base, rows: rows.length,
+      kind: 'para', way, align, bits: own, ends: ends.map(n => n - less), wide: rows.map(r => r.x1 - r.x0), size, pitch: !gaps.length ? 0 : range(gaps) < size * 0.25 ? (last.base - rows[0].base) / gaps.length : middle(gaps), first: rows[0].base, last: last.base, rows: rows.length,
       indent: Math.max(0, indent), lead: align === 'center' || align === 'end' || mark ? 0 : s[0] - Math.max(0, indent), tabs, mark, whole: skip ? bits : undefined, most: align === 'start' && rows.length > 1 && !rows.some(r => r.parts.length > 1) ? Math.min(...rows.slice(1).map((r, i) => wide - end(rows[i], way) + (gauge(' ', 0) + gauge(r.text.split(' ')[0], r.parts[0].pieces[0].look ?? 0)) * r.size)) : undefined, hung: rows.length > 1 ? Math.abs(s[1] - textAt) < Math.abs(s[1] - s[0]) : undefined,
       full: !END.test(last.text) && end(last, way) < Math.max(size * 5, wide * 0.15) && align !== 'center',
       rect: { x: Math.min(...rows.map(r => r.x0)), y: rows[0].top, width: Math.max(...rows.map(r => r.x1)) - Math.min(...rows.map(r => r.x0)), height: last.top + last.height - rows[0].top },
@@ -197,7 +202,7 @@ export function settleMarks(paras: Para[]) {
     const hung = own.filter(p => p.hung).length, not = own.filter(p => p.hung === false).length
     // Headings that are numbered have text between them
     if (own[0].mark!.kind === 'bullet' ? not <= hung : hung > not || (hung === not && next && own.length > 1 && !own.every(dark))) return
-    for (const p of own) { p.bits = p.whole!; if (p.rows === 1) p.indent = p.mark!.at; else if (p.hung === false) { p.indent = Math.min(p.indent, p.mark!.at); p.lead = 0 } else p.lead = p.mark!.at - p.indent; p.mark = undefined }
+    for (const p of own) { const more = lengthOf(p.whole!) - lengthOf(p.bits); p.ends = p.ends.map(n => n + more); p.bits = p.whole!; if (p.rows === 1) p.indent = p.mark!.at; else if (p.hung === false) { p.indent = Math.min(p.indent, p.mark!.at); p.lead = 0 } else p.lead = p.mark!.at - p.indent; p.mark = undefined }
   }
   // A list goes on after the lists that are inside it
   const open: Para[][] = []

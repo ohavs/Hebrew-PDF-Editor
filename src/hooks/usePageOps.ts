@@ -6,11 +6,11 @@ import { changed } from '../forms/read'
 import { carryForm } from '../forms/write'
 import { copyPages, withPages } from '../utils/copyPages'
 import { keepingLabels, readLabels, writeLabels } from '../utils/pageLabels'
-import { embedAnnotationsIntoPdf, shareOrDownload, downloadBlob } from '../utils/pdfExport'
+import { embedAnnotationsIntoPdf, shareOrDownload, downloadBlob, triggerDownload } from '../utils/pdfExport'
 import { lock, passwordOf, unlock } from '../utils/lock'
 import { askFileName, openFile } from '../components/ui/PromptDialog'
 import { saveOver } from '../native/original'
-import { parseRanges } from '../components/tools/toolsShared'
+import { loadEditedForText, parseRanges } from '../components/tools/toolsShared'
 
 /**
  * Bake annotations + display order + rotation into fresh bytes.
@@ -53,7 +53,15 @@ export const closedAgain = (bytes: Uint8Array) => {
  * thing in the editor. Sharing leaves no file on the device, so it asks for
  * no name either: the document goes as it is called.
  */
-const savedToFile = () => { usePDFStore.setState({ unsaved: false }); void persistCurrentSession() }
+const savedToFile = () => {
+  usePDFStore.setState({ unsaved: false })
+  void persistCurrentSession()
+  // The photographs it was made of are not needed any more
+  if (madeAnew()) import('../scan/pages').then(m => m.useWritten.setState({ done: true })).catch(() => {})
+}
+/** A document whose pages were made here out of paper: its text is text boxes, and it can be a Word file as well as a PDF. */
+const madeAnew = () => useAnnotationsStore.getState().annotations.some(a => a.flow)
+const KINDS = [{ value: '.docx', label: 'Word' }, { value: '.pdf', label: 'PDF' }]
 
 export function useDownloadDocument() {
   const { fileName, pdfDoc } = usePick(usePDFStore, 'fileName', 'pdfDoc')
@@ -68,10 +76,18 @@ export function useDownloadDocument() {
       if (over === true) savedToFile()
       if (over !== 'copy') return over
     }
-    const base = fileName.replace(/\.pdf$/i, '')
-    const outName = mode === 'share' ? `${base}${opts?.suffix ?? ''}.pdf` : await askFileName(`${base}${opts?.suffix ?? '-ערוך'}.pdf`, '.pdf')
+    const base = fileName.replace(/\.pdf$/i, ''), anew = madeAnew()
+    const outName = mode === 'share' ? `${base}${opts?.suffix ?? ''}.pdf` : await askFileName(`${base}${opts?.suffix ?? (anew ? '' : '-ערוך')}.pdf`, '.pdf', anew ? KINDS : undefined)
     if (!outName) return false
     try {
+      if (outName.endsWith('.docx')) {
+        const doc = await loadEditedForText(getEdited), docx = await (await import('../layout/word')).wordOf(doc).finally(() => doc.destroy())
+        if (!docx) { addToast('אין במסמך טקסט', 'warning'); return false }
+        await triggerDownload(new Blob([docx.buffer as ArrayBuffer], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }), outName)
+        savedToFile()
+        addToast('קובץ Word ירד בהצלחה', 'success')
+        return true
+      }
       const bytes = await edited()
       if (mode === 'share') {
         const outcome = await shareOrDownload(bytes, outName)

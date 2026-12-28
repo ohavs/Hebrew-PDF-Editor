@@ -11,7 +11,7 @@ import { makePdf, trackErrors, upload } from './fixtures'
 interface Photo { file: Buffer; corners: Array<{ x: number; y: number }> }
 const WORDS = 'the meeting of the committee began at ten and the minutes of the last one were read and approved by all of those present '
 
-async function photograph(browser: Browser, { turn = 4, lean = 28, table = '#5b4636', mark = '#c0392b', shadow = .45, down = 0 } = {}): Promise<Photo> {
+async function photograph(browser: Browser, { turn = 4, lean = 28, table = '#5b4636', mark = '#c0392b', shadow = .45, down = 0, sheet = `<p>${WORDS.repeat(22)}</p>` } = {}): Promise<Photo> {
   const page = await browser.newPage({ viewport: { width: 900, height: 1200 }, deviceScaleFactor: 1.6, isMobile: false })
   await page.setContent(`<style>
     body { margin: 0; height: 1200px; overflow: hidden; background: repeating-linear-gradient(94deg, #0000 0 34px, #0002 34px 37px), ${table}; display: grid; place-items: center; perspective: 960px }
@@ -19,7 +19,7 @@ async function photograph(browser: Browser, { turn = 4, lean = 28, table = '#5b4
     #sheet p { position: absolute; inset: 150px 60px 60px; margin: 0; overflow: hidden; color: #222 }
     #sheet i { position: absolute; width: 0; height: 0 } #sheet b { position: absolute; top: 50px; left: 60px; width: 120px; height: 60px; background: ${mark} }
     #shadow { position: absolute; inset: 0; background: linear-gradient(115deg, #0000 45%, rgba(0,0,20,${shadow}) 52%) }
-  </style><div id="sheet"><b></b><p>${WORDS.repeat(22)}</p>${['left:0;top:0', 'right:0;top:0', 'right:0;bottom:0', 'left:0;bottom:0'].map(s => `<i style="${s}"></i>`).join('')}</div><div id="shadow"></div>`)
+  </style><div id="sheet"><b></b>${sheet}${['left:0;top:0', 'right:0;top:0', 'right:0;bottom:0', 'left:0;bottom:0'].map(s => `<i style="${s}"></i>`).join('')}</div><div id="shadow"></div>`)
   const corners = await page.locator('#sheet i').evaluateAll(all => all.map(e => { const r = e.getBoundingClientRect(); return { x: r.x / 900, y: r.y / 1200 } }))
   // The browser itself now and then says it cannot, right after the page was made
   const take = () => page.screenshot({ type: 'jpeg', quality: 92 }), file = await take().catch(() => page.waitForTimeout(500).then(take))
@@ -228,17 +228,99 @@ test.describe('the camera', () => {
   })
 })
 
-test('a photographed page becomes a Word document in one step', async ({ page, browser }) => {
-  const errors = trackErrors(page)
-  await scan(page, [await photograph(browser, { turn: 2, lean: 10 })])
-  await page.getByRole('button', { name: 'מסמך Word לעריכה' }).click()
+/** A page such as is typed in an office: a title, paragraphs, a table with lines, and words under it. */
+const LETTER = `<style>#sheet div { position: absolute; inset: 130px 60px 40px; color: #222 } #sheet h2 { margin: 0 0 12px; font-size: 24px } #sheet div p { position: static; margin: 0 0 14px; overflow: visible }
+  #sheet table { border-collapse: collapse; width: 100%; margin-bottom: 14px } #sheet td { border: 1px solid #333; padding: 5px 8px }</style>
+  <div><h2>Minutes of the meeting</h2><p>The committee began at ten and the minutes of the last meeting were read and approved by all of those present. The next one will be held in the spring.</p>
+  <table>${[['Item', 'Amount', 'Price'], ['Office chair', '12', '340'], ['Paper', '55', '27']].map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</table>
+  <p>All prices include delivery to the office, and the order will be paid by the end of the month.</p></div>`
+const boxes = (page: Page) => page.locator('[data-kind=textbox]')
+const box = (page: Page, says: string) => boxes(page).filter({ hasText: says }).first()
+/** How far down the page it stands, wherever the page was scrolled to */
+const top = (page: Page, says: string) => box(page, says).evaluate(e => e.getBoundingClientRect().top - e.closest('.pdf-page-wrapper')!.getBoundingClientRect().top)
+/** Adds words at the end of a box of the made document. */
+async function write(page: Page, says: string, words: string) {
+  await box(page, says).click()
+  await expect(page.locator('textarea[data-typing]')).toBeVisible()
+  await page.keyboard.press('Control+End')
+  await page.keyboard.type(words)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('textarea[data-typing]')).toHaveCount(0)
+}
+async function saveAs(page: Page, kind: 'Word' | 'PDF', isMobile: boolean): Promise<Buffer> {
+  await page.getByRole('button', { name: isMobile ? 'הורד' : 'שמירה', exact: true }).first().click()
   const ask = page.getByRole('dialog', { name: /שם הקובץ/ }), wait = page.waitForEvent('download', { timeout: 60_000 })
   await expect(ask.getByRole('textbox')).toHaveValue(/^סריקה \d\d\.\d\d\.\d{4}$/)
+  await ask.getByText(kind, { exact: true }).click()
+  await expect(ask).toContainText(kind === 'Word' ? '.docx' : '.pdf')
   await ask.getByRole('button', { name: 'הורד' }).click()
-  const files = unzipSync(readFileSync((await (await wait).path())!)), says = [...strFromU8(files['word/document.xml']).matchAll(/<w:t[ >][^<]*/g)].map(m => m[0].replace(/^[^>]*>/, '')).join('')
-  // Most of its 22 times, on lines that begin anywhere
-  expect(says.match(/meeting of the committee/g)!.length).toBeGreaterThan(17)
-  // The red mark is a picture
-  expect(Object.keys(files).filter(f => f.startsWith('word/media/'))).toHaveLength(1)
-  expect(errors).toEqual([])
+  return readFileSync((await (await wait).path())!)
+}
+const toEditor = async (page: Page) => {
+  await page.getByRole('button', { name: 'מסמך Word לעריכה' }).click()
+  await expect(page).toHaveURL(/editor/, { timeout: 90_000 })
+  await expect(boxes(page).first()).toBeVisible()
+}
+
+test.describe('a photographed page as a document to write in', () => {
+  test('it opens in the editor, makes room for what is written, and is saved as Word or as a PDF', async ({ page, browser, isMobile }) => {
+    const errors = trackErrors(page)
+    await scan(page, [await photograph(browser, { turn: 2, lean: 8, sheet: LETTER })])
+    await toEditor(page)
+    // Nothing is asked before there is something to look at
+    await expect(page.getByRole('dialog', { name: /שם הקובץ/ })).toHaveCount(0)
+    await expect(box(page, 'Office chair')).toBeVisible()
+    // Its table has lines, and the red mark is a picture
+    expect(await page.locator('[data-fixed]').count()).toBeGreaterThan(5)
+    await expect(page.locator('[data-kind=image]')).toHaveCount(1)
+    if (!isMobile) await expect(page.locator('[data-thumb-item] canvas[data-added]')).toBeVisible()
+
+    const was = { chair: await top(page, 'Office chair'), last: await top(page, 'All prices') }
+    await write(page, 'The committee began', ' Two more members joined the committee this year and were welcomed by everyone.')
+    const line = await top(page, 'All prices') - was.last
+    expect(line).toBeGreaterThan(5)
+    expect(Math.abs(await top(page, 'Office chair') - was.chair - line)).toBeLessThan(2)
+    // In the table the row grows, and what is above it stays
+    await write(page, '340', ' with a warranty for five years')
+    expect(Math.abs(await top(page, 'Office chair') - was.chair - line)).toBeLessThan(2)
+    expect(await top(page, 'All prices') - was.last - line).toBeGreaterThan(5)
+    await page.keyboard.press('Control+z')
+    await expect.poll(async () => await top(page, 'All prices') - was.last - line).toBeLessThan(2)
+
+    const word = unzipSync(await saveAs(page, 'Word', isMobile)), xml = strFromU8(word['word/document.xml'])
+    const says = [...xml.matchAll(/<w:t[ >][^<]*/g)].map(m => m[0].replace(/^[^>]*>/, '')).join('')
+    expect(says).toContain('Two more members joined the committee this year')
+    expect(says.match(/Office chair/g)).toHaveLength(1)
+    expect(xml.match(/<w:tbl>/g)).toHaveLength(1)
+    expect(xml.match(/<w:tc>/g)).toHaveLength(9)
+    expect(Object.keys(word).filter(f => f.startsWith('word/media/'))).toHaveLength(1)
+
+    // As a PDF it looks the same, and its words are found
+    const pdf = await saveAs(page, 'PDF', isMobile)
+    const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs'), doc = await getDocument({ data: new Uint8Array(pdf) }).promise
+    const found = (await (await doc.getPage(1)).getTextContent()).items.map(i => 'str' in i ? i.str : '').join(' ').replace(/\s+/g, ' ')
+    expect(doc.numPages).toBe(1)
+    expect(found).toContain('Two more members joined')
+    expect(found.match(/Office chair/g)).toHaveLength(1)
+    expect(errors).toEqual([])
+  })
+
+  test('two of them on one day are two documents, and the work is there after a restart', async ({ page, browser }) => {
+    const errors = trackErrors(page)
+    await scan(page, [await photograph(browser, { turn: 2, lean: 8, sheet: LETTER })])
+    await toEditor(page)
+    await write(page, 'The committee began', ' Seven came.')
+    await page.goto('/#/tools/scan')
+    await toEditor(page)
+    await expect(box(page, 'The committee began')).not.toContainText(/Seven\s*came/)
+    await page.waitForTimeout(2500)
+    await page.goto('/#/')
+    await page.reload({ waitUntil: 'networkidle' })
+    const first = page.getByRole('button', { name: /^(פתיחת )?סריקה \d\d\.\d\d\.\d{4}($| עמוד)/ })
+    await expect(first).toHaveCount(1)
+    await first.click()
+    // The words may stand on two lines
+    await expect(box(page, 'The committee began')).toContainText(/Seven\s*came/, { timeout: 20_000 })
+    expect(errors).toEqual([])
+  })
 })

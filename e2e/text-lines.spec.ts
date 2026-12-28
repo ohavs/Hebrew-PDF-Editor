@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test'
 import { groupIntoLines, toEditable, type Run } from '../src/utils/textEdit'
 import { readLine } from '../src/read/order'
 import { once } from '../src/read/once'
+import { standing } from '../src/edit/bidi'
 
 /**
  * How runs of glyphs become editable lines.
@@ -122,4 +123,25 @@ test('a hyphen between a Hebrew letter and a number stays between them', () => {
   expect(line(['עובד ב', 160, 34], ['Windows-', 110, 50])).toBe('עובד ב-Windows')
   // A number that ends a word before it and one that stands alone
   expect(line(['קומות', 160, 34], ['3-5', 135, 20])).toBe('קומות 3-5')
+})
+
+test('a bracket that stands apart finds its other half inside a word', () => {
+  const line = (...runs: Array<[string, number, number]>) => readLine(groupIntoLines(runs.map(([str, x, width]): Run => ({ str, x, y: 88, width, height: 15, baseline: 100, size: 12 })))[0], 'rtl').text
+  expect(line(['נייר', 484, 16], ['A4', 467, 14], [')', 460, 4], ['5', 453, 6], ['חבילות(', 414, 36])).toBe('נייר A4 (5 חבילות)')
+})
+
+test('Hebrew, English and numbers in one line stand where the browser puts them', async ({ page }) => {
+  await page.setContent('<div id="line" style="white-space:pre;font:20px Arial;width:max-content"></div>')
+  const bits = ['שלום', 'עם', 'ב-', 'מע"מ', 'the', 'HP', 'A4', '85', '1.3.2026', '2.0', '5%', '(5%)', '(', ')', '[', ']', '.', ',', ':', '-', '+', '/', ' ', ' ', ' ', ' ', '₪', '$', '"', '!', '&', '12:30', '1,200', 'a@b.org', '#', '°', '–', '•', '=']
+  let seed = 7
+  const any = (n: number) => (seed = seed * 16807 % 2147483647) % n
+  const lines = Array.from({ length: 1500 }, () => ({ rtl: any(2) === 0, text: Array.from({ length: 2 + any(8) }, () => bits[any(bits.length)]).join('') })).filter(l => l.text.trim())
+  const there = await page.evaluate(lines => lines.map(({ text, rtl }) => {
+    const line = document.getElementById('line')!, range = document.createRange()
+    line.dir = rtl ? 'rtl' : 'ltr'
+    line.textContent = text
+    return Array.from(text, (_, i) => { range.setStart(line.firstChild!, i); range.setEnd(line.firstChild!, i + 1); const { left, right } = range.getBoundingClientRect(); return { i, x: left + right } }).sort((a, b) => a.x - b.x).map(l => l.i).join()
+  }), lines)
+  const wrong = lines.filter(({ text, rtl }, n) => standing(text, rtl).flatMap(p => { const own = Array.from(p.text, (_, i) => p.from + i); return p.rtl ? own.reverse() : own }).join() !== there[n])
+  expect(wrong).toEqual([])
 })

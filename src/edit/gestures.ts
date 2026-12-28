@@ -3,7 +3,7 @@ import { useAnnotationsStore, usePDFStore, useUIStore } from '../store'
 import type { Annotation, HighlightAnnotation, Point, Rect, ShapeAnnotation, SignatureAnnotation, StampAnnotation, StickyAnnotation, TextBoxAnnotation } from '../store/types'
 import { computeSnap, SNAP_TOLERANCE } from '../utils/snapping'
 import { lineAtPoint, type PageRuns } from '../utils/textEdit'
-import { around, bounds, centre, ends, erased, fitted, frame, moved, overlap, PIN, rectOf, stretch, thin, turn, turnOf, union, type Handle } from './geometry'
+import { around, bounds, centre, ends, erased, fitted, frame, isLoose, moved, overlap, PIN, rectOf, stretch, thin, turn, turnOf, union, type Handle } from './geometry'
 import { boxFor, dress, explain } from './existing'
 import { known, readText } from './pageText'
 import { gripDown, marked, overText, restDown, selectDown, unselect, wordsBetween } from '../read/selection'
@@ -290,7 +290,7 @@ function moveObjects(e: PointerEvent, page: number, tapped?: (at: Spot) => void)
       if (ev.shiftKey) { if (Math.abs(dx) > Math.abs(dy)) dy = 0; else dx = 0 }
       const group = union(picked.map(bounds))
       if (!ev.altKey && onePage) {
-        const others = doc().annotations.filter(a => a.pageIndex === now && !picked.some(p => p.id === a.id) && canMove(a) && !(a.type === 'textbox' && a.gone)).map(bounds)
+        const others = doc().annotations.filter(a => a.pageIndex === now && !picked.some(p => p.id === a.id) && canMove(a) && isLoose(a)).map(bounds)
         const { rect, guides } = computeSnap({ ...group, x: group.x + dx, y: group.y + dy }, others, sizeOf(now), SNAP_TOLERANCE / pdf().zoom)
         if (!ev.shiftKey) { dx = rect.x - group.x; dy = rect.y - group.y }
         edit({ guides: { page: now, lines: ev.shiftKey ? [] : guides } })
@@ -366,7 +366,7 @@ function handleDown(e: PointerEvent, page: number, handle: string) {
     }
     let to = stretch(r, deg, h, by, { ratio, middle: ev.altKey, min: own ? 12 : 4 })
     if (!deg && !ratio && !ev.altKey) {
-      const others = doc().annotations.filter(b => b.pageIndex === page && b.id !== a.id && canMove(b)).map(bounds)
+      const others = doc().annotations.filter(b => b.pageIndex === page && b.id !== a.id && canMove(b) && isLoose(b)).map(bounds)
       const s = snapEdges(to, h, others, page)
       to = s.rect
       edit({ guides: { page, lines: s.guides } })
@@ -409,7 +409,7 @@ function emptyDown(e: PointerEvent, page: number | null) {
     move: ev => {
       const rect = rectOf(from, within(page, toPage(page, ev)))
       edit({ marquee: { page, rect } })
-      const inIt = doc().annotations.filter(a => a.pageIndex === page && !(a.type === 'textbox' && a.gone) && overlap(bounds(a), rect)).map(a => a.id)
+      const inIt = doc().annotations.filter(a => a.pageIndex === page && isLoose(a) && overlap(bounds(a), rect)).map(a => a.id)
       select(add ? [...new Set([...selectedIds, ...inIt])] : inIt)
     },
     end: moved => { edit({ marquee: null }); if (!moved && !add) select([]) },

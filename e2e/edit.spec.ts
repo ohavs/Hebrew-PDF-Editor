@@ -1,6 +1,8 @@
 import { test, expect, type Page } from '@playwright/test'
 import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, StandardFonts } from 'pdf-lib'
 import { readFileSync } from 'fs'
+import { groupIntoLines, pageRuns } from '../src/utils/textEdit'
+import { readLine } from '../src/read/order'
 import { confirmDownload, makeTextPdf, trackErrors, upload, startEditing } from './fixtures'
 
 /** Working on the page itself: taking hold of things, writing, marking, and what reaches the file. */
@@ -180,6 +182,19 @@ test.describe('editing on the page', () => {
     await page.keyboard.press('Delete')
     await page.keyboard.press('Escape')
     await expect(objects(page, 'textbox')).toHaveCount(0)
+  })
+
+  test('the words of a box are found in the file in the order they are read', async ({ page, isMobile }) => {
+    await open(page, await makeTextPdf([['One line']]))
+    const at = await onPage(page), box = page.locator('textarea[data-typing]')
+    await tool(page, 'טקסט', isMobile)
+    await page.mouse.click(...at(500, 300))
+    await expect(box).toBeFocused()
+    await page.keyboard.type('קובץ report-79.pdf נשלח עם HDMI 2.0 (כבל) ב-5% הנחה')
+    await page.keyboard.press('Escape')
+    const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs'), doc = await getDocument({ data: new Uint8Array(await save(page)) }).promise
+    const { runs } = await pageRuns(doc, 0), line = groupIntoLines(runs).map(l => readLine(l).text).find(t => t.includes('report'))
+    expect(line).toBe('קובץ report-79.pdf נשלח עם HDMI 2.0 (כבל) ב-5% הנחה')
   })
 
   test('the date of today is one press away, in either calendar', async ({ page, isMobile }) => {

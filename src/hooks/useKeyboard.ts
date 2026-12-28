@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ACTIONS, type Action } from '../edit/actions'
 import { cancelGesture, openObject, stopTyping } from '../edit/gestures'
-import { moved } from '../edit/geometry'
+import { isLoose, moved } from '../edit/geometry'
 import { useEdit } from '../edit/state'
 import { useAnnotationsStore, usePDFStore, useUIStore } from '../store'
 import { toggleBookmark } from '../read/places'
@@ -61,8 +61,8 @@ export function useKeyboard() {
             e.preventDefault()
             setTool('select')
             // What was added, or the words of the page when nothing was
-            if (!annotations.some(a => a.pageIndex === currentPage) && selectPage(currentPage)) return
-            select(annotations.filter(a => a.pageIndex === currentPage && !(a.type === 'textbox' && a.gone)).map(a => a.id))
+            if (!annotations.some(a => a.pageIndex === currentPage && !a.fixed) && selectPage(currentPage)) return
+            select(annotations.filter(a => a.pageIndex === currentPage && isLoose(a)).map(a => a.id))
             return
           case 'KeyD': if (selectedIds.length && !typing) act('duplicate'); return
           case 'BracketRight': if (selectedIds.length) act(e.shiftKey ? 'front' : 'forward'); return

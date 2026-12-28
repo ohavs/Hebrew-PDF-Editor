@@ -1,12 +1,12 @@
 import React, { memo, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react'
-import { useAnnotationsStore, usePDFStore, useUIStore } from '../store'
+import { reflow, useAnnotationsStore, usePDFStore, useUIStore } from '../store'
 import type { Annotation, DrawAnnotation, ShapeAnnotation, StampAnnotation, TextBoxAnnotation } from '../store/types'
 import { Icon } from '../ui/Icon'
 import { around, arrowPath, boxPath, ellipsePath, ends, PIN, strokePath, strips, svg } from './geometry'
 import { keepInView, stopTyping } from './gestures'
 import { useEdit } from './state'
 import { STAMP_OPACITY, stampLines } from './stamp'
-import { alignOf, fontsVersion, isRtl, layout, needFont, onFonts, settled, styleOf } from './text'
+import { alignOf, fontsVersion, isRtl, layout, needFont, onFonts, piecesOf, settled, styleOf, type Line } from './text'
 
 type Of<T extends Annotation['type']> = Extract<Annotation, { type: T }>
 const at = (r: { x: number; y: number; width: number; height: number }, deg = 0): React.CSSProperties =>
@@ -17,6 +17,7 @@ export const ObjectView = memo<{ a: Annotation; zoom: number }>(({ a, zoom }) =>
   switch (a.type) {
     case 'textbox': return a.gone ? null : <TextView a={a} />
     case 'image':
+      if (a.fixed) return <img className="obj" data-fixed src={a.imageData} alt="" draggable={false} style={at(a.rect, a.rotation)} />
       return <img data-object={a.id} data-kind="image" className="obj hit" src={a.imageData} alt="" draggable={false}
         style={{ ...at(a.rect, a.rotation), opacity: a.opacity, borderRadius: a.cornerRadius }} />
     case 'signature':
@@ -24,7 +25,7 @@ export const ObjectView = memo<{ a: Annotation; zoom: number }>(({ a, zoom }) =>
         style={{ ...at(a.rect, a.rotation), opacity: a.opacity ?? 1 }} />
     case 'stamp': return <StampView a={a} />
     case 'draw': return <InkView a={a} zoom={zoom} />
-    case 'shape': return <ShapeView a={a} zoom={zoom} />
+    case 'shape': return a.fixed ? <i className="obj" data-fixed style={{ ...at(a.rect), background: a.fillColor }} /> : <ShapeView a={a} zoom={zoom} />
     case 'sticky': return <Pin a={a} zoom={zoom} />
     default: return null
   }
@@ -51,6 +52,13 @@ const lettering = (a: TextBoxAnnotation): React.CSSProperties => {
   } as React.CSSProperties
 }
 
+/** The words of a line, each stretch in its own look. */
+const written = (a: TextBoxAnnotation, line: Line) => {
+  const text = line.text.trimEnd()
+  return !a.spans ? text : piecesOf(a, text, line.at).map(({ text, style: s, shade }, i) =>
+    <span key={i} style={{ fontWeight: s.fontWeight === 'bold' ? 700 : 400, fontStyle: s.fontStyle, color: s.color, textDecorationLine: s.textDecoration, textDecorationThickness: '.055em', textUnderlineOffset: '.12em', background: shade }}>{text}</span>)
+}
+
 const TextView: React.FC<{ a: TextBoxAnnotation }> = ({ a }) => {
   const typing = useEdit(s => s.typing === a.id)
   const fonts = useSyncExternalStore(onFonts, fontsVersion)
@@ -60,14 +68,17 @@ const TextView: React.FC<{ a: TextBoxAnnotation }> = ({ a }) => {
   useEffect(() => {
     if (!fonts) return
     const now = settled(a, usePDFStore.getState().pageInfos[a.pageIndex] ?? { width: 595 })
-    if (Math.abs(now.rect.width - a.rect.width) > 0.5 || now.rect.height - a.rect.height > 0.5)
+    const more = now.rect.height - a.rect.height
+    if (Math.abs(now.rect.width - a.rect.width) > 0.5 || (a.flow ? Math.abs(more) : more) > 0.5) {
       useAnnotationsStore.setState(s => ({ annotations: s.annotations.map(x => x === a ? now : x) }))
+      if (a.flow) reflow([a.pageIndex])
+    }
   }, [fonts]) // eslint-disable-line react-hooks/exhaustive-deps
   if (typing) return <Typing a={a} />
   const spread = alignOf(a) === 'justify'
   return (
-    <div data-object={a.id} data-kind="textbox" dir={isRtl(a) ? 'rtl' : 'ltr'} className="obj hit words" style={{ ...at(a.rect, a.rotation), ...lettering(a), opacity: a.opacity ?? 1 }}>
-      {lines.map((l, i) => <div key={i} style={spread && l.more ? { textAlign: 'justify', textAlignLast: 'justify', whiteSpace: 'normal' } : undefined}>{l.text.trimEnd() || '​'}</div>)}
+    <div data-object={a.id} data-kind="textbox" dir={isRtl(a) ? 'rtl' : 'ltr'} className="obj hit words" style={{ ...at(a.rect, a.rotation), ...lettering(a), ...a.spans ? { textDecorationLine: 'none' } : {}, opacity: a.opacity ?? 1 }}>
+      {lines.map((l, i) => <div key={i} style={spread && l.more ? { textAlign: 'justify', textAlignLast: 'justify', whiteSpace: 'normal' } : undefined}>{written(a, l) || '​'}</div>)}
     </div>
   )
 }

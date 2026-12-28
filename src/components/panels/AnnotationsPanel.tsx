@@ -2,6 +2,7 @@ import React from 'react'
 import { format } from 'date-fns'
 import { useAnnotationsStore, usePDFStore, usePick } from '../../store'
 import type { Annotation } from '../../store/types'
+import { isLoose } from '../../edit/geometry'
 import { openObject } from '../../edit/gestures'
 import { Icon, type IconName } from '../../ui/Icon'
 import { IconButton } from '../../ui/controls'
@@ -16,7 +17,8 @@ const says = (a: Annotation) => a.type === 'textbox' || a.type === 'sticky' ? a.
 export const AnnotationsPanel: React.FC = () => {
   const { annotations, removeAnnotation, select, selectedIds, deleteAllOnPage } = usePick(useAnnotationsStore, 'annotations', 'removeAnnotation', 'select', 'selectedIds', 'deleteAllOnPage')
   const { pageOrder, currentPage, setCurrentPage } = usePick(usePDFStore, 'pageOrder', 'currentPage', 'setCurrentPage')
-  const all = annotations.filter(a => !(a.type === 'textbox' && a.gone))
+  // The text of a page that was made here is the page itself
+  const all = annotations.filter(a => isLoose(a) && !a.flow)
   if (!all.length) return <p className="m" style={{ padding: 18, textAlign: 'center' }}>מה שתוסיף למסמך יופיע כאן: טקסט, סימונים, הערות וחתימות.</p>
   return (
     <div className="marks">

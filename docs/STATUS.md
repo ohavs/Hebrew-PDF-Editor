@@ -46,7 +46,7 @@ How to release: see CLAUDE.md.
 ### Waiting for the user
 
 - A PDF of their own made into Word (from 0.10.0) and opened in Word: it was checked in LibreOffice only. The same for Excel (from 0.11.0).
-- A page of their own that was photographed and made into Word (from 0.11.0). Only made-up pages were measured.
+- A page of their own that was photographed and made into a document (from 0.11.0), and from 0.12.0 changed in the editor. Only made-up pages were measured.
 - Scanning real pages with their own phone (from 0.7.0): that the camera opens, takes the picture by itself, and that the photograph is a full one and not only what the screen shows.
 - 0.2.0 is published (2026-12-22), both signatures checked against the public files. Install it on the PC and the phone. **On the phone, v0.1.0 must be uninstalled first**: it was signed with a test key.
 - Paper output of printing, and how it feels on a real phone. Neither can be checked in CI.
@@ -54,7 +54,7 @@ How to release: see CLAUDE.md.
 
 ## Known gaps
 
-- The limits of the old internals still apply (table in PLAN.md section 1): added text is saved as a picture. "Edit text" covers the old line and writes over it, so the old line is still in the file.
+- The limits of the old internals still apply (table in PLAN.md section 1): added text is saved as a picture, from 0.12.0 with its words behind it, unseen, so that it is found and copied. "Edit text" covers the old line and writes over it, so the old line is still in the file: **whoever saves, opens the file again and presses that line is given the old words**, and a search finds those. It goes with "edit existing text in the file itself", which the user put aside.
 - Flipbook from a URL is still subject to the other site's cross-origin rule, as on the website. The native side could fetch it instead.
 - Saving goes to Downloads, or on Windows over the file that was opened (from 0.5.0).
 - The Windows installer is not code-signed, so SmartScreen warns on the first install.
@@ -221,7 +221,7 @@ The user's wish of 2026-12-24, for print and with nothing leaving the device: a 
 - **`strokes.ts`** measures each word that was read: how high its letters are, how thick, in which colour and on which ground; whether the page is set in letters with feet. All words of a line, and of a page's few kinds of lines, are given one size.
 - **`marks.ts`** finds the lines, the coloured boxes and the drawings. What was not read stays a picture in its place, so nothing is lost. A stain or a shadow is not a picture: it has no edge.
 - **The letters are Arial or Times New Roman**, made as wide as they were. A typeface cannot be told from a scan for certain.
-- **Pages that nobody read are read first** (`readFirst` in `ocr/document.ts`), by "PDF ל-Word" and "PDF ל-Excel", with a way to stop. The scanner has a button for Word straight from its pages.
+- **Pages that nobody read are read first** (`readFirst` in `ocr/document.ts`), by "PDF ל-Word" and "PDF ל-Excel", with a way to stop. The scanner has a button of its own: see "A scan opens in the editor".
 - **Reading got better for it** (`src/ocr/`): dark boxes are turned light before the page is read (`ground.ts`); lines that words stand on are taken out (`rules.ts`); both models pass over a digit or a short word that stands alone, so such places are looked for (`missed.ts`), cut out, written some times beside each other and read as one word; the numbers of a list or of a table's first column are told by the ones around them (`listed`, `counted` in `words.ts`).
 - **A word or a number that is not sure is read again at two other sizes** (`readAgain`, `countAgain`). What both agree on, and is a word, is taken; a name comes back as it was. The page is the same to the eye when a letter is drawn a hair differently, and the models are not: the server's browser found this. **Measure with variations** of a page (a little turned, moved, pressed), not with one picture.
 - **A sum may not lose its point** (`points.ts`): the models pass over the point in 938.00, and 93800 is worse than a word with a wrong letter. The ink between the digits is looked at. It only adds what is missing.
@@ -237,6 +237,19 @@ The user's wish of 2026-12-24, for print and with nothing leaving the device: a 
 
   The same kind of documents as PDF files, not scanned: everything right (230 of 230 paragraphs, 522 of 522 cells).
 - **What does not come out well**: a pale box or the pale ground of a drawing is taken for paper in a photograph; addresses of mail and names of files between Hebrew words; thin letters set in 9 points or less. Real paper is worse than made-up pages: folds, stamps over text, old printers.
+
+### A scan opens in the editor (`src/layout/editor.ts`, `src/edit/flow.ts`, from 0.12.0)
+
+The user on 2026-12-28: "מסמך Word לעריכה" in the scanner asked for a file's name at once. It has to do its work and then open the editor, so that changes can be made. The file is saved from there, and only then is its name asked, with a choice of Word or PDF.
+
+- **`pagesOf`** makes blank pages with objects on them out of the same layout that goes to Word: a text box for each paragraph (`flow` on it says so), each list mark and each cell; lines and colours of tables, and backgrounds, as shapes that cannot be taken hold of (`fixed`); pictures. A paragraph is given the space between letters with which its lines break where they did. `useMadePages` opens them, always as a document of its own.
+- **`spans`** on a text box: stretches of it that look different (bold, colour). They follow their words when the text is changed (`respan`), and a look that is given to the whole box is theirs too. The box is plain while it is typed in.
+- **`flowed` makes room.** What is under a paragraph that grew goes down, in its own column; a table's row grows with its fullest cell. Places are always counted from where each piece was made (`Flow.y`) and never from where it is now, so taking the words out brings everything back. What does not go into the page any more takes the empty room in it first, and then the user is told. A piece that was moved by hand stays where it was put (`putBy`). It does not go on to another page.
+- **To Word** (`writeText`): the boxes are written into a PDF as real text, in a font that is only named, and that is laid out as any PDF. So whatever else was put on the page goes along. In a PDF to keep, a box is a picture as before, with its words behind it.
+- **How the words are written.** Hebrew word by word, and English and numbers together, in the order they are read, each where the browser draws it: `standing` in `src/edit/bidi.ts` holds the browser's rules for lines of both (a test compares it with the browser on 1,500 lines). A whole line at once came back in the wrong order from every reader. Where letters are close together a word gives up a little of its width, or the gap is not taken for a space.
+- Fonts have to be there before anything is measured (`needFont`). On the website the browser says of a font it never heard of that it is ready, so `ensureAnnotationFonts` is waited for.
+- `freeName` gives a number to a name without an ending too: such a document is neither a PDF nor a Word file until it is saved.
+- **Measuring:** `scripts/convert/editor.cjs` takes a folder of documents through the editor, and `structure.ts` compares what comes out as it does for the documents themselves. On 2026-12-28, 35 and 40 documents: text 195 of 196 and 230 of 230 paragraphs, all 484 and 522 cells, all 55 and 66 list items: the same as without the editor in between. Run it again after any change to `write.ts`, `bidi.ts`, `layout/editor.ts` or `read/order.ts`.
 
 ### Compressing (`src/utils/shrink.ts`, from 0.5.0)
 
@@ -306,9 +319,11 @@ Each version is complete and keeps all 17 tools. Every "engine" item needs phase
 | **0.10.0** | PDF to Word: the same document again, to be edited |
 | **0.11.0** | PDF to Excel with real tables and numbers; a scan or a photograph becomes a Word or Excel document |
 | **0.11.1** | Letters that a file prints twice, to look bold, are read once: pressing a line to edit it, copying, searching. A hyphen between a Hebrew letter and a number keeps its place |
+| **0.12.0** | A scan opens in the editor as a document of paragraphs, tables and pictures, to be changed there, and is saved as Word or as a PDF. Added text can be found and copied in the saved file. The small pictures of the pages show what was put on them |
 | Engine, no version yet | Out with 0.5.0: compress without turning pages into pictures; links; save over the original, with the version before it in the bin; covering that removes what is under it, by saving the page as a picture. Left: edit existing text in the file itself; removing covered text while the rest of the page stays text |
 | Camera | Scanning is out with 0.7.0 |
 | Later | Stylus with palm rejection |
+| **Maybe later** | Covering that takes out only the words under it, so that the rest of the page stays text. The user on 2026-12-28: put aside for now. **Do not start without their word** |
 | **Maybe later** | Quick filling of forms: name, address, telephone and identity number kept on the device only, and put into the fields with a tap. Light. The user on 2026-12-25: put aside for now. **Do not start without their word** |
 | **Maybe later** | Reading handwriting. The user on 2026-12-25: not now, keep it as an option, perhaps wanted one day. **Do not start without their word.** Today it stays a picture in its place. If they ask for it: first only examine models that run on the device (open ones for Hebrew handwriting exist, among them heb-ocr and HeOCR; nobody here has tried them), and tell them how many words come out right, how much they weigh and how long a page takes, before anything is built. The sites that hold them (another repository on GitHub, huggingface.co) were closed to the session, so the user has to allow them. A model should be downloaded only by those who turn it on: the whole Android app is 17 MB. A service outside the device is the last choice. **Ask before anything is sent off the device** |
 

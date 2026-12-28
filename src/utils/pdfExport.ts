@@ -125,7 +125,7 @@ export async function embedAnnotationsIntoPdf(
   let failed = 0
   for (const [idx, page] of pages.entries()) {
     const own = annotations.filter(a => a.pageIndex === idx)
-    if (own.length) failed += await bakeObjects(pdfDoc, page, pageMapper(totalRotation(idx), shown(page)), own)
+    if (own.length) failed += await bakeObjects(pdfDoc, page, pageMapper(totalRotation(idx), shown(page)), own, keepText)
   }
   // One choice for all covers, the one that is on the screen now
   const covers = new Map<number, Rect[]>(), { erase } = useUIStore.getState().styles.redact

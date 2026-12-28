@@ -75,14 +75,25 @@ export function readLine({ runs, rect }: Line, page?: Way): ReadLine {
   const seen = apart(joined([...runs].sort((a, b) => a.x - b.x)), page), all = runs.map(r => r.str).join('')
   const hebrew = count(all, HEBREW), latin = count(all, LATIN)
   // With much of both, by the rest of the page, or by where it begins
-  const begins = [...seen].reverse().find(p => p.way)?.way === 'rtl', stopped = page === 'rtl' && seen.length > 1 && !seen[0].way && /^[.,:;!?]+$/.test(seen[0].str) && seen[1].x - seen[0].x - seen[0].width < 0.1
+  const begins = [...seen].reverse().find(p => p.way)?.way === 'rtl', stopped = page === 'rtl' && seen.length > 1 && !seen[0].way && /^[.,:;!?]+$/.test(seen[0].str) && seen[1].x - seen[0].x - seen[0].width < rect.height * 0.06
   // A price has no letters. Between a number and a sign that stands apart from it, the page tells which is first
   const price = page === 'rtl' && !hebrew && !latin && seen.some((p, i) => !p.way && [seen[i - 1], seen[i + 1]].some(q => q?.way && between(p, q) > rect.height * SPACE))
   const way = (hebrew && (hebrew >= latin || (page === 'rtl' ? begins || hebrew * 3 >= latin : begins && hebrew * 3 >= latin))) || stopped || price ? 'rtl' : 'ltr'
   if (way === 'rtl') seen.reverse()
   // A sign between two English words belongs with them; any other goes with the line
   // but not a bracket with Hebrew between it and its other half
-  const holds = (i: number) => { for (const [open, step] of [['(', 1], [')', -1], ['[', 1], [']', -1]] as const) if (seen[i].str.includes(open)) for (let j = i + step * (way === 'rtl' ? -1 : 1), k = 0; j >= 0 && j < seen.length && k < 40; j += step * (way === 'rtl' ? -1 : 1), k++) { if (seen[j].str.includes(TURNED[open])) break; if (seen[j].way === way) return true } return false }
+  const holds = (i: number) => {
+    for (const [open, step] of [['(', 1], [')', -1], ['[', 1], [']', -1]] as const) if (seen[i].str.includes(open)) {
+      const on = step * (way === 'rtl' ? -1 : 1), half = TURNED[open]
+      for (let j = i + on, k = 0; j >= 0 && j < seen.length && k < 40; j += on, k++) {
+        const { str } = seen[j], at = on > 0 ? str.indexOf(half) : str.lastIndexOf(half)
+        // The other half may come together with the word next to it
+        if (at >= 0) { if (seen[j].way === way && count(on > 0 ? str.slice(0, at) : str.slice(at + 1), HEBREW)) return true; break }
+        if (seen[j].way === way) return true
+      }
+    }
+    return false
+  }
   const ways = seen.map((p, i) => {
     if (p.way) return p.way
     if (way === 'rtl' && holds(i)) return way

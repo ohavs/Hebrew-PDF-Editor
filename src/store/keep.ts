@@ -1,16 +1,19 @@
 import { useAnnotationsStore, usePDFStore, useUIStore } from '.'
+import { paintObjects } from '../edit/paint'
 import { renderThumbnail } from '../render/pages'
 import { getMeta, hasFile, saveSession, sessionIdForName, type PdfSession } from '../utils/sessions'
 import { useLibrary } from './library'
+import type { Annotation } from './types'
 
 // Wide enough to stay sharp while it grows into the page
 const THUMB_WIDTH = 360
 
 // Build a small thumbnail dataURL from the first page of the loaded doc.
-async function buildThumbnail(pdfDoc: any, pageIndex: number, turned: number): Promise<string> {
+async function buildThumbnail(pdfDoc: any, pageIndex: number, turned: number, objects: Annotation[]): Promise<string> {
   const canvas = document.createElement('canvas')
   canvas.width = 0
   await renderThumbnail(pdfDoc, pageIndex, canvas, THUMB_WIDTH, turned)
+  if (canvas.width && objects.length) await paintObjects(canvas, objects, THUMB_WIDTH / (usePDFStore.getState().pageInfos[pageIndex]?.width ?? 595))
   return canvas.width ? canvas.toDataURL('image/jpeg', 0.75) : ''
 }
 
@@ -39,7 +42,9 @@ async function persist(pdf: ReturnType<typeof usePDFStore.getState>, ann: Return
   const first = pdf.pageOrder[0] ?? 0
   const turned = pdf.pageInfos[first]?.rotation || 0
   const bytes = pdf.pdfBytes!
-  const thumbOf = [bytes.byteLength, first, turned].join()
+  // What was put on the first page is seen in its picture: how much there is of it tells when that is to be drawn again
+  const on = ann.annotations.filter(a => a.pageIndex === first), amount = on.reduce((n, a) => n + 1 + ('content' in a ? a.content.length : 0), 0)
+  const thumbOf = [bytes.byteLength, first, turned, ...amount ? [amount] : []].join()
   const pictured = existing?.thumbOf === thumbOf && !!existing.thumbnail
 
   const kept = keptAs.get(bytes)
@@ -74,7 +79,7 @@ async function persist(pdf: ReturnType<typeof usePDFStore.getState>, ann: Return
     keptAs.set(bytes, file)
     useLibrary.getState().refresh()
     // The work first: whoever closes the app a moment later has it. The picture can wait.
-    const thumbnail = !pictured && pdf.pdfDoc && await buildThumbnail(pdf.pdfDoc, first, turned)
+    const thumbnail = !pictured && pdf.pdfDoc && await buildThumbnail(pdf.pdfDoc, first, turned, on)
     if (!thumbnail) return
     await saveSession({ ...session, thumbnail, thumbOf })
     useLibrary.getState().refresh()

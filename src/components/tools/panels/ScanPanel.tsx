@@ -3,8 +3,9 @@ import { useNavigate } from 'react-router-dom'
 import { usePDFStore, useUIStore, usePick } from '../../../store'
 import { useIsMobile } from '../../../hooks/useIsMobile'
 import { useGridReorder } from '../../../hooks/useGridReorder'
+import { useMadePages } from '../../../hooks/useMadePages'
 import { usePageOps } from '../../../hooks/usePageOps'
-import { downloadBlob, triggerDownload } from '../../../utils/pdfExport'
+import { downloadBlob } from '../../../utils/pdfExport'
 import { askFileName } from '../../ui/PromptDialog'
 import { Camera } from '../../../scan/Camera'
 import { LOOKS, PageView } from '../../../scan/PageView'
@@ -26,7 +27,7 @@ export const ScanPanel: React.FC = () => {
   const { shots, look } = usePages()
   const { pdfDoc, fileName } = usePick(usePDFStore, 'pdfDoc', 'fileName')
   const { addToast } = usePick(useUIStore, 'addToast')
-  const { addPages } = usePageOps()
+  const { addPages } = usePageOps(), openMade = useMadePages()
   const [camera, setCamera] = useState(false), [page, setPage] = useState<number | null>(null), [busy, setBusy] = useState('')
 
   useEffect(() => {
@@ -73,17 +74,15 @@ export const ScanPanel: React.FC = () => {
     await downloadBlob(await scanToPdf(made, await readAll(made)), name)
     useWritten.setState({ done: true })
   })
-  /** The same page again, written anew: to be changed as any other document */
+  /** The same pages again, written anew, and open to be changed. They are saved from there, as Word or as a PDF */
   const word = () => work('word', async () => {
-    const name = await askFileName(`סריקה ${today()}.docx`, '.docx')
-    if (!name) return
     const { scanToPdf } = await import('../../../scan/write'), made = await allMade(), words = await readAll(made)
     if (words.length < made.length) return
-    const doc = await loadEditedForRender(() => scanToPdf(made, words), true), docx = await (await import('../../../layout/word')).wordOf(doc).finally(() => doc.destroy())
-    if (!docx) return addToast('לא נמצא בצילום טקסט מודפס שאפשר לקרוא', 'warning')
-    await triggerDownload(new Blob([docx.buffer as ArrayBuffer], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }), name)
-    addToast('קובץ Word ירד. כדאי לעבור עליו מול הדף', 'success')
-    useWritten.setState({ done: true })
+    const doc = await loadEditedForRender(() => scanToPdf(made, words), true), pages = await (await import('../../../layout/editor')).pagesOf(doc).finally(() => doc.destroy())
+    if (pages.every(p => p.bare)) return addToast('לא נמצא בצילום טקסט מודפס שאפשר לקרוא', 'warning')
+    if (!await openMade(pages, `סריקה ${today()}`)) return
+    addToast('המסמך מוכן לעריכה', 'success')
+    navigate('/editor')
   })
   const append = () => work('add', async () => {
     const { addShots } = await import('../../../scan/write'), made = await allMade(), words = await readAll(made)

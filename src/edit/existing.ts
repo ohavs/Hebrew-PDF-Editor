@@ -84,6 +84,7 @@ export async function explain(page: number, at: Point, why: 'no-text-layer' | 'u
   const mark = (await pageMarks(usePDFStore.getState().pdfDoc, page).catch(() => [])).find(m =>
     at.x >= m.rect.x && at.x <= m.rect.x + m.rect.width && at.y >= m.rect.y && at.y <= m.rect.y + m.rect.height)
   if (mark) addToast(`זהו ${markLabel(mark)} שהגיע עם הקובץ, לא טקסט של העמוד. אפשר להסיר אותו בכלי "סימנים בקובץ".`, 'warning')
+  else if (useAnnotationsStore.getState().annotations.some(a => a.flow && a.pageIndex === page)) addToast('אין כאן טקסט. לוחצים על המילים עצמן, או מוסיפים תיבת טקסט', 'warning')
   else if (why === 'no-text-layer') addToast('הדף הזה הוא תמונה. אחרי הכלי "זיהוי טקסט" אפשר לתקן בו שורות.', 'warning')
   else if (why === 'unreadable-text') addToast('יש בדף טקסט, אבל הגופן שלו לא מאפשר לקרוא אותו. אפשר לכסות ולכתוב מחדש בתיבת טקסט.', 'warning')
   else addToast('אין כאן טקסט. לוחצים על השורה עצמה', 'warning')

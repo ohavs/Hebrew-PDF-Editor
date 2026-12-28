@@ -98,8 +98,8 @@ export function sessionIdForName(name: string): string {
 export function freeName(name: string, taken: Set<string>): string {
   if (!taken.has(sessionIdForName(name))) return name
   // An id holds the start of the name only, and the number has to be in it
-  const base = name.replace(/( \(\d+\))?\.pdf$/i, '').slice(0, 52).trimEnd()
-  for (let n = 2; ; n++) if (!taken.has(sessionIdForName(`${base} (${n}).pdf`))) return `${base} (${n}).pdf`
+  const [, whole, , ext = ''] = /^(.*?)( \(\d+\))?(\.pdf)?$/is.exec(name)!, base = whole.slice(0, 52).trimEnd()
+  for (let n = 2; ; n++) if (!taken.has(sessionIdForName(`${base} (${n})${ext}`))) return `${base} (${n})${ext}`
 }
 
 export class StorageFullError extends Error {

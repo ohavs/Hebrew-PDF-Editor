@@ -29,6 +29,9 @@ export const overlap = (a: Rect, b: Rect) =>
 export const rectOf = (a: Point, b: Point): Rect =>
   ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.abs(a.x - b.x), height: Math.abs(a.y - b.y) })
 
+/** What can be taken hold of: not the cover that a deleted text left, nor the lines of a page that was made here. */
+export const isLoose = (a: Annotation) => !a.fixed && !(a.type === 'textbox' && a.gone)
+
 export const isLine = (a: Annotation) => a.type === 'shape' && (a.shape === 'line' || a.shape === 'arrow')
 /** The two ends of a line or an arrow. */
 export function ends(a: { rect: Rect; points?: [Point, Point] }): [Point, Point] {
@@ -109,6 +112,7 @@ export function turnedWithPage<A extends Annotation>(a: A, pageHeight: number): 
   const p = (q: Point) => ({ x: pageHeight - q.y, y: q.x })
   const box = (r: Rect) => around(corners(r).map(p))
   const next: any = { ...a }
+  delete next.flow
   if (a.type === 'draw') next.points = a.points.map(p)
   else if (a.type === 'sticky') { const at = p({ x: a.position.x, y: a.position.y + PIN }); next.position = at }
   else if (a.type === 'textbox' || a.type === 'stamp' || a.type === 'image' || a.type === 'signature') {

@@ -8,8 +8,9 @@ import type {
   PageInfo, HistoryEntry, TextBoxAnnotation
 } from './types'
 import { ensureAnnotationFonts } from '../utils/textUtils'
-import { moved, turnedWithPage } from '../edit/geometry'
-import { settled } from '../edit/text'
+import { flowed, putBy } from '../edit/flow'
+import { isLoose, moved, turnedWithPage } from '../edit/geometry'
+import { respan, settled } from '../edit/text'
 import { STYLES, type Styles } from '../edit/styles'
 
 /**
@@ -75,6 +76,7 @@ interface UIState {
     /** A line under the field, for explaining what went wrong. */
     hint: string
     note: string
+    kinds: Array<{ value: string; label: string }>
     resolve: ((v: string | null) => void) | null
   }
 
@@ -126,6 +128,8 @@ interface UIState {
     hint?: string
     /** What may be written, as long as nothing was wrong */
     note?: string
+    /** Endings to choose from, each with what it is called. What is chosen comes with the answer */
+    kinds?: Array<{ value: string; label: string }>
   }) => Promise<string | null>
   resolvePrompt: (v: string | null) => void
   setAuthorName: (n: string) => void
@@ -165,7 +169,7 @@ export const useUIStore = create<UIState>()((set, get) => ({
   },
   promptDialog: {
     open: false, title: '', value: '', suffix: '',
-    password: false, confirmLabel: 'אישור', hint: '', note: '', resolve: null,
+    password: false, confirmLabel: 'אישור', hint: '', note: '', kinds: [], resolve: null,
   },
 
   styles: savedStyles(),
@@ -257,6 +261,7 @@ export const useUIStore = create<UIState>()((set, get) => ({
         confirmLabel: opts.confirmLabel || 'אישור',
         hint: opts.hint || '',
         note: opts.note || '',
+        kinds: opts.kinds || [],
         resolve,
       },
     })
@@ -532,6 +537,28 @@ interface AnnotationsState {
   saveToStorage: (fileName: string) => void
 }
 
+/** Looks that a text box and a stretch of it can both have. */
+const LOOKS = ['fontWeight', 'fontStyle', 'textDecoration', 'color'] as const
+/** Where some of its words look different, they keep to their words, and a look that is given to the whole box is theirs too. */
+function relooked(next: Annotation, was: Annotation, patch: Partial<Annotation>): Annotation {
+  if (next.type !== 'textbox' || was.type !== 'textbox' || !was.spans || 'spans' in patch) return next
+  let spans = next.content === was.content ? was.spans : respan(was.spans, was.content, next.content)
+  const given = LOOKS.filter(k => k in patch)
+  if (given.length) spans = spans.map(s => { const rest = { ...s }; for (const k of given) delete rest[k]; return rest }).filter(s => Object.keys(s).length > 2)
+  return { ...next, spans: spans.length ? spans : undefined }
+}
+
+const fullPages = new Set<number>()
+/** After something on these pages has grown: see edit/flow.ts */
+export function reflow(pages: number[]) {
+  for (const page of new Set(pages)) {
+    const { all, full } = flowed(useAnnotationsStore.getState().annotations, page, usePDFStore.getState().pageInfos[page]?.height ?? 842)
+    useAnnotationsStore.setState({ annotations: all })
+    if (full && !fullPages.has(page)) useUIStore.getState().addToast('אין בדף מקום לכל הטקסט. אפשר לקצר אותו, או להקטין את האותיות', 'warning')
+    if (full) fullPages.add(page); else fullPages.delete(page)
+  }
+}
+
 const chosen = (ids: string[]) => ({ selectedIds: ids, selectedId: ids[ids.length - 1] ?? null })
 let row = '', rowAt = 0
 
@@ -572,15 +599,18 @@ export const useAnnotationsStore = create<AnnotationsState>()(subscribeWithSelec
       annotations: s.annotations.map(a => {
         const patch = patches[a.id]
         if (!patch) return a
-        const next = { ...a, ...patch } as Annotation
+        const next = putBy(relooked({ ...a, ...patch } as Annotation, a, patch), a)
         return next.type === 'textbox' ? settled(next, pageInfos[next.pageIndex] ?? { width: 595 }) : next
       }),
       future: [],
     }))
+    reflow(get().annotations.filter(a => a.flow && patches[a.id]).map(a => a.pageIndex))
     usePDFStore.getState().setHasUnsavedChanges(true)
   },
   deleteAnnotation: (id) => {
+    const gone = get().annotations.find(a => a.id === id)
     set((s) => ({ annotations: s.annotations.filter(a => a.id !== id), ...chosen(s.selectedIds.filter(x => x !== id)) }))
+    if (gone?.flow) reflow([gone.pageIndex])
     usePDFStore.getState().setHasUnsavedChanges(true)
   },
 
@@ -595,6 +625,7 @@ export const useAnnotationsStore = create<AnnotationsState>()(subscribeWithSelec
       annotations: s.annotations.flatMap(a => !ids.includes(a.id) ? [a] : a.type === 'textbox' && a.cover && !a.gone ? [{ ...a, gone: true, content: '' } as TextBoxAnnotation] : []),
       ...chosen([]),
     }))
+    reflow(gone.filter(a => a.flow).map(a => a.pageIndex))
     usePDFStore.getState().setHasUnsavedChanges(true)
     useUIStore.getState().addToast(gone.length > 1 ? `${gone.length} אובייקטים נמחקו מהדף` : 'נמחק מהדף', 'info', () => {
       get().pushHistory()
@@ -603,6 +634,7 @@ export const useAnnotationsStore = create<AnnotationsState>()(subscribeWithSelec
         for (const a of gone) list.splice(Math.min(before.indexOf(a), list.length), 0, a)
         return { annotations: list }
       })
+      reflow(gone.filter(a => a.flow).map(a => a.pageIndex))
       usePDFStore.getState().setHasUnsavedChanges(true)
     })
   },
@@ -617,7 +649,9 @@ export const useAnnotationsStore = create<AnnotationsState>()(subscribeWithSelec
         // one on this page and not the next one in the list
         const mates = list.map((b, i) => ({ b, i })).filter(x => x.b.pageIndex === a.pageIndex)
         const pos = mates.findIndex(x => x.i === from)
-        const at = to === 'front' ? mates.length - 1 : to === 'back' ? 0 : to === 'forward' ? Math.min(pos + 1, mates.length - 1) : Math.max(pos - 1, 0)
+        // Nothing goes under the lines of the page itself
+        const low = mates.filter(x => x.b.fixed).length
+        const at = to === 'front' ? mates.length - 1 : to === 'back' ? low : to === 'forward' ? Math.min(pos + 1, mates.length - 1) : Math.max(pos - 1, low)
         list.splice(from, 1)
         list.splice(mates[at].i, 0, a)
       }
@@ -635,13 +669,14 @@ export const useAnnotationsStore = create<AnnotationsState>()(subscribeWithSelec
       const copy = { ...a, ...moved(a, dx, dy), id: uuidv4(), createdAt: Date.now(), pageIndex } as Annotation
       // The page's own text is covered once; a copy is just text
       if (copy.type === 'textbox') delete copy.cover
+      delete copy.flow
       return copy
     })
     set((s) => ({ annotations: [...s.annotations, ...copies], future: [], ...chosen(copies.map(a => a.id)) }))
     usePDFStore.getState().setHasUnsavedChanges(true)
   },
 
-  deleteAllOnPage: (pageIndex) => get().remove(get().annotations.filter(a => a.pageIndex === pageIndex && !(a.type === 'textbox' && a.gone)).map(a => a.id)),
+  deleteAllOnPage: (pageIndex) => get().remove(get().annotations.filter(a => a.pageIndex === pageIndex && isLoose(a) && !a.flow).map(a => a.id)),
   selectAnnotation: (id) => get().select(id ? [id] : []),
   select: (ids) => { const s = get().selectedIds; if (ids.length !== s.length || ids.some((id, i) => id !== s[i])) set(chosen(ids)) },
 

@@ -3,6 +3,7 @@ import { useAnnotationsStore, useUIStore } from '../store'
 import { useInsertImage } from '../hooks/useInsertImage'
 import { Icon, type IconName } from '../ui/Icon'
 import { Popover } from '../ui/Popover'
+import { isLoose } from './geometry'
 import { linkSelected } from './link'
 import { ACTIONS, holdsObjects, put, type Action } from './actions'
 import { copySelected, markSelected, useSelected } from '../read/selection'
@@ -31,7 +32,7 @@ export const ContextMenu: React.FC = () => {
     } catch { /* not allowed to look */ }
     useUIStore.getState().addToast('אין כאן מה להדביק. אפשר גם עם Ctrl+V', 'info')
   }
-  const all = () => useAnnotationsStore.getState().select(useAnnotationsStore.getState().annotations.filter(a => a.pageIndex === page).map(a => a.id))
+  const all = () => useAnnotationsStore.getState().select(useAnnotationsStore.getState().annotations.filter(a => a.pageIndex === page && isLoose(a)).map(a => a.id))
 
   return (
     <Popover anchor={menu} onClose={close} label="תפריט" className="ctxmenu">

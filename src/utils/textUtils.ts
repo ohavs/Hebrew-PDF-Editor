@@ -42,14 +42,19 @@ export const FONT_SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 28, 32, 36,
 
 // Annotation fonts load lazily (first time the text tool is used) instead of
 // blocking every visitor's first paint with 9 font families.
-let annotationFontsLoaded = false
-export function ensureAnnotationFonts() {
-  if (isNative || annotationFontsLoaded) return // the app carries its fonts
-  annotationFontsLoaded = true
+let annotationFonts: Promise<unknown> | undefined
+/** Resolves once the browser knows of them. Until then it says of any font that it is there, and measures with another. */
+export function ensureAnnotationFonts(): Promise<unknown> {
+  if (isNative) return Promise.resolve() // the app carries its fonts
+  if (annotationFonts) return annotationFonts
   const link = document.createElement('link')
   link.rel = 'stylesheet'
   link.href = 'https://fonts.googleapis.com/css2?family=Noto+Sans+Hebrew:wght@400;500;700&family=Frank+Ruhl+Libre:wght@400;500;700&family=Assistant:wght@400;600&family=David+Libre:wght@400;500;700&family=Rubik:wght@400;500;600&display=swap'
-  document.head.appendChild(link)
+  return annotationFonts = new Promise(done => {
+    link.onload = link.onerror = done
+    setTimeout(done, 4000)
+    document.head.appendChild(link)
+  })
 }
 
 export function getFontCSSString(font: string, size: number, bold: boolean, italic: boolean): string {

@@ -3,7 +3,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { useAnnotationsStore, usePDFStore, useUIStore } from '../store'
 import type { Annotation, HighlightAnnotation, Rect, TextBoxAnnotation } from '../store/types'
 import { useIsMobile } from '../hooks/useIsMobile'
-import { bounds, ends, frame, isLine, PIN, turnOf, union } from './geometry'
+import { bounds, ends, frame, inside, isLine, PIN, turnOf, union } from './geometry'
 import { newSignature, newStamp } from './gestures'
 import { Beside } from './Beside'
 import { NoteCard } from './NoteCard'
@@ -94,6 +94,8 @@ const Editable: React.FC<{ pageIndex: number; zoom: number }> = ({ pageIndex, zo
   const pdfDoc = usePDFStore(s => s.pdfDoc), texts = usePDFStore(s => s.texts)
   const at = useEdit(s => s.over?.page === pageIndex ? s.over.at : null)
   const taken = useAnnotationsStore(useShallow(s => s.annotations.flatMap(a => a.type === 'textbox' && a.cover && a.pageIndex === pageIndex ? [a.cover.rect.y + a.cover.rect.height / 2] : [])))
+  // On a page that was made here the text is in boxes of its own
+  const own = useAnnotationsStore(useShallow(s => s.annotations.filter((a): a is TextBoxAnnotation => a.type === 'textbox' && !!a.flow && !a.gone && a.pageIndex === pageIndex))), typing = useEdit(s => s.typing)
   const [, read] = useState(0)
   useEffect(() => { let live = true; readText(pdfDoc, pageIndex).then(() => { if (live) read(n => n + 1) }); return () => { live = false } }, [pdfDoc, texts, pageIndex])
   const text = known(pdfDoc, pageIndex), lines = text?.lines ?? []
@@ -104,6 +106,7 @@ const Editable: React.FC<{ pageIndex: number; zoom: number }> = ({ pageIndex, zo
     <div data-text-edit-layer style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
       {lines.map((l, i) => taken.some(y => y > l.rect.y && y < l.rect.y + l.rect.height) ? null
         : <i key={i} className={`editable ${l === over ? 'on' : ''}`} data-text-edit-hover={l === over || undefined} style={px(l.rect, zoom)} />)}
+      {own.map(a => a.id === typing || turnOf(a) ? null : <i key={a.id} className={`editable ${at && inside(at, a.rect) ? 'on' : ''}`} style={px(a.rect, zoom)} />)}
     </div>
   )
 }

@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { PasswordError, keepPassword, passwordOf, unlock } from '../../utils/lock'
 import { useUIStore, usePick } from '../../store'
 import { Sheet } from '../../ui/Sheet'
+import { Seg } from '../../ui/controls'
 
 /**
  * Text-input dialog (file names etc.) — the input counterpart of
@@ -9,12 +10,12 @@ import { Sheet } from '../../ui/Sheet'
  */
 export const PromptDialog: React.FC = () => {
   const { promptDialog, resolvePrompt } = usePick(useUIStore, 'promptDialog', 'resolvePrompt')
-  const { open, title, value, suffix, password, confirmLabel, hint, note } = promptDialog
-  const [text, setText] = useState(value)
+  const { open, title, value, suffix, password, confirmLabel, hint, note, kinds } = promptDialog
+  const [text, setText] = useState(value), [kind, setKind] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
 
   // Before it is seen: set any later, it would wipe out what was typed at once
-  useLayoutEffect(() => { if (open) setText(value) }, [open, value])
+  useLayoutEffect(() => { if (open) { setText(value); setKind(kinds[0]?.value ?? '') } }, [open, value, kinds])
   useEffect(() => {
     if (!open) return
     const t = setTimeout(() => { inputRef.current?.focus(); inputRef.current?.select() }, 60)
@@ -23,7 +24,7 @@ export const PromptDialog: React.FC = () => {
 
   const submit = () => {
     const v = text.trim()
-    if (v) resolvePrompt(v)
+    if (v) resolvePrompt(v + kind)
   }
 
   return (
@@ -42,8 +43,9 @@ export const PromptDialog: React.FC = () => {
           dir={password ? 'ltr' : 'auto'}
           style={{ textAlign: 'center' }}
         />
-        {suffix && <b style={{ color: 'var(--mute)' }}>{suffix}</b>}
+        {(kind || suffix) && <b style={{ color: 'var(--mute)' }}>{kind || suffix}</b>}
       </div>
+      {kinds.length > 0 && <Seg label="סוג הקובץ" value={kind} options={kinds} onChange={v => setKind(v)} />}
       {hint && <div role="alert" style={{ color: 'var(--red)', fontWeight: 600, textAlign: 'center' }}>{hint}</div>}
       {note && !hint && <p className="m" style={{ textAlign: 'center' }}>{note}</p>}
       <div className="row">
@@ -56,17 +58,19 @@ export const PromptDialog: React.FC = () => {
 
 /**
  * Ask for a file name before a download. Returns the full name with the
- * given extension, or null if the user cancelled.
+ * given extension, or null if the user cancelled. Where it can be a file of
+ * several `kinds`, the name comes back with the ending that was chosen.
  */
-export async function askFileName(defaultFullName: string, ext: string): Promise<string | null> {
+export async function askFileName(defaultFullName: string, ext: string, kinds?: Array<{ value: string; label: string }>): Promise<string | null> {
   const base = defaultFullName.replace(new RegExp(`\\${ext}$`, 'i'), '')
   const name = await useUIStore.getState().promptText({
     title: 'שם הקובץ להורדה',
     value: base,
     suffix: ext,
     confirmLabel: 'הורד',
+    kinds,
   })
-  if (name === null) return null
+  if (name === null || kinds) return name
   return name.replace(new RegExp(`\\${ext}$`, 'i'), '') + ext
 }
 

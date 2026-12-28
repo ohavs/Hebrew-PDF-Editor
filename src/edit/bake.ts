@@ -8,7 +8,8 @@ import { arrowPath, boxPath, centre, ellipsePath, ends, PIN, strips, strokePath,
 import { addLinks } from './link'
 import { pictureOfStamp, STAMP_OPACITY } from './stamp'
 import { solid } from './styles'
-import { needFont, pictureOfText } from './text'
+import { beyond, needFont, pictureOfText } from './text'
+import { writeText } from './write'
 
 /** From places on the page as it is seen to places in the file. */
 export interface Mapper { point: (p: Point) => Point; turn: number }
@@ -108,8 +109,8 @@ function addNote(pdf: PDFDocument, page: PDFPage, map: Mapper, a: StickyAnnotati
   })))
 }
 
-/** Puts one page's objects into the file, in the order they lie on the screen. */
-export async function bakeObjects(pdf: PDFDocument, page: PDFPage, map: Mapper, objects: Annotation[]) {
+/** Puts one page's objects into the file, in the order they lie on the screen. `asText`: the text boxes are written as text, for whoever takes it out of the file. */
+export async function bakeObjects(pdf: PDFDocument, page: PDFPage, map: Mapper, objects: Annotation[], asText = false) {
   const each = async (list: Annotation[], draw: (a: any) => unknown) => {
     // One that cannot be drawn does not take the others with it
     for (const a of list) try { await draw(a) } catch (e) { console.error('object not written', a.type, e); failed++ }
@@ -122,9 +123,12 @@ export async function bakeObjects(pdf: PDFDocument, page: PDFPage, map: Mapper, 
     switch (a.type) {
       case 'textbox': {
         if (a.gone || (!a.content.trim() && !a.backgroundColor && !a.borderWidth)) return
+        if (asText) return writeText(pdf, page, map, a, true)
         await needFont(a)
-        const edge = (a.borderWidth ?? 0) / 2, r = a.rect
-        return drawPicture(page, map, await embedCanvas(pdf, pictureOfText(a)), { x: r.x - edge, y: r.y - edge, width: r.width + edge * 2, height: r.height + edge * 2 }, turnOf(a), a.opacity ?? 1)
+        const edge = beyond(a), r = a.rect
+        drawPicture(page, map, await embedCanvas(pdf, pictureOfText(a, 4, edge)), { x: r.x - edge, y: r.y - edge, width: r.width + edge * 2, height: r.height + edge * 2 }, turnOf(a), a.opacity ?? 1)
+        // The words that a cover hides are still there, and would be found twice
+        return a.cover ? undefined : writeText(pdf, page, map, a, false)
       }
       case 'stamp': return drawPicture(page, map, await embedCanvas(pdf, pictureOfStamp(a)), a.rect, turnOf(a), a.opacity ?? STAMP_OPACITY)
       case 'signature': return drawPicture(page, map, await embedImage(pdf, a.imageData), a.rect, turnOf(a), a.opacity ?? 1)

@@ -22,6 +22,37 @@ export interface BaseAnnotation {
   author?: string
   /** Where it leads in the saved file: see edit/link.ts */
   link?: string
+  /** Its place on a page that was made here, where what is over it pushes it down. See edit/flow.ts */
+  flow?: Flow
+  /** The lines and colours of such a page: seen, and not taken hold of */
+  fixed?: boolean
+}
+
+export interface Flow {
+  /** Which part of the page, one under the other, and which column of it */
+  part: number
+  column: number
+  /** Where it is as long as nothing over it has grown */
+  y: number
+  height: number
+  /** What ends over this pushes it. One that was moved by hand has none, and stays */
+  at?: number
+  /** Of a text: where it ends, and pushes from there */
+  low?: number
+  /** Of a text in a table: its cell, where that ends, and how much more goes in before it has to grow */
+  cell?: { n: number; end: number; free: number }
+}
+
+/** A stretch of a text box that looks different from the rest of it. */
+export interface Span {
+  from: number
+  to: number
+  fontWeight?: string
+  fontStyle?: string
+  textDecoration?: string
+  color?: string
+  /** Behind the letters */
+  backgroundColor?: string
 }
 
 export interface HighlightAnnotation extends BaseAnnotation {
@@ -94,6 +125,8 @@ export interface TextBoxAnnotation extends BaseAnnotation {
   cover?: { rect: Rect; color: string }
   /** The replaced text was deleted: only the cover is left. */
   gone?: boolean
+  /** In the order of the text, and not over each other */
+  spans?: Span[]
 }
 
 export interface StickyAnnotation extends BaseAnnotation {
