@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { usePDFStore, useUIStore, usePick } from '../../store'
 import { menuAt, pointerDown, pointerOver } from '../../edit/gestures'
+import { penIsNear } from '../../edit/pen'
 import { useEdit } from '../../edit/state'
 import { takePlace, useTabs } from '../../store/tabs'
 import { pageTurning, slideIn, spreads, useDisplay } from '../../read/view'
@@ -148,7 +149,8 @@ export const PDFViewer: React.FC<{ emptyState?: React.ReactNode; footer?: React.
       return { dist: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 }
     }
     const onTouchStart = (e: TouchEvent) => {
-      if (e.touches.length !== 2) return
+      // A pen and the hand that holds it are no two fingers
+      if (e.touches.length !== 2 || penIsNear()) return
       e.preventDefault()
       const at = read(e), zoom = usePDFStore.getState().zoom
       pinch = { ...at, zoom, to: zoom, nowX: at.x, nowY: at.y }

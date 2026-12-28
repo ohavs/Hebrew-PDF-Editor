@@ -7,6 +7,7 @@ import { around, bounds, centre, ends, erased, fitted, frame, isLoose, moved, ov
 import { boxFor, dress, explain } from './existing'
 import { known, readText } from './pageText'
 import { gripDown, marked, overText, restDown, selectDown, unselect, wordsBetween } from '../read/selection'
+import { fingerMoves, isHand } from './pen'
 import { edit, useEdit } from './state'
 import { caretAt, layout, settled, styleOf } from './text'
 import { stampSize } from './stamp'
@@ -108,7 +109,8 @@ export function follow(e: PointerEvent, { slop = 3, scroll = false, start, each,
   }
   const abort = () => { stop(); if (going) noted(); cancel?.() }
   const onAway = (ev: PointerEvent) => { if (ev.pointerId === id) abort() }
-  const onSecond = (ev: PointerEvent) => { if (ev.pointerType === 'touch' && ev.pointerId !== id) abort() }
+  // Under a pen it is the hand that holds it
+  const onSecond = (ev: PointerEvent) => { if (ev.pointerType === 'touch' && e.pointerType !== 'pen' && ev.pointerId !== id) abort() }
   window.addEventListener('touchmove', ours, { passive: false })
   window.addEventListener('pointermove', onMove)
   window.addEventListener('pointerup', onUp)
@@ -565,10 +567,47 @@ export function newSignature(page: number, at: Point): Annotation | null {
   return s && draft<SignatureAnnotation>(page, { type: 'signature', rect: placed(page, at, s.width, s.height), imageData: s.imageData, rotation: 0 })
 }
 
+/** A finger moves the page, where the browser was told to leave it to us. */
+function scrollDown(e: PointerEvent) {
+  const box = scroller()
+  let x = e.clientX, y = e.clientY, at = e.timeStamp, vx = 0, vy = 0
+  follow(e, {
+    slop: 8,
+    start: ev => { x = ev.clientX; y = ev.clientY },
+    move: ev => {
+      const dx = x - ev.clientX, dy = y - ev.clientY, dt = Math.max(1, ev.timeStamp - at)
+      if (!dx && !dy) return
+      box.scrollBy(dx, dy)
+      vx = vx * 0.3 + dx / dt * 0.7; vy = vy * 0.3 + dy / dt * 0.7
+      x = ev.clientX; y = ev.clientY; at = ev.timeStamp
+    },
+    // Let go on the way, it runs on and comes to rest
+    end: (moved, ev) => {
+      if (!moved || ev.timeStamp - at > 80) return
+      let was = performance.now(), stopped = false
+      const stop = () => { stopped = true }
+      window.addEventListener('pointerdown', stop, { capture: true, once: true })
+      const run = (now: number) => {
+        const dt = Math.max(0, now - was), less = 0.996 ** dt
+        was = now
+        box.scrollBy(vx * dt, vy * dt)
+        vx *= less; vy *= less
+        if (!stopped && Math.hypot(vx, vy) > 0.03) requestAnimationFrame(run); else window.removeEventListener('pointerdown', stop, true)
+      }
+      requestAnimationFrame(run)
+    },
+  })
+}
+
 // ── In ──────────────────────────────────────────────────────────────────────
 
+/** One finger draws with these, and the page stays where it is */
+const DRAWS = new Set(['highlight', 'underline', 'strikethrough', 'draw', 'eraser', 'shapes', 'redact'])
+
 export function pointerDown(e: PointerEvent) {
-  if (e.button !== 0 || !e.isPrimary) return
+  // A pen can be turned around, to its other end
+  const rubs = e.pointerType === 'pen' && e.button === 5
+  if (e.button !== 0 && !rubs || !e.isPrimary || isHand(e)) return
   const t = e.target as Element
   if (t.closest('[data-ui], button, input, select, textarea, a')) return
   if (useEdit.getState().menu) edit({ menu: null })
@@ -594,6 +633,10 @@ export function pointerDown(e: PointerEvent) {
   if (words >= 0) restDown(e, page, words)
   if (tool === 'select' || tool === 'image' || tool === 'toolbox') return onPage && id ? objectDown(e, page, id) : emptyDown(e, onPage ? page : null)
   if (!onPage) { doc().select([]); return }
+  if (DRAWS.has(tool)) {
+    if (e.pointerType === 'touch' && fingerMoves()) return scrollDown(e)
+    if (rubs) return eraserDown(e, page)
+  }
   switch (tool) {
     case 'text':
       // Going out of one box is not yet the start of another

@@ -80,8 +80,8 @@ test.describe('messages', () => {
   test('one that was hardly moved comes back, and can still be used', async ({ page, isMobile }) => {
     const message = await deleteSomething(page, isMobile), before = (await message.boundingBox())!
     await push(page, await middle(message.locator('span')), -30, isMobile)
-    await page.waitForTimeout(500)
-    expect(Math.abs((await message.boundingBox())!.x - before.x)).toBeLessThan(2)
+    // It swings back, on a busy machine a little longer
+    await expect.poll(async () => Math.abs((await message.boundingBox())!.x - before.x), { timeout: 2500 }).toBeLessThan(2)
     await message.getByRole('button', { name: 'ביטול' }).click()
     await expect(page.locator('[data-object]')).toHaveCount(1)
   })

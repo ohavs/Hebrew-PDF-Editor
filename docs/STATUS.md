@@ -252,6 +252,14 @@ The user on 2026-12-28: "מסמך Word לעריכה" in the scanner asked for a 
 - `freeName` gives a number to a name without an ending too: such a document is neither a PDF nor a Word file until it is saved.
 - **Measuring:** `scripts/convert/editor.cjs` takes a folder of documents through the editor, and `structure.ts` compares what comes out as it does for the documents themselves. On 2026-12-28, 35 and 40 documents: text 195 of 196 and 230 of 230 paragraphs, all 484 and 522 cells, all 55 and 66 list items: the same as without the editor in between. Run it again after any change to `write.ts`, `bidi.ts`, `layout/editor.ts` or `read/order.ts`.
 
+### Writing with a pen (`src/edit/pen.ts`, from 0.13.0)
+
+- Up to 0.12.1 a stroke of the pen ended where the hand came to rest on the screen, and the hand left marks of its own. Now a touch while the pen writes, or up to 0.7 seconds after it was lifted or hovered, is the hand, and does nothing; so is a touch wider than 60 points once a pen was seen.
+- From the first pen on, a finger moves the page while a tool draws (`scrollDown`, since the browser is told to leave the page alone there). It is said once, with a button that lets the finger draw again. Until a pen is seen nothing is different.
+- The other end of a pen, where it has one, erases.
+- `e2e/pen.spec.ts` presses with a pen and a hand through the browser's own protocol. **Not tried on a real tablet**: in tests the pen comes the way a mouse does, and on Android the way a finger does.
+- The signature window is not part of it: its drawing library hears fingers only, and the hand mostly rests beside its small area.
+
 ### Other pages, the same objects (`otherPages` in `src/hooks/usePageOps.ts`, from 0.12.1)
 
 - Deleting, copying, adding and reversing pages, pictures and scans added as pages, and taking out marks: the document gets other pages, and **what was put on them is not written into them**. It goes along to where its page is now, in the steps that can be taken back too, and can still be changed. Up to 0.12.0 each of these turned every object into a part of the page: the text of a scanned document became a picture, and Word was no longer offered.
@@ -331,9 +339,9 @@ Each version is complete and keeps all 17 tools. Every "engine" item needs phase
 | **0.11.1** | Letters that a file prints twice, to look bold, are read once: pressing a line to edit it, copying, searching. A hyphen between a Hebrew letter and a number keeps its place |
 | **0.12.0** | A scan opens in the editor as a document of paragraphs, tables and pictures, to be changed there, and is saved as Word or as a PDF. Added text can be found and copied in the saved file. The small pictures of the pages show what was put on them |
 | **0.12.1** | What is done to the pages of a document (deleting, copying, adding, turning, reversing) leaves what was written on them as it is, to be changed. A page of a scanned document that is full goes on in a new one |
+| **0.13.0** | Writing with a pen: the hand may rest on the screen, and a finger moves the page |
 | Engine, no version yet | Out with 0.5.0: compress without turning pages into pictures; links; save over the original, with the version before it in the bin; covering that removes what is under it, by saving the page as a picture. Left: edit existing text in the file itself; removing covered text while the rest of the page stays text |
 | Camera | Scanning is out with 0.7.0 |
-| Later | Stylus with palm rejection |
 | **Maybe later** | Covering that takes out only the words under it, so that the rest of the page stays text. The user on 2026-12-28: put aside for now. **Do not start without their word** |
 | **Maybe later** | Quick filling of forms: name, address, telephone and identity number kept on the device only, and put into the fields with a tap. Light. The user on 2026-12-25: put aside for now. **Do not start without their word** |
 | **Maybe later** | Reading handwriting. The user on 2026-12-25: not now, keep it as an option, perhaps wanted one day. **Do not start without their word.** Today it stays a picture in its place. If they ask for it: first only examine models that run on the device (open ones for Hebrew handwriting exist, among them heb-ocr and HeOCR; nobody here has tried them), and tell them how many words come out right, how much they weigh and how long a page takes, before anything is built. The sites that hold them (another repository on GitHub, huggingface.co) were closed to the session, so the user has to allow them. A model should be downloaded only by those who turn it on: the whole Android app is 17 MB. A service outside the device is the last choice. **Ask before anything is sent off the device** |
